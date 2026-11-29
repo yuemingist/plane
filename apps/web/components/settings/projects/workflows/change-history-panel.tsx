@@ -4,18 +4,34 @@
  * See the LICENSE file for details.
  */
 
+import { formatDistanceToNow, isValid, parseISO } from "date-fns";
+import { zhCN } from "date-fns/locale";
 import useSWR from "swr";
 import { observer } from "mobx-react";
 // plane imports
 import { useTranslation } from "@plane/i18n";
 import type { EWorkflowChangeAction, IWorkflow, IWorkflowChangeLog } from "@plane/types";
-import { cn } from "@plane/utils";
+import { calculateTimeAgo, cn } from "@plane/utils";
 import { Avatar } from "@makeplane/propel/components/avatar";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { SortAscendingOutline, CloseOutline } from "@makeplane/propel/icons";
-import { calculateTimeAgo } from "@plane/utils";
 import { WorkflowService } from "@/services/workflow.service";
+
+export const getActorInitial = (displayName?: string | null, firstName?: string | null): string => {
+  const name = (displayName || firstName || "").trim();
+  return name ? name.charAt(0).toUpperCase() : "?";
+};
+
+export const formatHistoryTimeAgo = (createdAt: string, currentLocale: string): string => {
+  if (currentLocale === "zh-CN") {
+    const parsedTime = parseISO(createdAt);
+    if (isValid(parsedTime)) {
+      return formatDistanceToNow(parsedTime, { addSuffix: true, locale: zhCN });
+    }
+  }
+  return calculateTimeAgo(createdAt);
+};
 
 type TWorkflowChangeHistoryPanelProps = {
   workspaceSlug: string;
@@ -35,7 +51,7 @@ export const WorkflowChangeHistoryPanel = observer(function WorkflowChangeHistor
 ) {
   const { workspaceSlug, projectId, workflow, handleClose } = props;
   // hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const workflowService = new WorkflowService();
 
   const { data: changeLogs } = useSWR(
@@ -102,7 +118,7 @@ export const WorkflowChangeHistoryPanel = observer(function WorkflowChangeHistor
                 {log.actor_detail ? (
                   <Avatar
                     src={log.actor_detail.avatar || undefined}
-                    fallback={log.actor_detail.display_name || log.actor_detail.first_name || "?"}
+                    fallback={getActorInitial(log.actor_detail.display_name, log.actor_detail.first_name)}
                     size="sm"
                   />
                 ) : null}
@@ -111,7 +127,7 @@ export const WorkflowChangeHistoryPanel = observer(function WorkflowChangeHistor
               <div className={cn("flex items-center gap-2 text-caption-md-regular text-tertiary")}>
                 {log.actor_detail && <span>{log.actor_detail.display_name || log.actor_detail.first_name}</span>}
                 <span>·</span>
-                <span>{calculateTimeAgo(log.created_at)}</span>
+                <span>{formatHistoryTimeAgo(log.created_at, currentLocale)}</span>
               </div>
             </div>
           ))}

@@ -1,5 +1,7 @@
 # Plane 开发环境（Mac mini）运维文档
 
+> ⚠️ 当前主力开发机已迁移至 MacBook Pro，环境速查见 [macbook-pro.md](./macbook-pro.md)（2026-11-29 起）；本文保留作 mini 历史参考。
+>
 > 主机：明哥的 Mac mini（macOS，Apple M4，16GB，用户 antares）
 > 用途：Plane 个人测试环境 + 偶尔改代码，从其他设备经 Tailscale 访问
 > 首次部署日期：2026-11-13（由 ZCode 会话执行）

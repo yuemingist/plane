@@ -59,11 +59,7 @@ export const PropertyRowMenu = observer(function PropertyRowMenu(props: TPropert
         <MenuContent side="bottom" align="end">
           <MenuItem icon={<Icon icon={EditOutline} />} label={t("common.actions.edit")} onClick={onEdit} />
           <MenuItem
-            label={
-              property.is_active
-                ? t("common.actions.disable")
-                : t("work_item_types.settings.properties.enable_disable.label")
-            }
+            label={property.is_active ? t("common.actions.disable") : t("common.actions.enable")}
             onClick={() => onToggleActive(!property.is_active)}
           />
           <MenuSeparator />

@@ -263,7 +263,7 @@ export class IssueRootStore implements IIssueRootStore {
     this.issueKanBanView = new IssueKanBanViewStore(this);
     this.issueCalendarView = new CalendarStore(this);
 
-    this.projectEpicsFilter = new ProjectIssuesFilter(this);
+    this.projectEpicsFilter = new ProjectIssuesFilter(this, "projectEpics");
     // the epic list store hits the `epics` API surface (type__is_epic=true filtered viewset)
     this.projectEpics = new ProjectIssues(this, this.projectEpicsFilter, false, EIssueServiceType.EPICS);
   }
