@@ -149,7 +149,7 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
 
   return (
     <IssueDetailSidebarGroup label={t("work_item_types.settings.linked_properties.title")}>
-      <div className="flex w-full flex-col gap-3">
+      <div className="flex w-full flex-col gap-3 pr-1">
         {valuesLoadError && storedValues === undefined && (
           <span role="alert" className="text-caption-sm-regular text-danger-primary">
             {t("common.something_went_wrong")}
@@ -159,7 +159,7 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
           const currentValue = valueOf(property.id);
           const fieldError = saveErrors[property.id];
           return (
-            <div key={property.id} className="flex flex-col gap-1">
+            <div key={property.id} className="flex min-w-0 flex-col gap-1">
               <span className="text-caption-md-medium text-tertiary">
                 {property.name}
                 {property.is_required && " *"}

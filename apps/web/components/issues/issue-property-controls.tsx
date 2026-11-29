@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import { observer } from "mobx-react";
 import { Switch } from "@makeplane/propel/components/switch";
+import { useTranslation } from "@plane/i18n";
 import type { IIssueProperty } from "@plane/types";
 // hooks
 import { useMember } from "@/hooks/store/use-member";
@@ -91,6 +92,7 @@ function BlurSaveInput(props: {
   resetKey?: number;
   className: string;
   placeholder: string;
+  ariaLabel: string;
   inputType?: string;
   formatDraft: (value: unknown) => string;
   normalize: (raw: string) => unknown;
@@ -102,6 +104,7 @@ function BlurSaveInput(props: {
     resetKey,
     className,
     placeholder,
+    ariaLabel,
     inputType = "text",
     formatDraft,
     normalize,
@@ -124,6 +127,7 @@ function BlurSaveInput(props: {
       onChange={(event) => handleChange(event.target.value)}
       onBlur={handleBlur}
       placeholder={placeholder}
+      aria-label={ariaLabel}
     />
   );
 }
@@ -135,9 +139,10 @@ function BlurSaveTextArea(props: {
   resetKey?: number;
   className: string;
   placeholder: string;
+  ariaLabel: string;
   onChange: (value: unknown) => void;
 }) {
-  const { value, disabled, resetKey, className, placeholder, onChange } = props;
+  const { value, disabled, resetKey, className, placeholder, ariaLabel, onChange } = props;
   const { draft, handleChange, handleBlur } = useBlurSaveDraft({
     value,
     disabled,
@@ -155,6 +160,7 @@ function BlurSaveTextArea(props: {
       onChange={(event) => handleChange(event.target.value)}
       onBlur={handleBlur}
       placeholder={placeholder}
+      aria-label={ariaLabel}
     />
   );
 }
@@ -166,6 +172,7 @@ function BlurSaveTextArea(props: {
 export const IssuePropertyControl = observer(function IssuePropertyControl(props: TIssuePropertyControlProps) {
   const { property, value, projectId, disabled = false, resetKey = 0, onChange } = props;
   // hooks
+  const { t } = useTranslation();
   const {
     project: { getProjectMemberIds, getProjectMemberDetails },
   } = useMember();
@@ -194,7 +201,8 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
             disabled={disabled}
             resetKey={resetKey}
             className={controlClass}
-            placeholder={property.name}
+            placeholder={t("common.none")}
+            ariaLabel={property.name}
             onChange={onChange}
           />
         );
@@ -205,7 +213,8 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           disabled={disabled}
           resetKey={resetKey}
           className={controlClass}
-          placeholder={property.name}
+          placeholder={t("common.none")}
+          ariaLabel={property.name}
           formatDraft={formatTextDraft}
           normalize={normalizeTextValue}
           onChange={onChange}
@@ -220,7 +229,8 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           disabled={disabled}
           resetKey={resetKey}
           className={controlClass}
-          placeholder={property.name}
+          placeholder={t("work_item_types.settings.properties.attributes.number.default.placeholder")}
+          ariaLabel={property.name}
           inputType="number"
           formatDraft={formatDecimalDraft}
           normalize={normalizeDecimalValue}
@@ -257,6 +267,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <select
           className={controlClass}
           disabled={disabled}
+          aria-label={property.name}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value || null)}
         >
@@ -286,6 +297,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           type="date"
           className={controlClass}
           disabled={disabled}
+          aria-label={property.name}
           value={typeof value === "string" ? value.slice(0, 10) : ""}
           onChange={(event) => onChange(event.target.value || null)}
         />
@@ -320,6 +332,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <select
           className={controlClass}
           disabled={disabled}
+          aria-label={property.name}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value || null)}
         >
@@ -340,7 +353,8 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           disabled={disabled}
           resetKey={resetKey}
           className={controlClass}
-          placeholder={property.name}
+          placeholder={t("common.none")}
+          ariaLabel={property.name}
           onChange={onChange}
         />
       );
@@ -353,6 +367,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           resetKey={resetKey}
           className={controlClass}
           placeholder="https://"
+          ariaLabel={property.name}
           inputType="url"
           formatDraft={formatTextDraft}
           normalize={normalizeTextValue}

@@ -190,9 +190,14 @@ describe("P0-02 CustomPropertiesSection & IssuePropertyControl", () => {
 
     renderSidebarSection();
 
-    const singleInput = screen.getByPlaceholderText("单行文本") as HTMLInputElement;
-    const multiInput = screen.getByPlaceholderText("多行文本") as HTMLTextAreaElement;
-    const decimalInput = screen.getByPlaceholderText("数值属性") as HTMLInputElement;
+    const singleInput = screen.getByLabelText("单行文本") as HTMLInputElement;
+    const multiInput = screen.getByLabelText("多行文本") as HTMLTextAreaElement;
+    const decimalInput = screen.getByLabelText("数值属性") as HTMLInputElement;
+
+    // 侧栏 placeholder 不重复属性名
+    expect(singleInput.placeholder).toBe("common.none");
+    expect(multiInput.placeholder).toBe("common.none");
+    expect(decimalInput.placeholder).toBe("work_item_types.settings.properties.attributes.number.default.placeholder");
 
     // 值加载完成前控件禁用，即使触发 focus/blur 也不得提交写库
     expect(singleInput.disabled).toBe(true);
@@ -249,9 +254,14 @@ describe("P0-02 CustomPropertiesSection & IssuePropertyControl", () => {
 
     renderSidebarSection();
 
-    const singleInput = screen.getByPlaceholderText("单行文本") as HTMLInputElement;
-    const multiInput = screen.getByPlaceholderText("多行文本") as HTMLTextAreaElement;
-    const decimalInput = screen.getByPlaceholderText("数值属性") as HTMLInputElement;
+    const singleInput = screen.getByLabelText("单行文本") as HTMLInputElement;
+    const multiInput = screen.getByLabelText("多行文本") as HTMLTextAreaElement;
+    const decimalInput = screen.getByLabelText("数值属性") as HTMLInputElement;
+
+    // 侧栏 placeholder 不重复属性名
+    expect(singleInput.placeholder).toBe("common.none");
+    expect(multiInput.placeholder).toBe("common.none");
+    expect(decimalInput.placeholder).toBe("work_item_types.settings.properties.attributes.number.default.placeholder");
 
     await waitFor(() => {
       expect(singleInput.disabled).toBe(false);
@@ -308,8 +318,8 @@ describe("P0-02 CustomPropertiesSection & IssuePropertyControl", () => {
 
     renderSidebarSection();
 
-    const singleInput = screen.getByPlaceholderText("单行文本") as HTMLInputElement;
-    const decimalInput = screen.getByPlaceholderText("数值属性") as HTMLInputElement;
+    const singleInput = screen.getByLabelText("单行文本") as HTMLInputElement;
+    const decimalInput = screen.getByLabelText("数值属性") as HTMLInputElement;
 
     await waitFor(() => {
       expect(singleInput.value).toBe("待清空文本");
@@ -354,7 +364,7 @@ describe("P0-02 CustomPropertiesSection & IssuePropertyControl", () => {
 
     renderSidebarSection();
 
-    const singleInput = screen.getByPlaceholderText("单行文本") as HTMLInputElement;
+    const singleInput = screen.getByLabelText("单行文本") as HTMLInputElement;
     await waitFor(() => {
       expect(singleInput.value).toBe("真实旧值");
     });
@@ -410,8 +420,8 @@ describe("P0-02 CustomPropertiesSection & IssuePropertyControl", () => {
   it("新建弹窗暂存路径（CustomPropertyFields）不回归", () => {
     const { unmount } = render(<CustomPropertyFields workspaceSlug="ws-1" projectId="proj-1" typeId="type-1" />);
 
-    const singleInput = screen.getByPlaceholderText("单行文本") as HTMLInputElement;
-    const decimalInput = screen.getByPlaceholderText("数值属性") as HTMLInputElement;
+    const singleInput = screen.getByLabelText("单行文本") as HTMLInputElement;
+    const decimalInput = screen.getByLabelText("数值属性") as HTMLInputElement;
 
     // 未编辑失焦不污染 draftValues
     fireEvent.focus(singleInput);

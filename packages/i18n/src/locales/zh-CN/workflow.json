@@ -16,7 +16,7 @@
         "columns": {
           "workflow": "工作流",
           "status": "状态",
-          "states": "状态",
+          "states": "适用状态",
           "work_item_types": "工作项类型"
         },
         "states": {
