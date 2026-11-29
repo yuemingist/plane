@@ -81,6 +81,10 @@ export class IssuePropertyStore implements IIssuePropertyStore {
   draftValues: TIssuePropertyValuesPayload | null = null;
   rootStore: RootStore;
   issuePropertyService: IssuePropertyService;
+  private issueOpCounter = 0;
+  private issueLatestOpSeq: Record<string, number> = {};
+  private propertyLatestOpSeq: Record<string, Record<string, number>> = {};
+  private propertyInFlightCount: Record<string, Record<string, number>> = {};
 
   constructor(_rootStore: RootStore) {
     makeObservable(this, {
@@ -187,13 +191,39 @@ export class IssuePropertyStore implements IIssuePropertyStore {
     return bindingsResponse;
   };
 
+  private mergeIssuePropertyRows(
+    issueId: string,
+    incomingRows: IIssuePropertyValueRow[],
+    startSeq: number,
+    reqPropertySeq?: Record<string, number>
+  ): IIssuePropertyValueRow[] {
+    const existingRows = this.issueValuesMap[issueId];
+    if (!existingRows) return incomingRows;
+    const existingById = new Map(existingRows.map((row) => [row.property.id, row]));
+    return incomingRows.map((row) => {
+      const propertyId = row.property.id;
+      const existingRow = existingById.get(propertyId);
+      if (!existingRow) return row;
+      if (reqPropertySeq && propertyId in reqPropertySeq) {
+        return this.propertyLatestOpSeq[issueId]?.[propertyId] === reqPropertySeq[propertyId] ? row : existingRow;
+      }
+      const inFlight = this.propertyInFlightCount[issueId]?.[propertyId] ?? 0;
+      const latestSeq = this.propertyLatestOpSeq[issueId]?.[propertyId] ?? 0;
+      if (inFlight > 0 || latestSeq > startSeq) {
+        return existingRow;
+      }
+      return row;
+    });
+  }
+
   fetchIssuePropertyValues = async (workspaceSlug: string, projectId: string, issueId: string) => {
+    const fetchStartSeq = this.issueLatestOpSeq[issueId] ?? 0;
     const valuesResponse = await this.issuePropertyService.getIssuePropertyValues(workspaceSlug, projectId, issueId);
     runInAction(() => {
       valuesResponse.forEach((row) => {
         set(this.propertyMap, [row.property.id], row.property);
       });
-      set(this.issueValuesMap, [issueId], valuesResponse);
+      set(this.issueValuesMap, [issueId], this.mergeIssuePropertyRows(issueId, valuesResponse, fetchStartSeq));
     });
     return valuesResponse;
   };
@@ -294,19 +324,46 @@ export class IssuePropertyStore implements IIssuePropertyStore {
     issueId: string,
     values: TIssuePropertyValuesPayload
   ) => {
-    const valuesResponse = await this.issuePropertyService.saveIssuePropertyValues(
-      workspaceSlug,
-      projectId,
-      issueId,
-      values
-    );
-    runInAction(() => {
-      valuesResponse.forEach((row) => {
-        set(this.propertyMap, [row.property.id], row.property);
+    const saveStartSeq = this.issueLatestOpSeq[issueId] ?? 0;
+    const propertyIds = Object.keys(values);
+    const reqPropertySeq: Record<string, number> = {};
+    this.propertyLatestOpSeq[issueId] ??= {};
+    this.propertyInFlightCount[issueId] ??= {};
+
+    for (const propertyId of propertyIds) {
+      const opSeq = ++this.issueOpCounter;
+      reqPropertySeq[propertyId] = opSeq;
+      this.issueLatestOpSeq[issueId] = opSeq;
+      this.propertyLatestOpSeq[issueId][propertyId] = opSeq;
+      this.propertyInFlightCount[issueId][propertyId] = (this.propertyInFlightCount[issueId][propertyId] ?? 0) + 1;
+    }
+
+    try {
+      const valuesResponse = await this.issuePropertyService.saveIssuePropertyValues(
+        workspaceSlug,
+        projectId,
+        issueId,
+        values
+      );
+      runInAction(() => {
+        valuesResponse.forEach((row) => {
+          set(this.propertyMap, [row.property.id], row.property);
+        });
+        set(
+          this.issueValuesMap,
+          [issueId],
+          this.mergeIssuePropertyRows(issueId, valuesResponse, saveStartSeq, reqPropertySeq)
+        );
       });
-      set(this.issueValuesMap, [issueId], valuesResponse);
-    });
-    return valuesResponse;
+      return valuesResponse;
+    } finally {
+      for (const propertyId of propertyIds) {
+        const currentCount = this.propertyInFlightCount[issueId]?.[propertyId] ?? 0;
+        if (this.propertyInFlightCount[issueId]) {
+          this.propertyInFlightCount[issueId][propertyId] = Math.max(0, currentCount - 1);
+        }
+      }
+    }
   };
 
   // ---------- 弹窗暂存值 ----------
