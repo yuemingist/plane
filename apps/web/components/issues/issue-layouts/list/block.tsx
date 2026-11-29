@@ -244,9 +244,9 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
                 </Tooltip>
               )}
               {displayProperties && (displayProperties.key || displayProperties.issue_type) && (
-                <div className="flex-shrink-0" style={{ minWidth: `${keyMinWidth}px` }}>
+                <div className="flex flex-shrink-0 items-center gap-1" style={{ minWidth: `${keyMinWidth}px` }}>
                   {displayProperties.issue_type && issueType && (
-                    <span className="mr-1 inline-flex shrink-0 align-middle">
+                    <span className="inline-flex shrink-0 items-center justify-center">
                       <TypeIcon issueType={issueType} size={14} />
                     </span>
                   )}

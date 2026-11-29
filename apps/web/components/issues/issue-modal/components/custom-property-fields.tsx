@@ -30,8 +30,14 @@ export const CustomPropertyFields = observer(function CustomPropertyFields(props
   const { workspaceSlug, projectId, typeId, disabled = false } = props;
   // hooks
   const { t } = useTranslation();
-  const { getActiveBoundPropertiesByTypeId, fetchTypeProperties, areTypeBindingsFetched, setDraftValue } =
-    useIssueProperty();
+  const {
+    draftValues,
+    getActiveBoundPropertiesByTypeId,
+    fetchTypeProperties,
+    areTypeBindingsFetched,
+    setDraftValue,
+    clearDraftValues,
+  } = useIssueProperty();
   const { getTypeById } = useIssueType();
   const { getProjectById } = useProject();
   // derived values
@@ -46,6 +52,14 @@ export const CustomPropertyFields = observer(function CustomPropertyFields(props
       void fetchTypeProperties(workspaceSlug, projectId, issueType.id);
     }
   }, [workspaceSlug, projectId, issueType, areTypeBindingsFetched, fetchTypeProperties]);
+
+  // 弹窗卸载时清理未提交的暂存值，避免下次打开串入残留草稿
+  useEffect(
+    () => () => {
+      clearDraftValues();
+    },
+    [clearDraftValues]
+  );
 
   if (!isIssueTypeEnabled || !issueType || boundProperties.length === 0) return null;
 
@@ -63,7 +77,7 @@ export const CustomPropertyFields = observer(function CustomPropertyFields(props
             </span>
             <IssuePropertyControl
               property={property}
-              value={null}
+              value={draftValues?.[property.id] ?? null}
               projectId={projectId ?? ""}
               disabled={disabled}
               onChange={(value) => setDraftValue(property.id, value)}

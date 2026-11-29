@@ -8,9 +8,31 @@ import { getLucideIconElementByName, Logo } from "@plane/blocks/emoji-icon-picke
 import type { IIssueType, TLogoProps } from "@plane/types";
 
 type TTypeIconProps = {
-  issueType: Pick<IIssueType, "logo_props"> | undefined;
+  issueType: (Pick<IIssueType, "logo_props"> & Partial<Pick<IIssueType, "name" | "is_epic">>) | undefined;
   size?: number;
 };
+
+const FALLBACK_ICON_BY_NAME: Record<string, { iconName: string; color: string }> = {
+  epic: { iconName: "mountain", color: "#fcbe53" },
+  bug: { iconName: "bug", color: "#ef4444" },
+  feature: { iconName: "sparkles", color: "#5e6ad2" },
+  task: { iconName: "square-check", color: "#02b55c" },
+};
+
+function getFallbackTypeIcon(
+  issueType: TTypeIconProps["issueType"],
+  overrideColor?: string
+): { iconName: string; color: string } {
+  if (issueType?.is_epic) {
+    return { iconName: "mountain", color: overrideColor ?? "#fcbe53" };
+  }
+  const normalizedName = issueType?.name?.trim().toLowerCase() ?? "";
+  const preset = FALLBACK_ICON_BY_NAME[normalizedName];
+  if (preset) {
+    return { iconName: preset.iconName, color: overrideColor ?? preset.color };
+  }
+  return { iconName: "shapes", color: overrideColor ?? "#6d7b8a" };
+}
 
 /**
  * Normalizes the issue type `logo_props` into the shape the shared `Logo` component
@@ -50,18 +72,28 @@ export const getIssueTypeLogoProps = (logoProps: IIssueType["logo_props"]): TLog
 export function TypeIcon({ issueType, size = 16 }: TTypeIconProps) {
   const logoProps = getIssueTypeLogoProps(issueType?.logo_props);
   if (!logoProps) {
-    return <span className="rounded-sm bg-layer-1" style={{ height: size, width: size }} />;
+    const fallback = getFallbackTypeIcon(issueType);
+    const FallbackElement = getLucideIconElementByName(fallback.iconName);
+    if (FallbackElement) {
+      return <FallbackElement className="shrink-0" style={{ color: fallback.color, height: size, width: size }} />;
+    }
+    return <span className="inline-block shrink-0 rounded-sm bg-layer-1" style={{ height: size, width: size }} />;
   }
   if (logoProps.in_use === "icon") {
     const iconName = logoProps.icon?.name ?? "";
     const iconColor = logoProps.icon?.color;
     const LucideElement = getLucideIconElementByName(iconName);
     if (LucideElement) {
-      return <LucideElement style={{ color: iconColor, height: size, width: size }} />;
+      return <LucideElement className="shrink-0" style={{ color: iconColor, height: size, width: size }} />;
+    }
+    const fallback = getFallbackTypeIcon(issueType, iconColor);
+    const FallbackElement = getLucideIconElementByName(fallback.iconName);
+    if (FallbackElement) {
+      return <FallbackElement className="shrink-0" style={{ color: fallback.color, height: size, width: size }} />;
     }
     return (
       <span
-        className="shrink-0 rounded-sm"
+        className="inline-block shrink-0 rounded-sm"
         style={{ height: size, width: size, backgroundColor: iconColor ?? "var(--background-color-layer-1)" }}
       />
     );

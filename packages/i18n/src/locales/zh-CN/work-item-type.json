@@ -302,8 +302,8 @@
         },
         "count_label": "类型 {count}",
         "table": {
-          "status_column": "地位",
-          "work_items_count_column": "特性"
+          "status_column": "状态",
+          "work_items_count_column": "工作项数"
         }
       },
       "linked_properties": {

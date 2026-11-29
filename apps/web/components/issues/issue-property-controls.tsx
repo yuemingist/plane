@@ -4,9 +4,10 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { observer } from "mobx-react";
 import { Switch } from "@makeplane/propel/components/switch";
+import { useTranslation } from "@plane/i18n";
 import type { IIssueProperty } from "@plane/types";
 // hooks
 import { useMember } from "@/hooks/store/use-member";
@@ -16,60 +17,150 @@ type TIssuePropertyControlProps = {
   value: unknown;
   projectId: string;
   disabled?: boolean;
+  /** 外部回滚版本号，递增时强制将草稿重置为已提交值 */
+  resetKey?: number;
   /** 保存由调用方决定：侧栏失焦/变更即存；新建弹窗先暂存 */
   onChange: (value: unknown) => void;
 };
 
-/** 文本类输入：本地编辑态，失焦时保存（避免逐键写库） */
+const INVALID_DRAFT_VALUE = Symbol("INVALID_DRAFT_VALUE");
+
+const formatTextDraft = (value: unknown): string =>
+  typeof value === "string" || typeof value === "number" ? String(value) : "";
+
+const normalizeTextValue = (raw: string): string | null => (raw.trim() === "" ? null : raw);
+
+const formatDecimalDraft = (value: unknown): string => {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "string") return value;
+  return "";
+};
+
+const normalizeDecimalValue = (raw: string): number | null | typeof INVALID_DRAFT_VALUE => {
+  if (raw.trim() === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : INVALID_DRAFT_VALUE;
+};
+
+function useBlurSaveDraft(params: {
+  value: unknown;
+  disabled: boolean;
+  resetKey?: number;
+  formatDraft: (value: unknown) => string;
+  normalize: (raw: string) => unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const { value, disabled, resetKey = 0, formatDraft, normalize, onChange } = params;
+  const [draft, setDraft] = useState(() => formatDraft(value));
+  const [isDirty, setIsDirty] = useState(false);
+  const [prevValue, setPrevValue] = useState(value);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+
+  if (!Object.is(value, prevValue) || resetKey !== prevResetKey) {
+    setPrevValue(value);
+    setPrevResetKey(resetKey);
+    setDraft(formatDraft(value));
+    setIsDirty(false);
+  }
+
+  const handleChange = (nextRaw: string) => {
+    if (disabled) return;
+    setIsDirty(true);
+    setDraft(nextRaw);
+  };
+
+  const handleBlur = () => {
+    if (disabled || !isDirty) return;
+    const nextNormalized = normalize(draft);
+    if (nextNormalized === INVALID_DRAFT_VALUE) return;
+    const committedNormalized = normalize(formatDraft(value));
+    setIsDirty(false);
+    if (Object.is(nextNormalized, committedNormalized)) {
+      setDraft(formatDraft(value));
+      return;
+    }
+    onChange(nextNormalized);
+  };
+
+  return { draft, handleChange, handleBlur };
+}
+
+/** 文本类输入：本地编辑态，仅在禁用解除且实际改动后失焦时保存 */
 function BlurSaveInput(props: {
   value: unknown;
   disabled: boolean;
+  resetKey?: number;
   className: string;
   placeholder: string;
+  ariaLabel: string;
   inputType?: string;
-  toValue: (raw: string) => unknown;
+  formatDraft: (value: unknown) => string;
+  normalize: (raw: string) => unknown;
   onChange: (value: unknown) => void;
 }) {
-  const { value, disabled, className, placeholder, inputType = "text", toValue, onChange } = props;
-  const [draft, setDraft] = useState(typeof value === "string" || typeof value === "number" ? String(value) : "");
-  useEffect(() => {
-    setDraft(typeof value === "string" || typeof value === "number" ? String(value) : "");
-  }, [value]);
+  const {
+    value,
+    disabled,
+    resetKey,
+    className,
+    placeholder,
+    ariaLabel,
+    inputType = "text",
+    formatDraft,
+    normalize,
+    onChange,
+  } = props;
+  const { draft, handleChange, handleBlur } = useBlurSaveDraft({
+    value,
+    disabled,
+    resetKey,
+    formatDraft,
+    normalize,
+    onChange,
+  });
   return (
     <input
       type={inputType}
       className={className}
       disabled={disabled}
       value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => onChange(toValue(draft))}
+      onChange={(event) => handleChange(event.target.value)}
+      onBlur={handleBlur}
       placeholder={placeholder}
+      aria-label={ariaLabel}
     />
   );
 }
 
-/** 多行文本：本地编辑态，失焦时保存 */
+/** 多行文本：本地编辑态，仅在禁用解除且实际改动后失焦时保存 */
 function BlurSaveTextArea(props: {
   value: unknown;
   disabled: boolean;
+  resetKey?: number;
   className: string;
   placeholder: string;
+  ariaLabel: string;
   onChange: (value: unknown) => void;
 }) {
-  const { value, disabled, className, placeholder, onChange } = props;
-  const [draft, setDraft] = useState(typeof value === "string" ? value : "");
-  useEffect(() => {
-    setDraft(typeof value === "string" ? value : "");
-  }, [value]);
+  const { value, disabled, resetKey, className, placeholder, ariaLabel, onChange } = props;
+  const { draft, handleChange, handleBlur } = useBlurSaveDraft({
+    value,
+    disabled,
+    resetKey,
+    formatDraft: formatTextDraft,
+    normalize: normalizeTextValue,
+    onChange,
+  });
   return (
     <textarea
       className={className}
       rows={3}
       disabled={disabled}
       value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => onChange(draft)}
+      onChange={(event) => handleChange(event.target.value)}
+      onBlur={handleBlur}
       placeholder={placeholder}
+      aria-label={ariaLabel}
     />
   );
 }
@@ -79,8 +170,9 @@ function BlurSaveTextArea(props: {
  * 富文本值以多行文本域承载（产品方案 A5 折衷，段 4 换 editor 不动 schema）。
  */
 export const IssuePropertyControl = observer(function IssuePropertyControl(props: TIssuePropertyControlProps) {
-  const { property, value, projectId, disabled = false, onChange } = props;
+  const { property, value, projectId, disabled = false, resetKey = 0, onChange } = props;
   // hooks
+  const { t } = useTranslation();
   const {
     project: { getProjectMemberIds, getProjectMemberDetails },
   } = useMember();
@@ -107,8 +199,10 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           <BlurSaveTextArea
             value={value}
             disabled={disabled}
+            resetKey={resetKey}
             className={controlClass}
-            placeholder={property.name}
+            placeholder={t("common.none")}
+            ariaLabel={property.name}
             onChange={onChange}
           />
         );
@@ -117,9 +211,12 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <BlurSaveInput
           value={value}
           disabled={disabled}
+          resetKey={resetKey}
           className={controlClass}
-          placeholder={property.name}
-          toValue={(raw) => raw}
+          placeholder={t("common.none")}
+          ariaLabel={property.name}
+          formatDraft={formatTextDraft}
+          normalize={normalizeTextValue}
           onChange={onChange}
         />
       );
@@ -130,10 +227,13 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <BlurSaveInput
           value={value}
           disabled={disabled}
+          resetKey={resetKey}
           className={controlClass}
-          placeholder={property.name}
+          placeholder={t("work_item_types.settings.properties.attributes.number.default.placeholder")}
+          ariaLabel={property.name}
           inputType="number"
-          toValue={(raw) => (raw === "" ? null : Number(raw))}
+          formatDraft={formatDecimalDraft}
+          normalize={normalizeDecimalValue}
           onChange={onChange}
         />
       );
@@ -167,6 +267,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <select
           className={controlClass}
           disabled={disabled}
+          aria-label={property.name}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value || null)}
         >
@@ -196,6 +297,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
           type="date"
           className={controlClass}
           disabled={disabled}
+          aria-label={property.name}
           value={typeof value === "string" ? value.slice(0, 10) : ""}
           onChange={(event) => onChange(event.target.value || null)}
         />
@@ -230,6 +332,7 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <select
           className={controlClass}
           disabled={disabled}
+          aria-label={property.name}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value || null)}
         >
@@ -248,8 +351,10 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <BlurSaveTextArea
           value={value}
           disabled={disabled}
+          resetKey={resetKey}
           className={controlClass}
-          placeholder={property.name}
+          placeholder={t("common.none")}
+          ariaLabel={property.name}
           onChange={onChange}
         />
       );
@@ -259,10 +364,13 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
         <BlurSaveInput
           value={value}
           disabled={disabled}
+          resetKey={resetKey}
           className={controlClass}
           placeholder="https://"
+          ariaLabel={property.name}
           inputType="url"
-          toValue={(raw) => raw}
+          formatDraft={formatTextDraft}
+          normalize={normalizeTextValue}
           onChange={onChange}
         />
       );

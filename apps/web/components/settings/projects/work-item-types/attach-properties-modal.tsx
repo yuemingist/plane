@@ -19,6 +19,7 @@ import {
 } from "@makeplane/propel/components/dialog";
 import { Button } from "@makeplane/propel/components/button";
 import { Checkbox } from "@makeplane/propel/components/checkbox";
+import { SearchOutline } from "@makeplane/propel/icons";
 import { useTranslation } from "@plane/i18n";
 import { setToast } from "@plane/blocks/toast";
 import type { TIssuePropertyType } from "@plane/types";
@@ -104,13 +105,16 @@ export const AttachPropertiesModal = observer(function AttachPropertiesModal(pro
             </DialogHeading>
           </DialogHeader>
           <DialogBody render={<div className="flex flex-col gap-3" />}>
-            <input
-              type="text"
-              className="rounded-md border border-subtle bg-layer-1 px-2 py-1.5 text-body-sm-regular text-primary outline-none focus:border-accent-strong"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={t("work_item_types.settings.linked_properties.modal.search_placeholder")}
-            />
+            <div className="relative flex w-full items-center">
+              <SearchOutline className="pointer-events-none absolute left-2.5 size-3.5 text-tertiary" />
+              <input
+                type="text"
+                className="w-full rounded-md border border-subtle bg-layer-1 py-1.5 pr-2 pl-8 text-body-sm-regular text-primary outline-none focus:border-accent-strong"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder={t("work_item_types.settings.linked_properties.modal.search_placeholder")}
+              />
+            </div>
             <div className="flex max-h-72 flex-col overflow-y-auto rounded-md border border-subtle">
               {availableProperties.map((property) => (
                 <label

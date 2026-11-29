@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import useSWR from "swr";
 import { setToast } from "@plane/blocks/toast";
@@ -33,6 +33,11 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
   const { workspaceSlug, projectId, issueId, disabled } = props;
   // states
   const [localValues, setLocalValues] = useState<Record<string, unknown>>({});
+  const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
+  const [rollbackVersions, setRollbackVersions] = useState<Record<string, number>>({});
+  // refs
+  const saveSeqRef = useRef<Record<string, number>>({});
+  const activeIssueIdRef = useRef(issueId);
   // hooks
   const { t } = useTranslation();
   const {
@@ -65,19 +70,27 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
     },
     { revalidateIfStale: false, revalidateOnFocus: false }
   );
-  useSWR(
+  const { isLoading: isValuesLoading, error: valuesLoadError } = useSWR(
     isIssueTypeEnabled && issueId ? `ISSUE_PROPERTY_VALUES_${workspaceSlug}_${projectId}_${issueId}` : null,
     async () => {
       if (workspaceSlug && projectId && issueId && isIssueTypeEnabled) {
-        await fetchIssuePropertyValues(workspaceSlug, projectId, issueId);
+        return await fetchIssuePropertyValues(workspaceSlug, projectId, issueId);
       }
+      return undefined;
     },
     { revalidateIfStale: false, revalidateOnFocus: false }
   );
 
-  // 值从 store 读 + 本地编辑态合并（失焦保存后由写后回读刷新）
+  // 值加载完成前禁止写入，避免绑定已缓存而值请求仍在途时空草稿误覆盖服务端旧值
+  const isValuesReady = storedValues !== undefined && !isValuesLoading && !valuesLoadError;
+
+  // 切换工作项时重置本地乐观编辑态、错误提示与序号
   useEffect(() => {
+    activeIssueIdRef.current = issueId;
+    saveSeqRef.current = {};
     setLocalValues({});
+    setSaveErrors({});
+    setRollbackVersions({});
   }, [issueId]);
 
   const valueOf = useMemo(
@@ -91,22 +104,62 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
 
   if (!isIssueTypeEnabled || boundProperties.length === 0) return null;
 
-  const handleSave = async (propertyId: string, value: unknown) => {
+  const handleSave = async (propertyId: string, nextValue: unknown) => {
+    if (disabled || !isValuesReady) return;
+
+    const targetIssueId = issueId;
+    const seq = (saveSeqRef.current[propertyId] ?? 0) + 1;
+    saveSeqRef.current[propertyId] = seq;
+
+    setLocalValues((previous) => ({ ...previous, [propertyId]: nextValue }));
+    setSaveErrors((previous) => {
+      if (!(propertyId in previous)) return previous;
+      const next = { ...previous };
+      delete next[propertyId];
+      return next;
+    });
+
     try {
-      await saveIssuePropertyValues(workspaceSlug, projectId, issueId, { [propertyId]: value });
+      await saveIssuePropertyValues(workspaceSlug, projectId, targetIssueId, { [propertyId]: nextValue });
+      if (activeIssueIdRef.current !== targetIssueId || saveSeqRef.current[propertyId] !== seq) return;
+      setLocalValues((previous) => {
+        if (!(propertyId in previous)) return previous;
+        const next = { ...previous };
+        delete next[propertyId];
+        return next;
+      });
     } catch (errorData) {
+      if (activeIssueIdRef.current !== targetIssueId || saveSeqRef.current[propertyId] !== seq) return;
       const errorResponse = errorData as { error?: string };
-      setToast({ type: "error", title: t("error"), message: errorResponse?.error ?? t("common.something_went_wrong") });
+      const errorMessage = errorResponse?.error ?? t("common.something_went_wrong");
+      setLocalValues((previous) => {
+        if (!(propertyId in previous)) return previous;
+        const next = { ...previous };
+        delete next[propertyId];
+        return next;
+      });
+      setRollbackVersions((previous) => ({
+        ...previous,
+        [propertyId]: (previous[propertyId] ?? 0) + 1,
+      }));
+      setSaveErrors((previous) => ({ ...previous, [propertyId]: errorMessage }));
+      setToast({ type: "error", title: t("error"), message: errorMessage });
     }
   };
 
   return (
     <IssueDetailSidebarGroup label={t("work_item_types.settings.linked_properties.title")}>
-      <div className="flex w-full flex-col gap-3">
+      <div className="flex w-full flex-col gap-3 pr-1">
+        {valuesLoadError && storedValues === undefined && (
+          <span role="alert" className="text-caption-sm-regular text-danger-primary">
+            {t("common.something_went_wrong")}
+          </span>
+        )}
         {boundProperties.map((property) => {
           const currentValue = valueOf(property.id);
+          const fieldError = saveErrors[property.id];
           return (
-            <div key={property.id} className="flex flex-col gap-1">
+            <div key={property.id} className="flex min-w-0 flex-col gap-1">
               <span className="text-caption-md-medium text-tertiary">
                 {property.name}
                 {property.is_required && " *"}
@@ -115,12 +168,17 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
                 property={property}
                 value={currentValue}
                 projectId={projectId}
-                disabled={disabled}
+                disabled={disabled || !isValuesReady}
+                resetKey={rollbackVersions[property.id] ?? 0}
                 onChange={(value) => {
-                  setLocalValues((previous) => ({ ...previous, [property.id]: value }));
                   void handleSave(property.id, value);
                 }}
               />
+              {fieldError && (
+                <span role="alert" className="text-caption-sm-regular text-danger-primary">
+                  {fieldError}
+                </span>
+              )}
             </div>
           );
         })}

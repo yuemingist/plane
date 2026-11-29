@@ -27,7 +27,7 @@ from rest_framework.response import Response
 # Module imports
 from .base import BaseViewSet
 from .issue_type import WorkItemTypeFeatureGateMixin
-from plane.app.permissions import ROLE, allow_permission
+from plane.app.permissions import ROLE, allow_permission, issue_hidden_from_guest
 from plane.app.serializers import (
     IssuePropertySerializer,
     IssuePropertyValueSerializer,
@@ -280,10 +280,18 @@ class IssuePropertyValueViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def list(self, request, slug, project_id, issue_id):
-        """出参：绑定且已启用属性的定义 + 已存值（无值时 value=null）。"""
+        """出参：绑定且已启用属性的定义 + 已存值（无值时 value=null）。
+
+        受限 Guest 的可见性与工作项详情一致：仅自己的工作项可读（评审 P0-01）。
+        """
         issue = self._member_scoped_issue(slug, project_id, issue_id)
         if issue is None:
             return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
+        if issue_hidden_from_guest(request, slug, project_id, issue_id):
+            return Response(
+                {"error": "You are not allowed to view this issue"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         properties = self._bound_active_properties(issue.type_id)
         values = {
