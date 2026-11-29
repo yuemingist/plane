@@ -118,7 +118,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
   const { getTypesByProjectId } = useIssueType();
   const { getUserDetails } = useMember();
   // plane hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   // derived values
   const operatorConfigs = useFiltersOperatorConfigs({ workspaceSlug });
   const filtersToShow = useMemo(() => new Set(allowedFilters), [allowedFilters]);
@@ -182,6 +182,10 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
     created_at: t("common.created_at"),
     updated_at: t("common.updated_at"),
     project_id: t("common.projects"),
+    type_id: t("work_item_types.settings.properties.list.type_column"),
+    parent__type_id: `${t("common.parent")}${currentLocale?.startsWith("zh") ? "" : " "}${t(
+      "work_item_types.settings.properties.list.type_column"
+    )}`,
   };
 
   /**
@@ -426,26 +430,28 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
   const issueTypeFilterConfig = useMemo(
     () =>
       getIssueTypeFilterConfig<TWorkItemFilterProperty>("type_id")({
+        label: filterLabels.type_id,
         isEnabled: isFilterEnabled("type_id") && projectIssueTypes.length > 0,
         filterIcon: EpicOutline,
         issueTypes: projectIssueTypes,
         getOptionIcon: (issueType) => <TypeIcon issueType={issueType} size={14} />,
         ...operatorConfigs,
       }),
-    [isFilterEnabled, projectIssueTypes, operatorConfigs]
+    [isFilterEnabled, projectIssueTypes, operatorConfigs, filterLabels.type_id]
   );
 
   // parent type filter config (1b-4): relationship filter over the parent's type
   const parentTypeFilterConfig = useMemo(
     () =>
       getParentTypeFilterConfig<TWorkItemFilterProperty>("parent__type_id")({
+        label: filterLabels.parent__type_id,
         isEnabled: isFilterEnabled("parent__type_id") && projectIssueTypes.length > 0,
         filterIcon: ParentOutline,
         issueTypes: projectIssueTypes,
         getOptionIcon: (issueType) => <TypeIcon issueType={issueType} size={14} />,
         ...operatorConfigs,
       }),
-    [isFilterEnabled, projectIssueTypes, operatorConfigs]
+    [isFilterEnabled, projectIssueTypes, operatorConfigs, filterLabels.parent__type_id]
   );
 
   // 段 4 属性贯穿：项目已启用的自定义属性逐个生成动态 config（键=customproperty_<id>）。
