@@ -13,7 +13,7 @@ import { ProjectEpicsHeader } from "./header";
 export default function ProjectEpicsLayout() {
   return (
     <>
-      <AppHeader header={<ProjectEpicsHeader />} mobileHeader={<ProjectEpicsHeader />} />
+      <AppHeader header={<ProjectEpicsHeader />} />
       <ContentWrapper>
         <Outlet />
       </ContentWrapper>
