@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Бързо записване",
+      "quick_capture_hint": "Натиснете Enter, за да създадете още един работен елемент, или Esc, за да затворите.",
       "create_work_item": "Нов работен елемент",
       "create_page": "Нова страница",
       "create_view": "Нов изглед",

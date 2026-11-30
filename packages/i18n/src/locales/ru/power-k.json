@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Быстрое добавление",
+      "quick_capture_hint": "Нажмите Enter, чтобы создать ещё один рабочий элемент, или Esc, чтобы закрыть окно.",
       "create_work_item": "Новый рабочий элемент",
       "create_page": "Новая страница",
       "create_view": "Новое представление",

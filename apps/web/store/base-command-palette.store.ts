@@ -24,6 +24,7 @@ export interface IBaseCommandPaletteStore {
   isCreateViewModalOpen: boolean;
   createPageModal: TCreatePageModal;
   isCreateIssueModalOpen: boolean;
+  isQuickCaptureOpen: boolean;
   isDeleteIssueModalOpen: boolean;
   isBulkDeleteIssueModalOpen: boolean;
   createIssueStoreType: TCreateModalStoreTypes;
@@ -40,6 +41,7 @@ export interface IBaseCommandPaletteStore {
   toggleCreateCycleModal: (value?: boolean) => void;
   toggleCreateViewModal: (value?: boolean) => void;
   toggleCreatePageModal: (value?: TCreatePageModal) => void;
+  setQuickCaptureOpen: (isOpen: boolean) => void;
   toggleCreateIssueModal: (value?: boolean, storeType?: TCreateModalStoreTypes, allowedProjectIds?: string[]) => void;
   toggleCreateModuleModal: (value?: boolean) => void;
   toggleDeleteIssueModal: (value?: boolean) => void;
@@ -56,6 +58,7 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
   isCreateModuleModalOpen: boolean = false;
   isCreateViewModalOpen: boolean = false;
   isCreateIssueModalOpen: boolean = false;
+  isQuickCaptureOpen: boolean = false;
   isDeleteIssueModalOpen: boolean = false;
   isBulkDeleteIssueModalOpen: boolean = false;
   createPageModal: TCreatePageModal = DEFAULT_CREATE_PAGE_MODAL_DATA;
@@ -76,6 +79,7 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
       isCreateModuleModalOpen: observable.ref,
       isCreateViewModalOpen: observable.ref,
       isCreateIssueModalOpen: observable.ref,
+      isQuickCaptureOpen: observable.ref,
       isDeleteIssueModalOpen: observable.ref,
       isBulkDeleteIssueModalOpen: observable.ref,
       createPageModal: observable,
@@ -90,6 +94,7 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
       toggleCreateViewModal: action,
       toggleCreatePageModal: action,
       toggleCreateIssueModal: action,
+      setQuickCaptureOpen: action,
       toggleCreateModuleModal: action,
       toggleDeleteIssueModal: action,
       toggleBulkDeleteIssueModal: action,
@@ -111,6 +116,7 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
   protected getCoreModalsState(): boolean {
     return Boolean(
       this.isCreateIssueModalOpen ||
+      this.isQuickCaptureOpen ||
       this.isCreateCycleModalOpen ||
       this.isCreateProjectModalOpen ||
       this.isCreateModuleModalOpen ||
@@ -209,6 +215,10 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
       this.createIssueStoreType = EIssuesStoreType.PROJECT;
       this.createWorkItemAllowedProjectIds = undefined;
     }
+  };
+
+  setQuickCaptureOpen = (isOpen: boolean) => {
+    this.isQuickCaptureOpen = isOpen;
   };
 
   /**

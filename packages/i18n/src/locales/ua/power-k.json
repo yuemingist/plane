@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Швидке додавання",
+      "quick_capture_hint": "Натисніть Enter, щоб створити ще один робочий елемент, або Esc, щоб закрити вікно.",
       "create_work_item": "Нова робоча одиниця",
       "create_page": "Нова сторінка",
       "create_view": "Нове подання",

@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Captură rapidă",
+      "quick_capture_hint": "Apasă Enter pentru a crea încă un element de lucru sau Esc pentru a închide.",
       "create_work_item": "Activitate nouă",
       "create_page": "Pagină nouă",
       "create_view": "Perspectivă nouă",

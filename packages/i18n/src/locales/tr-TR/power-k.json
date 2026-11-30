@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Hızlı kayıt",
+      "quick_capture_hint": "Başka bir iş öğesi oluşturmak için Enter, kapatmak için Esc tuşuna basın.",
       "create_work_item": "Yeni iş öğesi",
       "create_page": "Yeni sayfa",
       "create_view": "Yeni görünüm",

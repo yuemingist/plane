@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Rychlý záznam",
+      "quick_capture_hint": "Stisknutím Enteru vytvoříte další pracovní položku, stisknutím Esc okno zavřete.",
       "create_work_item": "Nová pracovní položka",
       "create_page": "Nová stránka",
       "create_view": "Nový pohled",

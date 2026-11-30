@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Pencatatan cepat",
+      "quick_capture_hint": "Tekan Enter untuk membuat item kerja berikutnya atau Esc untuk menutup.",
       "create_work_item": "Item kerja baru",
       "create_page": "Halaman baru",
       "create_view": "Tampilan baru",

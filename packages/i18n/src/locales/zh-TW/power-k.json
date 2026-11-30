@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "快速擷取",
+      "quick_capture_hint": "按 Enter 建立並繼續輸入，或按 Esc 關閉。",
       "create_work_item": "新工作事項",
       "create_page": "新頁面",
       "create_view": "新檢視",

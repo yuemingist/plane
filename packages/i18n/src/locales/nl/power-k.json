@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Snel vastleggen",
+      "quick_capture_hint": "Druk op Enter om nog een werkitem te maken of op Esc om te sluiten.",
       "create_work_item": "Nieuw werkitem",
       "create_page": "Nieuwe pagina",
       "create_view": "Nieuwe weergave",
