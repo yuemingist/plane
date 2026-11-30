@@ -7,6 +7,7 @@
 import { AxiosHeaders } from "axios";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
+import { EUserProjectRoles } from "@plane/types";
 import ReportsPage from "@/app/(all)/[workspaceSlug]/(projects)/reports/page";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { workspaceReportService } from "@/services/workspace-report.service";
@@ -20,14 +21,22 @@ vi.mock("@plane/i18n", () => ({
 vi.mock("@/components/core/app-header", () => ({ AppHeader: () => null }));
 vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
 vi.mock("@/components/common/breadcrumb-link", () => ({ BreadcrumbLink: () => null }));
+const permissions = vi.hoisted(() => ({ allow: true }));
+vi.mock("@/hooks/store/user", () => ({
+  useUserPermissions: () => ({ allowPermissions: () => permissions.allow }),
+}));
 vi.mock("@/hooks/store/use-project", async () => {
   const { computedFn } = await import("mobx-utils");
   const getPartialProjectById = computedFn(
-    (id: string) => (id === "p1" ? { id, name: "First project" } : undefined),
+    (id: string) => ({
+      id,
+      name: id === "p1" ? "First project" : "Joinable project",
+      member_role: id === "p1" ? EUserProjectRoles.MEMBER : null,
+    }),
     true
   );
   getPartialProjectById("p1");
-  return { useProject: () => ({ workspaceProjectIds: ["p1"], getPartialProjectById }) };
+  return { useProject: () => ({ workspaceProjectIds: ["p1", "open"], getPartialProjectById }) };
 });
 
 // JSDOM has no layout; keep the chart's accessible data representation and mock sizing only.
@@ -77,7 +86,10 @@ function mount(data: TReportSummary) {
   return get;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  permissions.allow = true;
+});
 
 describe("report charts", () => {
   it("maps all frozen response series and fills gaps in a seven-day time series", () => {
@@ -109,7 +121,14 @@ describe("report charts", () => {
     expect(get).toHaveBeenCalledWith(path, { params: getReportDateRange(7) });
   });
 
-  it("selects a property, groups time by day, and requests project and date-range filters", async () => {
+  it("does not request reports when the workspace role is not permitted", () => {
+    permissions.allow = false;
+    const get = mount(empty);
+    expect(screen.getByText("workspace_projects.error.permission")).toBeTruthy();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("selects a property, groups time by day, and requests filters for eligible projects", async () => {
     const today = getReportDateRange(7).date_to;
     const get = mount({ ...summary, timelog_by_day: [{ date: today, total_minutes: 200 }] });
     expect(await screen.findByText("Bug: 3")).toBeTruthy();
@@ -119,6 +138,7 @@ describe("report charts", () => {
     expect(screen.getByText("Europe: 1")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("workspace_reports.group_time"), { target: { value: "day" } });
     expect(screen.getByText(/: 200 min/).textContent).not.toContain("Bug");
+    expect(screen.queryByRole("option", { name: "Joinable project" })).toBeNull();
     fireEvent.change(screen.getByLabelText("common.project"), { target: { value: "p1" } });
     fireEvent.change(screen.getByLabelText("workspace_reports.date_range"), { target: { value: "30" } });
     await waitFor(() =>
