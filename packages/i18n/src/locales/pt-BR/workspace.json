@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Relatórios",
+    "by_type": "Itens de trabalho por tipo",
+    "by_state_group": "Itens de trabalho por grupo de status",
+    "property_breakdown": "Detalhamento por propriedade de lista suspensa",
+    "time": "Tempo registrado",
+    "item_count": "Quantidade de itens de trabalho",
+    "group_time": "Agrupamento de tempo",
+    "time_by_type": "Por tipo",
+    "time_by_day": "Por dia",
+    "date_range": "Intervalo de datas",
+    "recent_days": "Últimos {days, number} dias",
+    "no_data": "Não há dados para esta seleção.",
+    "untyped": "Sem tipo"
+  },
   "workspace_analytics": {
     "label": "Análises",
     "page_label": "{workspace} - Análises",

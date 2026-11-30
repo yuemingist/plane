@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Prehľady",
+    "by_type": "Pracovné položky podľa typu",
+    "by_state_group": "Pracovné položky podľa skupiny stavov",
+    "property_breakdown": "Rozdelenie podľa vlastnosti s výberom",
+    "time": "Zaznamenaný čas",
+    "item_count": "Počet pracovných položiek",
+    "group_time": "Zoskupenie času",
+    "time_by_type": "Podľa typu",
+    "time_by_day": "Podľa dňa",
+    "date_range": "Rozsah dátumov",
+    "recent_days": "Posledných {days, number} dní",
+    "no_data": "Pre tento výber nie sú žiadne údaje.",
+    "untyped": "Bez typu"
+  },
   "workspace_analytics": {
     "label": "Analytika",
     "page_label": "{workspace} - Analytika",

@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Báo cáo",
+    "by_type": "Mục công việc theo loại",
+    "by_state_group": "Mục công việc theo nhóm trạng thái",
+    "property_breakdown": "Phân bố theo thuộc tính danh sách thả xuống",
+    "time": "Thời gian đã ghi",
+    "item_count": "Số mục công việc",
+    "group_time": "Nhóm thời gian",
+    "time_by_type": "Theo loại",
+    "time_by_day": "Theo ngày",
+    "date_range": "Khoảng ngày",
+    "recent_days": "{days, number} ngày gần đây",
+    "no_data": "Không có dữ liệu cho lựa chọn này.",
+    "untyped": "Không có loại"
+  },
   "workspace_analytics": {
     "label": "Phân tích",
     "page_label": "{workspace} - Phân tích",

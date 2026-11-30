@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Raporty",
+    "by_type": "Zadania według typu",
+    "by_state_group": "Zadania według grupy statusów",
+    "property_breakdown": "Rozkład według właściwości wyboru",
+    "time": "Zarejestrowany czas",
+    "item_count": "Liczba zadań",
+    "group_time": "Grupowanie czasu",
+    "time_by_type": "Według typu",
+    "time_by_day": "Według dnia",
+    "date_range": "Zakres dat",
+    "recent_days": "Ostatnie {days, number} dni",
+    "no_data": "Brak danych dla tego wyboru.",
+    "untyped": "Bez typu"
+  },
   "workspace_analytics": {
     "label": "Analizy",
     "page_label": "{workspace} - Analizy",

@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Звіти",
+    "by_type": "Робочі елементи за типом",
+    "by_state_group": "Робочі елементи за групою статусів",
+    "property_breakdown": "Розподіл за властивістю зі спадним списком",
+    "time": "Облікований час",
+    "item_count": "Кількість робочих елементів",
+    "group_time": "Групування часу",
+    "time_by_type": "За типом",
+    "time_by_day": "За днем",
+    "date_range": "Діапазон дат",
+    "recent_days": "Останні {days, number} днів",
+    "no_data": "Немає даних для вибраних параметрів.",
+    "untyped": "Без типу"
+  },
   "workspace_analytics": {
     "label": "Аналітика",
     "page_label": "{workspace} - Аналітика",

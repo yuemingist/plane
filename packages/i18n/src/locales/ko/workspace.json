@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "보고서",
+    "by_type": "유형별 작업 항목",
+    "by_state_group": "상태 그룹별 작업 항목",
+    "property_breakdown": "드롭다운 속성별 분포",
+    "time": "기록된 시간",
+    "item_count": "작업 항목 수",
+    "group_time": "시간 그룹화",
+    "time_by_type": "유형별",
+    "time_by_day": "일별",
+    "date_range": "날짜 범위",
+    "recent_days": "최근 {days, number}일",
+    "no_data": "이 선택에 대한 데이터가 없습니다.",
+    "untyped": "유형 없음"
+  },
   "workspace_analytics": {
     "label": "분석",
     "page_label": "{workspace} - 분석",
