@@ -895,11 +895,15 @@
       "hide_filters": "Filtreleri gizle"
     },
     "filter_item": {
+      "value": "Değer",
       "remove": "Filtreyi kaldır",
       "invalid": "Geçersiz filtre",
       "invalid_tooltip": "Bu filtre koşulu artık geçerli değil. Özellik silinmiş veya bu özelliğe erişiminiz değişmiş olabilir."
     },
     "operators": {
+      "contains": "içerir",
+      "greater_than": "büyüktür",
+      "less_than": "küçüktür",
       "is": "eşittir",
       "is_any_of": "şunlardan biri",
       "between": "arasında"

@@ -5,7 +5,12 @@
  */
 
 import type { TCoreSupportedOperators, TCoreSupportedDateFilterOperators } from "@plane/types";
-import { CORE_EQUALITY_OPERATOR, CORE_COLLECTION_OPERATOR, CORE_COMPARISON_OPERATOR } from "@plane/types";
+import {
+  CORE_EQUALITY_OPERATOR,
+  CORE_COLLECTION_OPERATOR,
+  CORE_COMPARISON_OPERATOR,
+  CORE_SCALAR_OPERATORS,
+} from "@plane/types";
 
 /**
  * Core operator labels
@@ -14,6 +19,10 @@ export const CORE_OPERATOR_LABELS_MAP: Record<TCoreSupportedOperators, string> =
   [CORE_EQUALITY_OPERATOR.EXACT]: "is",
   [CORE_COLLECTION_OPERATOR.IN]: "is any of",
   [CORE_COMPARISON_OPERATOR.RANGE]: "between",
+  [CORE_SCALAR_OPERATORS.CONTAINS]: "contains",
+  [CORE_SCALAR_OPERATORS.EQ]: "is",
+  [CORE_SCALAR_OPERATORS.GT]: "greater than",
+  [CORE_SCALAR_OPERATORS.LT]: "less than",
 } as const;
 
 /**
@@ -31,6 +40,10 @@ export const CORE_OPERATOR_LABEL_I18N_KEYS_MAP: Record<TCoreSupportedOperators, 
   [CORE_EQUALITY_OPERATOR.EXACT]: "rich_filters.operators.is",
   [CORE_COLLECTION_OPERATOR.IN]: "rich_filters.operators.is_any_of",
   [CORE_COMPARISON_OPERATOR.RANGE]: "rich_filters.operators.between",
+  [CORE_SCALAR_OPERATORS.CONTAINS]: "rich_filters.operators.contains",
+  [CORE_SCALAR_OPERATORS.EQ]: "rich_filters.operators.is",
+  [CORE_SCALAR_OPERATORS.GT]: "rich_filters.operators.greater_than",
+  [CORE_SCALAR_OPERATORS.LT]: "rich_filters.operators.less_than",
 } as const;
 
 /**

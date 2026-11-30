@@ -33,6 +33,16 @@ export const CORE_COMPARISON_OPERATOR = {
 } as const;
 
 /**
+ * Scalar operators for custom work-item properties.
+ */
+export const CORE_SCALAR_OPERATORS = {
+  CONTAINS: "contains",
+  EQ: "eq",
+  GT: "gt",
+  LT: "lt",
+} as const;
+
+/**
  * Core operators that support multiple values
  */
 export const CORE_MULTI_VALUE_OPERATORS = [CORE_COLLECTION_OPERATOR.IN, CORE_COMPARISON_OPERATOR.RANGE] as const;
@@ -44,6 +54,7 @@ export const CORE_OPERATORS = {
   ...CORE_EQUALITY_OPERATOR,
   ...CORE_COLLECTION_OPERATOR,
   ...CORE_COMPARISON_OPERATOR,
+  ...CORE_SCALAR_OPERATORS,
 } as const;
 
 /**

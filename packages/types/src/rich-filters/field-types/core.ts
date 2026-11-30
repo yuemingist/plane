@@ -16,6 +16,8 @@ export const CORE_FILTER_FIELD_TYPE = {
   DATE_RANGE: "date_range",
   SINGLE_SELECT: "single_select",
   MULTI_SELECT: "multi_select",
+  TEXT: "text",
+  NUMBER: "number",
 } as const;
 
 // -------- DATE FILTER CONFIGURATIONS --------
@@ -73,6 +75,9 @@ export type TMultiSelectFilterFieldConfig<V extends TFilterValue> = TBaseFilterF
   singleValueOperator: TSupportedOperators;
 };
 
+export type TTextFilterFieldConfig = TBaseFilterFieldConfig & { type: typeof CORE_FILTER_FIELD_TYPE.TEXT };
+export type TNumberFilterFieldConfig = TBaseFilterFieldConfig & { type: typeof CORE_FILTER_FIELD_TYPE.NUMBER };
+
 // -------- UNION TYPES --------
 
 /**
@@ -82,4 +87,6 @@ export type TCoreFilterFieldConfigs<V extends TFilterValue = TFilterValue> =
   | TDateFilterFieldConfig<V>
   | TDateRangeFilterFieldConfig<V>
   | TSingleSelectFilterFieldConfig<V>
-  | TMultiSelectFilterFieldConfig<V>;
+  | TMultiSelectFilterFieldConfig<V>
+  | TTextFilterFieldConfig
+  | TNumberFilterFieldConfig;

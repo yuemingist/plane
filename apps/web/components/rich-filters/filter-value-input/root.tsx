@@ -23,6 +23,7 @@ import { FILTER_FIELD_TYPE } from "@plane/types";
 import type { TFilterValueInputProps } from "../shared";
 import { DateRangeFilterValueInput } from "./date/range";
 import { SingleDateFilterValueInput } from "./date/single";
+import { ScalarFilterValueInput } from "./scalar";
 import { MultiSelectFilterValueInput } from "./select/multi";
 import { SingleSelectFilterValueInput } from "./select/single";
 
@@ -74,6 +75,17 @@ export const FilterValueInput = observer(function FilterValueInput<P extends TFi
         config={filterFieldConfig as TDateRangeFilterFieldConfig<string>}
         condition={condition as TFilterConditionNodeForDisplay<P, string>}
         isDisabled={isDisabled}
+        onChange={(value) => onChange(value as SingleOrArray<V>)}
+      />
+    );
+  }
+
+  if (filterFieldConfig?.type === FILTER_FIELD_TYPE.TEXT || filterFieldConfig?.type === FILTER_FIELD_TYPE.NUMBER) {
+    return (
+      <ScalarFilterValueInput
+        value={condition.value}
+        type={filterFieldConfig.type}
+        disabled={isDisabled}
         onChange={(value) => onChange(value as SingleOrArray<V>)}
       />
     );

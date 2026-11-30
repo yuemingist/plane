@@ -455,8 +455,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
   );
 
   // 段 4 属性贯穿：项目已启用的自定义属性逐个生成动态 config（键=customproperty_<id>）。
-  // 控件按属性类型分派（option=选项多选 / member=成员多选 / date=日期 / boolean=是否单选），
-  // text/decimal/url/rich_text 裁剪不出 config（产品方案 §3）。
+  // 文本和数值使用输入框；其他支持的属性保留原有选择控件。
   const activeProperties = properties.filter((property) => property.is_active);
   const customPropertyFilterIcon = (propertyType: string) => {
     switch (propertyType) {

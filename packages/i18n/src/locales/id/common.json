@@ -895,11 +895,15 @@
       "hide_filters": "Sembunyikan filter"
     },
     "filter_item": {
+      "value": "Nilai",
       "remove": "Hapus filter",
       "invalid": "Filter tidak valid",
       "invalid_tooltip": "Kondisi filter ini sudah tidak valid. Properti mungkin telah dihapus atau akses Anda ke properti tersebut mungkin telah berubah."
     },
     "operators": {
+      "contains": "mengandung",
+      "greater_than": "lebih besar dari",
+      "less_than": "lebih kecil dari",
       "is": "adalah",
       "is_any_of": "adalah salah satu dari",
       "between": "antara"

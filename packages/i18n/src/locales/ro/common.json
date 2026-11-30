@@ -895,11 +895,15 @@
       "hide_filters": "Ascunde filtrele"
     },
     "filter_item": {
+      "value": "Valoare",
       "remove": "Elimină filtrul",
       "invalid": "Filtru invalid",
       "invalid_tooltip": "Această condiție de filtrare nu mai este validă. Este posibil ca proprietatea să fi fost ștearsă sau ca accesul dvs. la ea să se fi modificat."
     },
     "operators": {
+      "contains": "conține",
+      "greater_than": "mai mare decât",
+      "less_than": "mai mic decât",
       "is": "este",
       "is_any_of": "este oricare dintre",
       "between": "între"
