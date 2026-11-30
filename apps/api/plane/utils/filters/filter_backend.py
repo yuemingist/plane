@@ -512,10 +512,14 @@ class IssueComplexFilterBackend(ComplexFilterBackend):
 
         - `customproperty_<id>__exact`（或其它单值操作符）→ `custom_property_values` 列表追加
         - `customproperty_<id>__in` → `custom_property_values__in` 列表追加（每项一条编码值）
+        - `customproperty_<id>__contains`（M2 属性贯穿深化）→ `custom_property_text_values`
+        - `customproperty_<id>__gt|__lt` → `custom_property_number_values`，编码 `<属性id>:<op>:<原值>`
         多个属性条件在同一 leaf 内由 filterset 的 method 过滤器按「组间 AND」合并。
         """
         exact_values: list[str] = []
         in_values: list[str] = []
+        text_values: list[str] = []
+        number_values: list[str] = []
         passthrough: dict = {}
 
         for key, value in leaf_conditions.items():
@@ -525,9 +529,13 @@ class IssueComplexFilterBackend(ComplexFilterBackend):
 
             property_part, _, operator = key.rpartition("__")
             property_id = property_part[len(CUSTOM_PROPERTY_FILTER_PREFIX) :]
+            raw_values = value if isinstance(value, list) else [value]
             if operator == "in":
-                raw_values = value if isinstance(value, list) else [value]
                 in_values.extend(f"{property_id}:{item}" for item in raw_values)
+            elif operator == "contains":
+                text_values.extend(f"{property_id}:{item}" for item in raw_values)
+            elif operator in ("gt", "lt"):
+                number_values.extend(f"{property_id}:{operator}:{item}" for item in raw_values)
             else:
                 exact_values.append(f"{property_id}:{value}")
 
@@ -535,4 +543,8 @@ class IssueComplexFilterBackend(ComplexFilterBackend):
             passthrough["custom_property_values"] = exact_values
         if in_values:
             passthrough["custom_property_values__in"] = in_values
+        if text_values:
+            passthrough["custom_property_text_values"] = text_values
+        if number_values:
+            passthrough["custom_property_number_values"] = number_values
         return passthrough
