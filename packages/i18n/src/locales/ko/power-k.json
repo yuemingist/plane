@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "빠른 등록",
+      "quick_capture_hint": "Enter 키를 눌러 다음 작업 항목을 만들거나 Esc 키를 눌러 닫습니다.",
       "create_work_item": "새 작업 항목",
       "create_page": "새 페이지",
       "create_view": "새 보기",

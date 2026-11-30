@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "სწრაფი დამატება",
+      "quick_capture_hint": "ახალი სამუშაო ერთეულის შესაქმნელად დააჭირეთ Enter-ს, დასახურად კი Esc-ს.",
       "create_work_item": "New work item",
       "create_page": "New page",
       "create_view": "New view",

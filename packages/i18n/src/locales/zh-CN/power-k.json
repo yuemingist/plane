@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "快速捕获",
+      "quick_capture_hint": "按 Enter 创建并继续录入，或按 Esc 关闭。",
       "create_work_item": "新建工作项",
       "create_page": "新建页面",
       "create_view": "新建视图",

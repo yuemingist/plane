@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Ghi nhanh",
+      "quick_capture_hint": "Nhấn Enter để tạo mục công việc tiếp theo hoặc Esc để đóng.",
       "create_work_item": "Mục công việc mới",
       "create_page": "Trang mới",
       "create_view": "Chế độ xem mới",

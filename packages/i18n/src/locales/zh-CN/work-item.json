@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "工时",
+      "log": "登记工时",
+      "minutes": "时长（分钟）",
+      "empty": "暂无工时记录。",
+      "total": "合计"
+    },
     "label": "{count, plural, one {工作项} other {工作项}}",
     "all": "所有工作项",
     "edit": "编辑工作项",

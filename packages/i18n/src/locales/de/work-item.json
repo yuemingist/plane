@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Zeiteinträge",
+      "log": "Zeit erfassen",
+      "minutes": "Dauer (Minuten)",
+      "empty": "Noch keine Zeit erfasst.",
+      "total": "Gesamt"
+    },
     "label": "{count, plural, one {Arbeitselement} few {Arbeitselemente} other {Arbeitselemente}}",
     "all": "Alle Arbeitselemente",
     "edit": "Arbeitselement bearbeiten",

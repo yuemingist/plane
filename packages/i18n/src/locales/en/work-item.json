@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Time logs",
+      "log": "Log time",
+      "minutes": "Duration (minutes)",
+      "empty": "No time logged yet.",
+      "total": "Total"
+    },
     "label": "{count, plural, one {Work item} other {Work items}}",
     "all": "All Work items",
     "edit": "Edit work item",

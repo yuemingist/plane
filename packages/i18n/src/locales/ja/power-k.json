@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "クイック登録",
+      "quick_capture_hint": "Enter キーで次の作業項目を作成し、Esc キーで閉じます。",
       "create_work_item": "新規作業項目",
       "create_page": "新規ページ",
       "create_view": "新規ビュー",

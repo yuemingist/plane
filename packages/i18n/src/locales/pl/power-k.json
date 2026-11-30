@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Szybkie dodawanie",
+      "quick_capture_hint": "Naciśnij Enter, aby utworzyć kolejne zadanie, lub Esc, aby zamknąć okno.",
       "create_work_item": "Nowy element pracy",
       "create_page": "Nowa strona",
       "create_view": "Nowy widok",

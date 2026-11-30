@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Quick capture",
+      "quick_capture_hint": "Press Enter to create another work item, or Esc to close.",
       "create_work_item": "New work item",
       "create_page": "New page",
       "create_view": "New view",

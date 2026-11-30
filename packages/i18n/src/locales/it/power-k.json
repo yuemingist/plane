@@ -66,6 +66,8 @@
       }
     },
     "creation_actions": {
+      "quick_capture": "Acquisizione rapida",
+      "quick_capture_hint": "Premi Invio per creare un altro elemento di lavoro o Esc per chiudere.",
       "create_work_item": "Nuovo elemento di lavoro",
       "create_page": "Nuova pagina",
       "create_view": "Nuova visualizzazione",

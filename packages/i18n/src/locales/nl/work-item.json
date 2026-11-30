@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Tijdregistraties",
+      "log": "Tijd registreren",
+      "minutes": "Duur (minuten)",
+      "empty": "Er is nog geen tijd geregistreerd.",
+      "total": "Totaal"
+    },
     "label": "{count, plural, one {Werkitem} other {Werkitems}}",
     "all": "Alle werkitems",
     "edit": "Werkitem bewerken",

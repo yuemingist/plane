@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Rejestr czasu",
+      "log": "Zarejestruj czas",
+      "minutes": "Czas trwania (minuty)",
+      "empty": "Nie zarejestrowano jeszcze czasu.",
+      "total": "Łącznie"
+    },
     "label": "{count, plural, one {Element pracy} few {Elementy pracy} other {Elementów pracy}}",
     "all": "Wszystkie elementy pracy",
     "edit": "Edytuj element pracy",

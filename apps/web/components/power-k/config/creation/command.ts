@@ -24,6 +24,7 @@ import { useUser } from "@/hooks/store/user";
 import { useInstance } from "@/hooks/store/use-instance";
 
 export type TPowerKCreationCommandKeys =
+  | "quick_capture"
   | "create_work_item"
   | "create_page"
   | "create_view"
@@ -44,6 +45,8 @@ export const usePowerKCreationCommandsRecord = (): Record<TPowerKCreationCommand
   } = useUser();
   const { workspaceProjectIds, getPartialProjectById } = useProject();
   const {
+    isAnyModalOpen,
+    setQuickCaptureOpen,
     toggleCreateIssueModal,
     toggleCreateProjectModal,
     toggleCreateCycleModal,
@@ -70,6 +73,23 @@ export const usePowerKCreationCommandsRecord = (): Record<TPowerKCreationCommand
     ctx.params.projectId ? getPartialProjectById(ctx.params.projectId.toString()) : undefined;
 
   return {
+    quick_capture: {
+      id: "quick_capture",
+      type: "action",
+      group: "create",
+      i18n_title: "power_k.creation_actions.quick_capture",
+      icon: WorkItemsOutline,
+      modifierShortcut: "shift+n",
+      action: (ctx) => {
+        if (!isAnyModalOpen) {
+          ctx.closePalette();
+          setQuickCaptureOpen(true);
+        }
+      },
+      isEnabled: (ctx) => Boolean(ctx.params.workspaceSlug && canCreateWorkItem && !isAnyModalOpen),
+      isVisible: (ctx) => Boolean(ctx.params.workspaceSlug && canCreateWorkItem),
+      closeOnSelect: true,
+    },
     create_work_item: {
       id: "create_work_item",
       type: "action",

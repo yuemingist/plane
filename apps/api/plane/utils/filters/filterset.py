@@ -8,12 +8,26 @@ from collections import defaultdict
 from django.db import models
 from django.db.models import Q
 from django_filters import FilterSet, filters
+from django_filters.widgets import CSVWidget
 
-from plane.db.models import Issue, IssueProperty, IssuePropertyType
+from plane.db.models import Issue, IssueProperty, IssuePropertyType, IssuePropertyValue
 
 
 class UUIDInFilter(filters.BaseInFilter, filters.UUIDFilter):
     pass
+
+
+class MultiValueCSVWidget(CSVWidget):
+    """CSVWidget 的 value_from_datadict 走 data.get——QueryDict setlist 多值只取最后一项，
+    rich filters 单 leaf 多值会被静默折叠（M2 属性贯穿深化实测发现，exact/in 同样潜伏）。
+    此 widget 改走 getlist：多值全取，单值回落 CSV 原语义（逗号拆分）。"""
+
+    def value_from_datadict(self, data, files, name):
+        if hasattr(data, "getlist"):
+            values = data.getlist(name)
+            if len(values) > 1:
+                return values
+        return super().value_from_datadict(data, files, name)
 
 
 class CharInFilter(filters.BaseInFilter, filters.CharFilter):
@@ -178,8 +192,14 @@ class IssueFilterSet(BaseFilterSet):
     # 自定义属性筛选（段 4 属性贯穿）：IssueComplexFilterBackend 已把
     # `customproperty_<id>__<op>` 重写为这两个合成键，值编码 `<属性id>:<原值>`。
     # 两个键在 preprocess 后均为列表（QueryDict setlist），故都用 CSV 形态的 CharInFilter 承接。
-    custom_property_values = CharInFilter(method="filter_custom_property_values")
-    custom_property_values__in = CharInFilter(method="filter_custom_property_values_in")
+    custom_property_values = CharInFilter(method="filter_custom_property_values", widget=MultiValueCSVWidget)
+    custom_property_values__in = CharInFilter(method="filter_custom_property_values_in", widget=MultiValueCSVWidget)
+    # M2 属性贯穿深化：文本 contains（编码 `<属性id>:<原值>`）与数值比较（编码 `<属性id>:<op>:<原值>`），
+    # 由 IssueComplexFilterBackend 把 `customproperty_<id>__contains|__gt|__lt` 重写为这两个合成键。
+    custom_property_text_values = CharInFilter(method="filter_custom_property_text_values", widget=MultiValueCSVWidget)
+    custom_property_number_values = CharInFilter(
+        method="filter_custom_property_number_values", widget=MultiValueCSVWidget
+    )
 
     subscriber_id = filters.UUIDFilter(method="filter_subscriber_id")
     subscriber_id__in = UUIDInFilter(method="filter_subscriber_id_in", lookup_expr="in")
@@ -402,3 +422,106 @@ class IssueFilterSet(BaseFilterSet):
         for property_id, raw_values in self._group_encoded_values(value).items():
             q &= self._custom_property_match_q(property_id, raw_values)
         return q
+
+    # ---------- 自定义属性筛选·深化（M2：文本 contains / 数值比较） ----------
+
+    @staticmethod
+    def _scoped_property(property_id: str):
+        """属性池范围校验：本项目（由属性自身 project 归属）、启用、未删；否则 None。"""
+        return (
+            IssueProperty.objects.filter(id=property_id, is_active=True, deleted_at__isnull=True).first()
+            if property_id
+            else None
+        )
+
+    @staticmethod
+    def _coerce_custom_property_number(raw: str):
+        """数值比较取值：解析失败返回 None（该条件不命中）。"""
+        try:
+            return float(str(raw).strip())
+        except (TypeError, ValueError):
+            return None
+
+    @classmethod
+    def _matched_issue_ids(cls, property_id: str, value_match) -> set:
+        """取该属性的全部值行，在 Python 侧匹配后返回 issue_id 集合。
+
+        JSONB 标量没有可靠的子串/跨类型比较算子，值行规模小（每属性每工作项至多一行），
+        两步查询足够；规模上来后可换 `(value #>> '{}')::numeric` 原生 SQL 优化。
+        """
+        rows = IssuePropertyValue.objects.filter(
+            issue_property_id=property_id,
+            deleted_at__isnull=True,
+        ).values_list("issue_id", "value")
+        return {issue_id for issue_id, value in rows if value_match(value)}
+
+    def _custom_property_text_match_q(self, property_id: str, raw_values) -> Q:
+        """文本属性 contains（大小写不敏感，任一子串命中）。
+
+        仅 text/rich_text/url 属性放行；其余类型（含数值/下拉）一律空匹配——
+        操作符与属性类型不匹配是前端口径错误，后端不猜意图（不泄露任何行）。
+        """
+        property_obj = self._scoped_property(property_id)
+        if property_obj is None or property_obj.property_type not in (
+            IssuePropertyType.TEXT,
+            IssuePropertyType.RICH_TEXT,
+            IssuePropertyType.URL,
+        ):
+            return Q(pk__in=[])
+
+        needles = [str(raw).strip().lower() for raw in raw_values if str(raw).strip()]
+        if not needles:
+            return Q(pk__in=[])
+
+        def value_match(value) -> bool:
+            hay = str(value).lower()
+            return any(needle in hay for needle in needles)
+
+        matched = self._matched_issue_ids(property_obj.id, value_match)
+        return Q(pk__in=matched) if matched else Q(pk__in=[])
+
+    def _custom_property_number_match_q(self, encoded_values) -> Q:
+        """数值属性 gt/lt（编码 `<属性id>:<op>:<原值>`）：同属性多条件 AND（可组区间）。
+
+        仅 decimal 属性放行；值行非数值（空串/文本）跳过该行不参与匹配。
+        """
+        grouped: dict[str, list[tuple[str, float]]] = defaultdict(list)
+        for encoded in encoded_values:
+            parts = encoded.split(":", 2)
+            if len(parts) != 3:
+                continue
+            property_id, op, raw = parts
+            if op not in ("gt", "lt"):
+                continue
+            threshold = self._coerce_custom_property_number(raw)
+            if threshold is not None:
+                grouped[property_id].append((op, threshold))
+
+        q = Q()
+        for property_id, comparisons in grouped.items():
+            property_obj = self._scoped_property(property_id)
+            if property_obj is None or property_obj.property_type != IssuePropertyType.DECIMAL:
+                q &= Q(pk__in=[])
+                continue
+
+            def value_match(value, comparisons=comparisons) -> bool:
+                try:
+                    numeric = float(value)
+                except (TypeError, ValueError):
+                    return False
+                return all(numeric > t if op == "gt" else numeric < t for op, t in comparisons)
+
+            matched = self._matched_issue_ids(property_obj.id, value_match)
+            q &= Q(pk__in=matched) if matched else Q(pk__in=[])
+        return q
+
+    def filter_custom_property_text_values(self, queryset, name, value):
+        """`custom_property_text_values`（contains 条件列表）：组间 AND、组内 OR。"""
+        q = Q()
+        for property_id, raw_values in self._group_encoded_values(value).items():
+            q &= self._custom_property_text_match_q(property_id, raw_values)
+        return q
+
+    def filter_custom_property_number_values(self, queryset, name, value):
+        """`custom_property_number_values`（gt/lt 条件列表）：组间 AND、同属性条件 AND。"""
+        return self._custom_property_number_match_q(value)
