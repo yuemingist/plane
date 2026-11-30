@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "Triggerstatus",
+      "add_label": "Label toevoegen",
+      "notify_assignees": "Toegewezen personen informeren",
+      "option": "Optie",
+      "run_history": "Uitvoeringsgeschiedenis",
+      "no_runs": "Deze automatisering is nog niet uitgevoerd."
+    },
     "settings": {
       "title": "Aangepaste automatiseringen",
       "create_automation": "Automatisering aanmaken"

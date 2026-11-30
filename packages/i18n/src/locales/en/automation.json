@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "Trigger state",
+      "add_label": "Add label",
+      "notify_assignees": "Notify assignees",
+      "option": "Option",
+      "run_history": "Run history",
+      "no_runs": "This automation hasn’t run yet."
+    },
     "settings": {
       "title": "Custom automations",
       "create_automation": "Create automation"

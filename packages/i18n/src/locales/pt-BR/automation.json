@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "Status de disparo",
+      "add_label": "Adicionar etiqueta",
+      "notify_assignees": "Notificar responsáveis",
+      "option": "Opção",
+      "run_history": "Histórico de execuções",
+      "no_runs": "Esta automação ainda não foi executada."
+    },
     "settings": {
       "title": "Automações personalizadas",
       "create_automation": "Criar automação"

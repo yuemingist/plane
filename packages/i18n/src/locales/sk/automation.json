@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "Spúšťací stav",
+      "add_label": "Pridať štítok",
+      "notify_assignees": "Upozorniť riešiteľov",
+      "option": "Možnosť",
+      "run_history": "História spustení",
+      "no_runs": "Táto automatizácia ešte nebola spustená."
+    },
     "settings": {
       "title": "Vlastné automatizácie",
       "create_automation": "Vytvoriť automatizáciu"

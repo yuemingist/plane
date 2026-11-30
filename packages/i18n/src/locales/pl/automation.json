@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "Status wyzwalający",
+      "add_label": "Dodaj etykietę",
+      "notify_assignees": "Powiadom osoby przypisane",
+      "option": "Opcja",
+      "run_history": "Historia uruchomień",
+      "no_runs": "Ta automatyzacja nie została jeszcze uruchomiona."
+    },
     "settings": {
       "title": "Niestandardowe automatyzacje",
       "create_automation": "Utwórz automatyzację"

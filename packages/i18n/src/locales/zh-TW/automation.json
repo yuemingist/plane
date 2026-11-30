@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "觸發狀態",
+      "add_label": "新增標籤",
+      "notify_assignees": "通知負責人",
+      "option": "選項",
+      "run_history": "執行記錄",
+      "no_runs": "此自動化規則尚未執行。"
+    },
     "settings": {
       "title": "自訂自動化",
       "create_automation": "建立自動化"

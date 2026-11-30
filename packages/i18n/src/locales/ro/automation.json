@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "Stare declanșatoare",
+      "add_label": "Adaugă etichetă",
+      "notify_assignees": "Notifică persoanele desemnate",
+      "option": "Opțiune",
+      "run_history": "Istoric de rulare",
+      "no_runs": "Această automatizare nu a fost încă executată."
+    },
     "settings": {
       "title": "Automatizări personalizate",
       "create_automation": "Creează automatizare"

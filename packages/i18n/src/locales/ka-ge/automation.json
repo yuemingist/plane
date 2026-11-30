@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "გამომწვევი სტატუსი",
+      "add_label": "იარლიყის დამატება",
+      "notify_assignees": "პასუხისმგებელი პირების შეტყობინება",
+      "option": "ვარიანტი",
+      "run_history": "გაშვების ისტორია",
+      "no_runs": "ეს ავტომატიზაცია ჯერ არ გაშვებულა."
+    },
     "settings": {
       "title": "Custom automations",
       "create_automation": "Create automation"

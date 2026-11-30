@@ -1,5 +1,13 @@
 {
   "automations": {
+    "project_rules": {
+      "trigger_state": "트리거 상태",
+      "add_label": "라벨 추가",
+      "notify_assignees": "담당자에게 알림",
+      "option": "옵션",
+      "run_history": "실행 기록",
+      "no_runs": "이 자동화는 아직 실행되지 않았습니다."
+    },
     "settings": {
       "title": "커스텀 자동화",
       "create_automation": "자동화 생성"
