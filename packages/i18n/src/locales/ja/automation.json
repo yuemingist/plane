@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "失敗",
+      "run_skipped": "スキップ済み",
       "trigger_state": "トリガーステータス",
       "add_label": "ラベルを追加",
       "notify_assignees": "担当者に通知",

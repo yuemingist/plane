@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Nezdařilo se",
+      "run_skipped": "Přeskočeno",
       "trigger_state": "Spouštěcí stav",
       "add_label": "Přidat štítek",
       "notify_assignees": "Upozornit řešitele",

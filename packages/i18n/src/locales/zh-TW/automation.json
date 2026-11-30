@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "失敗",
+      "run_skipped": "已略過",
       "trigger_state": "觸發狀態",
       "add_label": "新增標籤",
       "notify_assignees": "通知負責人",

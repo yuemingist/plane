@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Mislukt",
+      "run_skipped": "Overgeslagen",
       "trigger_state": "Triggerstatus",
       "add_label": "Label toevoegen",
       "notify_assignees": "Toegewezen personen informeren",

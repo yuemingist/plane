@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Failed",
+      "run_skipped": "Skipped",
       "trigger_state": "Trigger state",
       "add_label": "Add label",
       "notify_assignees": "Notify assignees",

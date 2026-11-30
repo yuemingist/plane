@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Neúspešné",
+      "run_skipped": "Preskočené",
       "trigger_state": "Spúšťací stav",
       "add_label": "Pridať štítok",
       "notify_assignees": "Upozorniť riešiteľov",

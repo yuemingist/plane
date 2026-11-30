@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Falhou",
+      "run_skipped": "Ignorada",
       "trigger_state": "Status de disparo",
       "add_label": "Adicionar etiqueta",
       "notify_assignees": "Notificar responsáveis",

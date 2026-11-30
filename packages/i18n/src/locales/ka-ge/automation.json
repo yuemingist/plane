@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "წარუმატებელი",
+      "run_skipped": "გამოტოვებული",
       "trigger_state": "გამომწვევი სტატუსი",
       "add_label": "იარლიყის დამატება",
       "notify_assignees": "პასუხისმგებელი პირების შეტყობინება",

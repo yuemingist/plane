@@ -79,7 +79,7 @@ describe("project automations", () => {
                 id: "run-1",
                 issue_id: "issue-1",
                 issue_name: "Fix query",
-                status: "success",
+                status: "failed",
                 actions_applied: ["add_label"],
                 created_at: "2026-05-03T00:00:00Z",
               },
@@ -95,6 +95,7 @@ describe("project automations", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "automations.project_rules.run_history" }));
     expect(await screen.findByText("Fix query")).toBeTruthy();
+    expect(screen.getByText("automations.project_rules.run_failed")).toBeTruthy();
     expect(get).toHaveBeenCalledWith(`${path}rule-1/runs/`);
   });
 

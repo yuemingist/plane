@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Gagal",
+      "run_skipped": "Dilewati",
       "trigger_state": "Status pemicu",
       "add_label": "Tambahkan label",
       "notify_assignees": "Beri tahu penerima tugas",

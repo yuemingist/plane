@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Ошибка",
+      "run_skipped": "Пропущено",
       "trigger_state": "Статус срабатывания",
       "add_label": "Добавить метку",
       "notify_assignees": "Уведомить исполнителей",

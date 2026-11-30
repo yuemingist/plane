@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Fehlgeschlagen",
+      "run_skipped": "Übersprungen",
       "trigger_state": "Auslösender Status",
       "add_label": "Label hinzufügen",
       "notify_assignees": "Zugewiesene benachrichtigen",

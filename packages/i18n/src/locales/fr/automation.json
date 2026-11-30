@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Échec",
+      "run_skipped": "Ignorée",
       "trigger_state": "État déclencheur",
       "add_label": "Ajouter une étiquette",
       "notify_assignees": "Notifier les personnes assignées",

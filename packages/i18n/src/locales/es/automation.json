@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Fallida",
+      "run_skipped": "Omitida",
       "trigger_state": "Estado desencadenante",
       "add_label": "Añadir etiqueta",
       "notify_assignees": "Notificar a las personas asignadas",

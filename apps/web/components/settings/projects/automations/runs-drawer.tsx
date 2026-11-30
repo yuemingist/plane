@@ -20,6 +20,13 @@ import type { TAutomationRule } from "@/services/project/scenario-automation.ser
 import { scenarioAutomationService } from "@/services/project/scenario-automation.service";
 import { ACTION_LABELS } from "./rule-form";
 
+const STATUS_LABELS: Readonly<Record<string, string | undefined>> = {
+  pending: "common.pending",
+  succeeded: "success",
+  failed: "automations.project_rules.run_failed",
+  skipped: "automations.project_rules.run_skipped",
+};
+
 export function AutomationRunsDrawer({
   path,
   rule,
@@ -79,7 +86,7 @@ export function AutomationRunsDrawer({
                 <li key={run.id} className="flex flex-col gap-1 py-3 text-body-sm-regular">
                   <h3 className="font-medium break-words">{run.issue_name}</h3>
                   <div className="flex flex-wrap justify-between gap-1 text-tertiary">
-                    <span>{run.status}</span>
+                    <span>{Object.hasOwn(STATUS_LABELS, run.status) ? t(STATUS_LABELS[run.status]!) : run.status}</span>
                     <time dateTime={run.created_at}>{formatDate.format(new Date(run.created_at))}</time>
                   </div>
                   {run.actions_applied.length > 0 && (

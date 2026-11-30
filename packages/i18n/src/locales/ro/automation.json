@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Eșuată",
+      "run_skipped": "Omisă",
       "trigger_state": "Stare declanșatoare",
       "add_label": "Adaugă etichetă",
       "notify_assignees": "Notifică persoanele desemnate",

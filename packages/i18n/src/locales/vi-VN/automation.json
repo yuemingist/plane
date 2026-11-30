@@ -1,6 +1,8 @@
 {
   "automations": {
     "project_rules": {
+      "run_failed": "Thất bại",
+      "run_skipped": "Đã bỏ qua",
       "trigger_state": "Trạng thái kích hoạt",
       "add_label": "Thêm nhãn",
       "notify_assignees": "Thông báo cho người được giao",
