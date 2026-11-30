@@ -62,6 +62,7 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
+from plane.utils.automation_events import save_issue_from_patch
 from plane.utils.filters import ComplexFilterBackend, IssueComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
@@ -730,7 +731,7 @@ class IssueViewSet(BaseViewSet):
 
         serializer = IssueCreateSerializer(issue, data=request.data, partial=True, context={"project_id": project_id})
         if serializer.is_valid():
-            serializer.save()
+            save_issue_from_patch(serializer)
             # Read-only fields are ignored on save, so they are not reported as changes either.
             accepted_data = writable_data(serializer, request.data)
             # Check if the update is a migration description update
