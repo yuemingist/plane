@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Výkazy času",
+      "log": "Zaznamenat čas",
+      "minutes": "Doba trvání (minuty)",
+      "empty": "Zatím nebyl zaznamenán žádný čas.",
+      "total": "Celkem"
+    },
     "label": "{count, plural, one {Pracovní položka} few {Pracovní položky} other {Pracovních položek}}",
     "all": "Všechny pracovní položky",
     "edit": "Upravit pracovní položku",

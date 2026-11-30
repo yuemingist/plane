@@ -31,6 +31,7 @@ import { useProject } from "@/hooks/store/use-project";
 // local imports
 import { IssueCycleSelect } from "./cycle-select";
 import { CustomPropertiesSection } from "./sidebar/custom-properties-section";
+import { TimeLogsSection } from "./sidebar/time-logs-section";
 import { IssueLabel } from "./label";
 import { IssueModuleSelect } from "./module-select";
 import type { TIssueOperations } from "./root";
@@ -187,6 +188,8 @@ export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSe
         issueId={issueId}
         disabled={disabled}
       />
+
+      <TimeLogsSection workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} disabled={disabled} />
 
       {auditRows.length > 0 && (
         <div className={cn("flex flex-col gap-1 py-6", { "opacity-60": disabled })}>

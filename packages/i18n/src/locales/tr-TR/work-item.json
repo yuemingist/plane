@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Zaman kayıtları",
+      "log": "Zaman kaydet",
+      "minutes": "Süre (dakika)",
+      "empty": "Henüz zaman kaydedilmedi.",
+      "total": "Toplam"
+    },
     "label": "{count, plural, one {İş öğesi} other {İş öğeleri}}",
     "all": "Tüm İş Öğeleri",
     "edit": "İş öğesini düzenle",

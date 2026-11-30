@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Catatan waktu",
+      "log": "Catat waktu",
+      "minutes": "Durasi (menit)",
+      "empty": "Belum ada waktu yang dicatat.",
+      "total": "Total"
+    },
     "label": "{count, plural, one {Item Kerja} other {Item Kerja}}",
     "all": "Semua Item Kerja",
     "edit": "Edit item kerja",

@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "作業時間",
+      "log": "作業時間を記録",
+      "minutes": "所要時間（分）",
+      "empty": "まだ作業時間が記録されていません。",
+      "total": "合計"
+    },
     "label": "{count, plural, one {作業項目} other {作業項目}}",
     "all": "すべての作業項目",
     "edit": "作業項目を編集",

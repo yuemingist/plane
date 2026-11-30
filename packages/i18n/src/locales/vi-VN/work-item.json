@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Nhật ký thời gian",
+      "log": "Ghi thời gian",
+      "minutes": "Thời lượng (phút)",
+      "empty": "Chưa có thời gian nào được ghi.",
+      "total": "Tổng cộng"
+    },
     "label": "{count, plural, one {mục công việc} other {mục công việc}}",
     "all": "Tất cả mục công việc",
     "edit": "Chỉnh sửa mục công việc",

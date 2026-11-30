@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Înregistrări de timp",
+      "log": "Înregistrează timpul",
+      "minutes": "Durată (minute)",
+      "empty": "Nu a fost înregistrat încă niciun timp.",
+      "total": "Total"
+    },
     "label": "{count, plural, one {Activitate} other {Activități}}",
     "all": "Toate activitățile",
     "edit": "Editează activitatea",

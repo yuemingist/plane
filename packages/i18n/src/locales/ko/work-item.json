@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "시간 기록",
+      "log": "시간 기록하기",
+      "minutes": "소요 시간(분)",
+      "empty": "아직 기록된 시간이 없습니다.",
+      "total": "합계"
+    },
     "label": "{count, plural, one {작업 항목} other {작업 항목}}",
     "all": "모든 작업 항목",
     "edit": "작업 항목 편집",

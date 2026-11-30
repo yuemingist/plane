@@ -1,5 +1,12 @@
 {
   "issue": {
+    "time_logs": {
+      "title": "Relevés de temps",
+      "log": "Consigner du temps",
+      "minutes": "Durée (minutes)",
+      "empty": "Aucun temps consigné pour le moment.",
+      "total": "Total"
+    },
     "label": "{count, plural, one {Élément de travail} other {Éléments de travail}}",
     "all": "Tous les éléments de travail",
     "edit": "Modifier l’élément de travail",
