@@ -98,6 +98,11 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.exporter_expired_task.delete_old_s3_link",
         "schedule": crontab(hour=3, minute=45),  # UTC 03:45
     },
+    # M2 通知与提醒：截止日期提醒（今日截止 + 已过期，当日去重）
+    "check-every-day-due-date-reminder": {
+        "task": "plane.bgtasks.due_date_reminder_task.send_due_date_reminders",
+        "schedule": crontab(hour=4, minute=0),  # UTC 04:00
+    },
 }
 
 
