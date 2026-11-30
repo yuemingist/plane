@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Помилка",
+      "run_skipped": "Пропущено",
+      "trigger_state": "Статус спрацьовування",
+      "add_label": "Додати мітку",
+      "notify_assignees": "Сповістити виконавців",
+      "option": "Варіант",
+      "run_history": "Історія запусків",
+      "no_runs": "Цю автоматизацію ще не запускали."
+    },
     "settings": {
       "title": "Користувацькі автоматизації",
       "create_automation": "Створити автоматизацію"

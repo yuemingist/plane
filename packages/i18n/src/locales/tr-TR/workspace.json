@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Raporlar",
+    "by_type": "Türe göre iş öğeleri",
+    "by_state_group": "Durum grubuna göre iş öğeleri",
+    "property_breakdown": "Açılır liste özelliğine göre dağılım",
+    "time": "Kaydedilen süre",
+    "item_count": "İş öğesi sayısı",
+    "group_time": "Süre gruplaması",
+    "time_by_type": "Türe göre",
+    "time_by_day": "Güne göre",
+    "date_range": "Tarih aralığı",
+    "recent_days": "Son {days, number} gün",
+    "no_data": "Bu seçim için veri yok.",
+    "untyped": "Tür yok"
+  },
   "workspace_analytics": {
     "label": "Analitik",
     "page_label": "{workspace} - Analitik",

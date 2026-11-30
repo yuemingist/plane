@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Ошибка",
+      "run_skipped": "Пропущено",
+      "trigger_state": "Статус срабатывания",
+      "add_label": "Добавить метку",
+      "notify_assignees": "Уведомить исполнителей",
+      "option": "Вариант",
+      "run_history": "История запусков",
+      "no_runs": "Эта автоматизация ещё не запускалась."
+    },
     "settings": {
       "title": "Пользовательские автоматизации",
       "create_automation": "Создать автоматизацию"

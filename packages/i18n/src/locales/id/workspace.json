@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Laporan",
+    "by_type": "Item kerja menurut jenis",
+    "by_state_group": "Item kerja menurut grup status",
+    "property_breakdown": "Rincian properti daftar pilihan",
+    "time": "Waktu tercatat",
+    "item_count": "Jumlah item kerja",
+    "group_time": "Pengelompokan waktu",
+    "time_by_type": "Menurut jenis",
+    "time_by_day": "Menurut hari",
+    "date_range": "Rentang tanggal",
+    "recent_days": "{days, number} hari terakhir",
+    "no_data": "Tidak ada data untuk pilihan ini.",
+    "untyped": "Tanpa jenis"
+  },
   "workspace_analytics": {
     "label": "Analitik",
     "page_label": "{workspace} - Analitik",

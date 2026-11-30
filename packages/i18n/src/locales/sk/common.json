@@ -895,11 +895,15 @@
       "hide_filters": "Skryť filtre"
     },
     "filter_item": {
+      "value": "Hodnota",
       "remove": "Odstrániť filter",
       "invalid": "Neplatný filter",
       "invalid_tooltip": "Táto podmienka filtra už nie je platná. Vlastnosť mohla byť odstránená alebo sa mohol zmeniť váš prístup k nej."
     },
     "operators": {
+      "contains": "obsahuje",
+      "greater_than": "väčšie ako",
+      "less_than": "menšie ako",
       "is": "je",
       "is_any_of": "je ktorýkoľvek z",
       "between": "medzi"

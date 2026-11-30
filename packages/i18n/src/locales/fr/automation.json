@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Échec",
+      "run_skipped": "Ignorée",
+      "trigger_state": "État déclencheur",
+      "add_label": "Ajouter une étiquette",
+      "notify_assignees": "Notifier les personnes assignées",
+      "option": "Option",
+      "run_history": "Historique des exécutions",
+      "no_runs": "Cette automatisation n’a pas encore été exécutée."
+    },
     "settings": {
       "title": "Automatisations personnalisées",
       "create_automation": "Créer une automatisation"

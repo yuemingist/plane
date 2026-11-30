@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Gagal",
+      "run_skipped": "Dilewati",
+      "trigger_state": "Status pemicu",
+      "add_label": "Tambahkan label",
+      "notify_assignees": "Beri tahu penerima tugas",
+      "option": "Opsi",
+      "run_history": "Riwayat eksekusi",
+      "no_runs": "Otomatisasi ini belum pernah dijalankan."
+    },
     "settings": {
       "title": "Otomatisasi kustom",
       "create_automation": "Buat otomatisasi"

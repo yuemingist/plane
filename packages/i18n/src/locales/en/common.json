@@ -895,11 +895,15 @@
       "hide_filters": "Hide filters"
     },
     "filter_item": {
+      "value": "Value",
       "remove": "Remove filter",
       "invalid": "Invalid filter",
       "invalid_tooltip": "This filter condition is no longer valid. The property may have been deleted or your access to it may have changed."
     },
     "operators": {
+      "contains": "contains",
+      "greater_than": "greater than",
+      "less_than": "less than",
       "is": "is",
       "is_any_of": "is any of",
       "between": "between"

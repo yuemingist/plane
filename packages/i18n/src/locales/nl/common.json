@@ -895,11 +895,15 @@
       "hide_filters": "Filters verbergen"
     },
     "filter_item": {
+      "value": "Waarde",
       "remove": "Filter verwijderen",
       "invalid": "Ongeldig filter",
       "invalid_tooltip": "Deze filtervoorwaarde is niet meer geldig. De eigenschap is mogelijk verwijderd of je toegang ertoe is gewijzigd."
     },
     "operators": {
+      "contains": "bevat",
+      "greater_than": "groter dan",
+      "less_than": "kleiner dan",
       "is": "is",
       "is_any_of": "is een van",
       "between": "tussen"

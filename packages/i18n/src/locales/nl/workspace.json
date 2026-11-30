@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Rapporten",
+    "by_type": "Werkitems per type",
+    "by_state_group": "Werkitems per statusgroep",
+    "property_breakdown": "Uitsplitsing per keuze-eigenschap",
+    "time": "Geregistreerde tijd",
+    "item_count": "Aantal werkitems",
+    "group_time": "Tijd groeperen",
+    "time_by_type": "Per type",
+    "time_by_day": "Per dag",
+    "date_range": "Datumbereik",
+    "recent_days": "Afgelopen {days, number} dagen",
+    "no_data": "Geen gegevens voor deze selectie.",
+    "untyped": "Zonder type"
+  },
   "workspace_analytics": {
     "label": "Analyses",
     "page_label": "{workspace} - Analyses",

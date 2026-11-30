@@ -895,11 +895,15 @@
       "hide_filters": "Ẩn bộ lọc"
     },
     "filter_item": {
+      "value": "Giá trị",
       "remove": "Xóa bộ lọc",
       "invalid": "Bộ lọc không hợp lệ",
       "invalid_tooltip": "Điều kiện lọc này không còn hợp lệ. Thuộc tính có thể đã bị xóa hoặc quyền truy cập của bạn vào thuộc tính đó đã thay đổi."
     },
     "operators": {
+      "contains": "chứa",
+      "greater_than": "lớn hơn",
+      "less_than": "nhỏ hơn",
       "is": "là",
       "is_any_of": "là một trong",
       "between": "trong khoảng"

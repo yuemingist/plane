@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "レポート",
+    "by_type": "タイプ別の作業項目",
+    "by_state_group": "ステータスグループ別の作業項目",
+    "property_breakdown": "ドロップダウンプロパティの内訳",
+    "time": "記録された作業時間",
+    "item_count": "作業項目数",
+    "group_time": "作業時間のグループ化",
+    "time_by_type": "タイプ別",
+    "time_by_day": "日別",
+    "date_range": "期間",
+    "recent_days": "過去 {days, number} 日間",
+    "no_data": "選択した条件に該当するデータがありません。",
+    "untyped": "タイプなし"
+  },
   "workspace_analytics": {
     "label": "アナリティクス",
     "page_label": "{workspace} - アナリティクス",

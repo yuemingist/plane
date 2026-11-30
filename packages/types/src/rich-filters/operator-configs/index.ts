@@ -5,7 +5,12 @@
  */
 
 import type { EQUALITY_OPERATOR, COLLECTION_OPERATOR, COMPARISON_OPERATOR } from "../operators";
-import type { TCoreExactOperatorConfigs, TCoreInOperatorConfigs, TCoreRangeOperatorConfigs } from "./core";
+import type {
+  TCoreExactOperatorConfigs,
+  TCoreInOperatorConfigs,
+  TCoreRangeOperatorConfigs,
+  TCoreScalarOperatorConfigs,
+} from "./core";
 import type {
   TExtendedExactOperatorConfigs,
   TExtendedInOperatorConfigs,
@@ -40,7 +45,8 @@ export type TOperatorSpecificConfigs = {
   [EQUALITY_OPERATOR.EXACT]: TExactOperatorConfigs;
   [COLLECTION_OPERATOR.IN]: TInOperatorConfigs;
   [COMPARISON_OPERATOR.RANGE]: TRangeOperatorConfigs;
-} & TExtendedOperatorSpecificConfigs;
+} & TCoreScalarOperatorConfigs &
+  TExtendedOperatorSpecificConfigs;
 
 /**
  * Operator filter configuration mapping - for different operators.

@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Başarısız",
+      "run_skipped": "Atlandı",
+      "trigger_state": "Tetikleyici durum",
+      "add_label": "Etiket ekle",
+      "notify_assignees": "Atananlara bildir",
+      "option": "Seçenek",
+      "run_history": "Çalıştırma geçmişi",
+      "no_runs": "Bu otomasyon henüz çalıştırılmadı."
+    },
     "settings": {
       "title": "Özel otomasyonlar",
       "create_automation": "Otomasyon oluştur"

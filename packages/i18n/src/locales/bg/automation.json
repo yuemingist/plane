@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Неуспешно",
+      "run_skipped": "Пропуснато",
+      "trigger_state": "Задействащо състояние",
+      "add_label": "Добавяне на етикет",
+      "notify_assignees": "Известяване на изпълнителите",
+      "option": "Опция",
+      "run_history": "История на изпълненията",
+      "no_runs": "Тази автоматизация все още не е изпълнявана."
+    },
     "settings": {
       "title": "Персонализирани автоматизации",
       "create_automation": "Създай автоматизация"

@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Отчети",
+    "by_type": "Работни елементи по тип",
+    "by_state_group": "Работни елементи по група състояния",
+    "property_breakdown": "Разпределение по свойство със списък",
+    "time": "Отчетено време",
+    "item_count": "Брой работни елементи",
+    "group_time": "Групиране на времето",
+    "time_by_type": "По тип",
+    "time_by_day": "По ден",
+    "date_range": "Период",
+    "recent_days": "Последните {days, number} дни",
+    "no_data": "Няма данни за избора.",
+    "untyped": "Без тип"
+  },
   "workspace_analytics": {
     "label": "Анализи",
     "page_label": "{workspace} - Анализи",

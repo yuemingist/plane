@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Reports",
+    "by_type": "Work items by type",
+    "by_state_group": "Work items by state group",
+    "property_breakdown": "Dropdown property breakdown",
+    "time": "Logged time",
+    "item_count": "Work item count",
+    "group_time": "Time grouping",
+    "time_by_type": "By type",
+    "time_by_day": "By day",
+    "date_range": "Date range",
+    "recent_days": "Last {days, number} days",
+    "no_data": "No data for this selection.",
+    "untyped": "No type"
+  },
   "workspace_analytics": {
     "label": "Analytics",
     "page_label": "{workspace} - Analytics",

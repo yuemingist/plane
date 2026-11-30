@@ -895,11 +895,15 @@
       "hide_filters": "Skrýt filtry"
     },
     "filter_item": {
+      "value": "Hodnota",
       "remove": "Odebrat filtr",
       "invalid": "Neplatný filtr",
       "invalid_tooltip": "Tato podmínka filtru již není platná. Vlastnost mohla být smazána nebo se mohl změnit váš přístup k ní."
     },
     "operators": {
+      "contains": "obsahuje",
+      "greater_than": "větší než",
+      "less_than": "menší než",
       "is": "je",
       "is_any_of": "je některý z",
       "between": "mezi"

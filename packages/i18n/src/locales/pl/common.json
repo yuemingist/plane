@@ -895,11 +895,15 @@
       "hide_filters": "Ukryj filtry"
     },
     "filter_item": {
+      "value": "Wartość",
       "remove": "Usuń filtr",
       "invalid": "Nieprawidłowy filtr",
       "invalid_tooltip": "Ten warunek filtra nie jest już prawidłowy. Właściwość mogła zostać usunięta lub dostęp do niej mógł zostać zmieniony."
     },
     "operators": {
+      "contains": "zawiera",
+      "greater_than": "większe niż",
+      "less_than": "mniejsze niż",
       "is": "jest",
       "is_any_of": "jest jednym z",
       "between": "między"

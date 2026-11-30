@@ -126,7 +126,7 @@ describe("TimeLogsSection", () => {
     const form = screen.getByLabelText("issue.time_logs.minutes").closest("form");
     expect(form).not.toBeNull();
     const today = format(new Date(), "yyyy-MM-dd");
-    expect(screen.getByLabelText<HTMLInputElement>("common.date").value).toBe(today);
+    expect(screen.getByLabelText<HTMLInputElement>("date").value).toBe(today);
     fireEvent.change(screen.getByLabelText("issue.time_logs.minutes"), { target: { value: "45" } });
     fireEvent.change(screen.getByLabelText("common.description"), { target: { value: "  Follow-up  " } });
     fireEvent.submit(form!);

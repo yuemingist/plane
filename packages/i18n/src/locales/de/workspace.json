@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Berichte",
+    "by_type": "Werkelemente nach Typ",
+    "by_state_group": "Werkelemente nach Statusgruppe",
+    "property_breakdown": "Aufschlüsselung nach Auswahleigenschaft",
+    "time": "Erfasste Zeit",
+    "item_count": "Anzahl der Werkelemente",
+    "group_time": "Zeit gruppieren",
+    "time_by_type": "Nach Typ",
+    "time_by_day": "Nach Tag",
+    "date_range": "Zeitraum",
+    "recent_days": "Letzte {days, number} Tage",
+    "no_data": "Keine Daten für diese Auswahl.",
+    "untyped": "Ohne Typ"
+  },
   "workspace_analytics": {
     "label": "Analysen",
     "page_label": "{workspace} - Analysen",

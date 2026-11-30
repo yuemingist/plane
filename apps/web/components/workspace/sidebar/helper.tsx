@@ -31,6 +31,7 @@ export const getSidebarNavigationItemIcon = (key: string, className: string = ""
     case "active_cycles":
       return <CyclesOutline className={cn("size-4 flex-shrink-0", className)} />;
     case "analytics":
+    case "reports":
       return <AnalyticsOutline className={cn("size-4 flex-shrink-0", className)} />;
     case "your_work":
       return <YourWorkOutline className={cn("size-4 flex-shrink-0", className)} />;

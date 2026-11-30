@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "Rapoarte",
+    "by_type": "Elemente de lucru după tip",
+    "by_state_group": "Elemente de lucru după grupul de stări",
+    "property_breakdown": "Defalcare după proprietatea cu listă derulantă",
+    "time": "Timp înregistrat",
+    "item_count": "Număr de elemente de lucru",
+    "group_time": "Gruparea timpului",
+    "time_by_type": "După tip",
+    "time_by_day": "După zi",
+    "date_range": "Interval de date",
+    "recent_days": "Ultimele {days, number} de zile",
+    "no_data": "Nu există date pentru această selecție.",
+    "untyped": "Fără tip"
+  },
   "workspace_analytics": {
     "label": "Statistici",
     "page_label": "{workspace} - Statistici",

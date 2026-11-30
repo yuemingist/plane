@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "失败",
+      "run_skipped": "已跳过",
+      "trigger_state": "触发状态",
+      "add_label": "添加标签",
+      "notify_assignees": "通知负责人",
+      "option": "选项",
+      "run_history": "运行记录",
+      "no_runs": "此自动化规则尚未运行。"
+    },
     "settings": {
       "title": "自定义自动化",
       "create_automation": "创建自动化"

@@ -66,7 +66,7 @@ export const QuickCapture = observer(function QuickCapture({ workspaceSlug, onCl
   const titleInput = useRef<HTMLInputElement>(null);
   const projects = (workspaceProjectIds ?? [])
     .filter((id) => projectsWithCreatePermissions?.[id] !== undefined)
-    .map(getPartialProjectById)
+    .map((id) => getPartialProjectById(id))
     .filter((project) => project !== undefined)
     .filter((project) => !project.archived_at);
   const project = projects.find((item) => item.id === selectedProject) ?? projects[0];

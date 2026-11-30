@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Fehlgeschlagen",
+      "run_skipped": "Übersprungen",
+      "trigger_state": "Auslösender Status",
+      "add_label": "Label hinzufügen",
+      "notify_assignees": "Zugewiesene benachrichtigen",
+      "option": "Option",
+      "run_history": "Ausführungsverlauf",
+      "no_runs": "Diese Automatisierung wurde noch nicht ausgeführt."
+    },
     "settings": {
       "title": "Benutzerdefinierte Automatisierungen",
       "create_automation": "Automatisierung erstellen"

@@ -15,6 +15,7 @@ import { AutoArchiveAutomation, AutoCloseAutomation } from "@/components/automat
 import { PageHead } from "@/components/core/page-title";
 import { SettingsContentWrapper } from "@/components/settings/content-wrapper";
 import { SettingsHeading } from "@/components/settings/heading";
+import { ProjectAutomationRules } from "@/components/settings/projects/automations/rules";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
@@ -32,7 +33,12 @@ function AutomationSettingsPage({ params }: Route.ComponentProps) {
   const { t } = useTranslation();
 
   // derived values
-  const canPerformProjectAdminActions = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.PROJECT);
+  const canPerformProjectAdminActions = allowPermissions(
+    [EUserPermissions.ADMIN],
+    EUserPermissionsLevel.PROJECT,
+    workspaceSlug,
+    projectId
+  );
 
   const handleChange = async (formData: Partial<IProject>) => {
     if (!projectDetails) return;
@@ -42,14 +48,15 @@ function AutomationSettingsPage({ params }: Route.ComponentProps) {
     } catch {
       setToast({
         type: "error",
-        title: "Error!",
-        message: "Something went wrong. Please try again.",
+        title: t("error"),
+        message: t("common.something_went_wrong"),
       });
     }
   };
 
   // derived values
-  const pageTitle = projectDetails?.name ? `${projectDetails?.name} - Automations` : undefined;
+  const title = t("project_settings.automations.heading");
+  const pageTitle = projectDetails?.name ? `${projectDetails.name} - ${title}` : title;
 
   if (workspaceUserInfo && !canPerformProjectAdminActions) {
     return <NotAuthorizedView section="settings" isProjectView className="h-auto" />;
@@ -59,11 +66,16 @@ function AutomationSettingsPage({ params }: Route.ComponentProps) {
     <SettingsContentWrapper header={<AutomationsProjectSettingsHeader />} hugging>
       <PageHead title={pageTitle} />
       <section className={`w-full ${canPerformProjectAdminActions ? "" : "opacity-60"}`}>
-        <SettingsHeading
-          title={t("project_settings.automations.heading")}
-          description={t("project_settings.automations.description")}
-        />
+        <SettingsHeading title={title} description={t("project_settings.automations.description")} />
         <div className="mt-6 flex flex-col gap-4">
+          {canPerformProjectAdminActions && projectDetails?.id === projectId && (
+            <ProjectAutomationRules
+              key={`${workspaceSlug}/${projectId}`}
+              workspaceSlug={workspaceSlug}
+              projectId={projectId}
+              isIssueTypeEnabled={projectDetails.is_issue_type_enabled === true}
+            />
+          )}
           <AutoArchiveAutomation handleChange={handleChange} />
           <AutoCloseAutomation handleChange={handleChange} />
         </div>

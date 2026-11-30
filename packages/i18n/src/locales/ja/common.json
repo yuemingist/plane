@@ -895,11 +895,15 @@
       "hide_filters": "フィルターを非表示"
     },
     "filter_item": {
+      "value": "値",
       "remove": "フィルターを削除",
       "invalid": "無効なフィルター",
       "invalid_tooltip": "このフィルター条件は無効になりました。プロパティが削除されたか、プロパティへのアクセス権が変更された可能性があります。"
     },
     "operators": {
+      "contains": "を含む",
+      "greater_than": "より大きい",
+      "less_than": "より小さい",
       "is": "が次と一致",
       "is_any_of": "が次のいずれか",
       "between": "が次の範囲内"

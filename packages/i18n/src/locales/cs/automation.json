@@ -1,5 +1,15 @@
 {
   "automations": {
+    "project_rules": {
+      "run_failed": "Nezdařilo se",
+      "run_skipped": "Přeskočeno",
+      "trigger_state": "Spouštěcí stav",
+      "add_label": "Přidat štítek",
+      "notify_assignees": "Upozornit řešitele",
+      "option": "Možnost",
+      "run_history": "Historie spuštění",
+      "no_runs": "Tato automatizace ještě nebyla spuštěna."
+    },
     "settings": {
       "title": "Vlastní automatizace",
       "create_automation": "Vytvořit automatizaci"

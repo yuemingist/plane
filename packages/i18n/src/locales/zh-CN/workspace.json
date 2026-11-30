@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "报表",
+    "by_type": "按类型统计工作项",
+    "by_state_group": "按状态组统计工作项",
+    "property_breakdown": "下拉属性分布",
+    "time": "已登记工时",
+    "item_count": "工作项数量",
+    "group_time": "工时分组",
+    "time_by_type": "按类型",
+    "time_by_day": "按日期",
+    "date_range": "日期范围",
+    "recent_days": "最近 {days, number} 天",
+    "no_data": "当前筛选条件下没有数据。",
+    "untyped": "无类型"
+  },
   "workspace_analytics": {
     "label": "分析",
     "page_label": "{workspace} - 分析",

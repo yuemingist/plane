@@ -65,6 +65,21 @@
       }
     }
   },
+  "workspace_reports": {
+    "title": "報表",
+    "by_type": "依類型統計工作項目",
+    "by_state_group": "依狀態群組統計工作項目",
+    "property_breakdown": "下拉屬性分布",
+    "time": "已登錄工時",
+    "item_count": "工作項目數量",
+    "group_time": "工時分組",
+    "time_by_type": "依類型",
+    "time_by_day": "依日期",
+    "date_range": "日期範圍",
+    "recent_days": "最近 {days, number} 天",
+    "no_data": "目前篩選條件下沒有資料。",
+    "untyped": "無類型"
+  },
   "workspace_analytics": {
     "label": "分析",
     "page_label": "{workspace} - 分析",

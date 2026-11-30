@@ -6,7 +6,7 @@
 
 // plane imports
 import type { IIssueProperty, IUserLite, TFilterProperty } from "@plane/types";
-import { COLLECTION_OPERATOR, EQUALITY_OPERATOR } from "@plane/types";
+import { COLLECTION_OPERATOR, CORE_SCALAR_OPERATORS, EQUALITY_OPERATOR, FILTER_FIELD_TYPE } from "@plane/types";
 // local imports
 import type { IFilterIconConfig, TCreateFilterConfig, TCreateFilterConfigParams } from "../../../rich-filters";
 import {
@@ -19,8 +19,7 @@ import {
 
 /**
  * 自定义属性筛选（段 4 属性贯穿）：按属性类型分派控件与操作符。
- * 裁剪面见段 4 产品方案 §3：text/decimal/url/rich_text 不出筛选 config
- * （rich filters 体系暂无文本输入控件，isEnabled=false 兜底）；date 仅 exact（不做 range）。
+ * 支持下拉、成员、日期、布尔、文本与数值。URL 和富文本不支持筛选。
  */
 
 export type TCreateCustomPropertyFilterParams = TCreateFilterConfigParams &
@@ -141,7 +140,41 @@ export const getCustomPropertyFilterConfig =
       });
     }
 
-    // text / decimal / url / rich_text：无筛选 config（裁剪，见产品方案 §3）
+    if (property.property_type === "text") {
+      return createFilterConfig<P>({
+        id: key,
+        label: params.propertyDisplayName,
+        ...params,
+        icon: params.filterIcon,
+        supportedOperatorConfigsMap: new Map([
+          createOperatorConfigEntry(CORE_SCALAR_OPERATORS.CONTAINS, params, (updatedParams) => ({
+            type: FILTER_FIELD_TYPE.TEXT,
+            ...updatedParams,
+          })),
+        ]),
+      });
+    }
+
+    if (property.property_type === "decimal") {
+      const operators = [CORE_SCALAR_OPERATORS.EQ, CORE_SCALAR_OPERATORS.GT, CORE_SCALAR_OPERATORS.LT];
+      return createFilterConfig<P>({
+        id: key,
+        label: params.propertyDisplayName,
+        ...params,
+        allowMultipleFilters: true,
+        icon: params.filterIcon,
+        supportedOperatorConfigsMap: new Map(
+          operators.map((operator) =>
+            createOperatorConfigEntry(operator, params, (updatedParams) => ({
+              type: FILTER_FIELD_TYPE.NUMBER,
+              ...updatedParams,
+            }))
+          )
+        ),
+      });
+    }
+
+    // URL and rich text are not filterable.
     return createFilterConfig<P>({
       id: key,
       label: params.propertyDisplayName,

@@ -116,7 +116,7 @@ const TimeLogs = observer(function TimeLogs({ path, workspaceSlug, projectId, di
                       {dateFormatter.format(new Date(entry.date))}
                     </time>
                     <p className="break-words text-tertiary">
-                      {getUserDetails(entry.created_by ?? "")?.display_name ?? t("common.unknown_user")}
+                      {getUserDetails(entry.created_by ?? "")?.display_name ?? t("unknown_user")}
                     </p>
                     {entry.description && <p className="break-words whitespace-pre-wrap">{entry.description}</p>}
                   </div>
@@ -153,7 +153,7 @@ const TimeLogs = observer(function TimeLogs({ path, workspaceSlug, projectId, di
               />
             </label>
             <label className="flex flex-col gap-1">
-              {t("common.date")}
+              {t("date")}
               <input
                 className={fieldClass}
                 type="date"
