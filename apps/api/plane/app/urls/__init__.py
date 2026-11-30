@@ -27,6 +27,7 @@ from .epic import urlpatterns as epic_urls
 from .issue_property import urlpatterns as issue_property_urls
 from .issue_time_log import urlpatterns as issue_time_log_urls
 from .project_automation import urlpatterns as project_automation_urls
+from .m2_reports import urlpatterns as m2_reports_urls
 from .workflow import urlpatterns as workflow_urls
 
 urlpatterns = [
@@ -55,5 +56,6 @@ urlpatterns = [
     *issue_property_urls,
     *issue_time_log_urls,
     *project_automation_urls,
+    *m2_reports_urls,
     *workflow_urls,
 ]
