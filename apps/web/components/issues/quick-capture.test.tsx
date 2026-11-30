@@ -25,12 +25,17 @@ vi.mock("@plane/blocks/toast", () => ({ setToast: mocks.setToast }));
 vi.mock("@/hooks/store/user", () => ({
   useUser: () => ({ data: { id: "user" }, projectsWithCreatePermissions: { plain: 15, typed: 20 } }),
 }));
-vi.mock("@/hooks/store/use-project", () => ({
-  useProject: () => ({
-    workspaceProjectIds: Object.keys(mocks.projects),
-    getPartialProjectById: (id: keyof typeof mocks.projects) => mocks.projects[id],
-  }),
-}));
+vi.mock("@/hooks/store/use-project", async () => {
+  const { computedFn } = await import("mobx-utils");
+  const getPartialProjectById = computedFn((id: keyof typeof mocks.projects) => mocks.projects[id], true);
+  getPartialProjectById("plain");
+  return {
+    useProject: () => ({
+      workspaceProjectIds: Object.keys(mocks.projects),
+      getPartialProjectById,
+    }),
+  };
+});
 vi.mock("@/hooks/store/use-issues", () => ({ useIssues: () => ({ issues: { createIssue: mocks.createIssue } }) }));
 vi.mock("@/hooks/store/use-issue-type", () => ({
   useIssueType: () => ({

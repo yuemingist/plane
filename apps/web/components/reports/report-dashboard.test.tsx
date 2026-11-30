@@ -7,15 +7,28 @@
 import { AxiosHeaders } from "axios";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
+import ReportsPage from "@/app/(all)/[workspaceSlug]/(projects)/reports/page";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { workspaceReportService } from "@/services/workspace-report.service";
 import type { TReportSummary } from "@/services/workspace-report.service";
 import { getReportDateRange, reportChartData } from "./chart-data";
-import { ReportDashboard } from "./report-dashboard";
 
 vi.mock("@plane/i18n", () => ({
   useTranslation: () => ({ t: (key: string) => key, currentLocale: "en" }),
 }));
+
+vi.mock("@/components/core/app-header", () => ({ AppHeader: () => null }));
+vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
+vi.mock("@/components/common/breadcrumb-link", () => ({ BreadcrumbLink: () => null }));
+vi.mock("@/hooks/store/use-project", async () => {
+  const { computedFn } = await import("mobx-utils");
+  const getPartialProjectById = computedFn(
+    (id: string) => (id === "p1" ? { id, name: "First project" } : undefined),
+    true
+  );
+  getPartialProjectById("p1");
+  return { useProject: () => ({ workspaceProjectIds: ["p1"], getPartialProjectById }) };
+});
 
 // JSDOM has no layout; keep the chart's accessible data representation and mock sizing only.
 vi.mock("recharts", async (importOriginal) => ({
@@ -58,7 +71,7 @@ function mount(data: TReportSummary) {
   const get = vi.spyOn(workspaceReportService, "get").mockResolvedValue(response(data));
   render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-      <ReportDashboard workspaceSlug="team" projects={[{ id: "p1", name: "First project" }]} />
+      <ReportsPage params={{ workspaceSlug: "team" }} />
     </SWRConfig>
   );
   return get;

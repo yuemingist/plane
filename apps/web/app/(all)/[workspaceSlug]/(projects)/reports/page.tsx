@@ -17,10 +17,12 @@ import { ReportDashboard } from "@/components/reports/report-dashboard";
 import { useProject } from "@/hooks/store/use-project";
 import type { Route } from "./+types/page";
 
-function ReportsPage({ params: { workspaceSlug } }: Route.ComponentProps) {
+function ReportsPage({ params: { workspaceSlug } }: Pick<Route.ComponentProps, "params">) {
   const { t } = useTranslation();
   const { workspaceProjectIds, getPartialProjectById } = useProject();
-  const projects = (workspaceProjectIds ?? []).map(getPartialProjectById).filter((project) => project !== undefined);
+  const projects = (workspaceProjectIds ?? [])
+    .map((id) => getPartialProjectById(id))
+    .filter((project) => project !== undefined);
   const title = t("workspace_reports.title");
 
   return (
