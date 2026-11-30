@@ -57,7 +57,10 @@ export function ReportDashboard({ workspaceSlug, projects }: Props) {
   const charts = data
     ? reportChartData(data, days, date_from, {
         untyped: t("workspace_reports.untyped"),
-        stateGroup: (group) => (Object.hasOwn(STATE_GROUPS, group) ? t(`workspace_projects.state.${group}`) : group),
+        stateGroup: (group) => {
+          if (group === "unassigned") return t("common.none");
+          return Object.hasOwn(STATE_GROUPS, group) ? t(`workspace_projects.state.${group}`) : group;
+        },
         date: (value) => dateFormatter.format(new Date(value)),
       })
     : undefined;
