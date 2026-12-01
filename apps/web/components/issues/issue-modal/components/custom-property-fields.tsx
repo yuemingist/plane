@@ -129,6 +129,7 @@ export const CustomPropertyFields = observer(function CustomPropertyFields(props
                   property={property}
                   value={draftValues?.[property.id] ?? null}
                   projectId={projectId ?? ""}
+                  workspaceSlug={workspaceSlug}
                   disabled={disabled}
                   onChange={(value) => handlePropertyValueChange(property.id, value)}
                 />

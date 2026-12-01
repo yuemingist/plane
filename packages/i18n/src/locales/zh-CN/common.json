@@ -1031,5 +1031,9 @@
     "applying": "正在应用模板...",
     "stale_error": "模板引用的状态、标签或成员已失效，请前往项目设置更新模板。",
     "prefill_applied": "已应用模板预填：{name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "内容不能超过 {max} 个字符"
+  },
+  "character_limit_hint": "最多 {max} 个字符"
 }

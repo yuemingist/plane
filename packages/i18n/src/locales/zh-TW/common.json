@@ -1031,5 +1031,9 @@
     "applying": "正在套用範本...",
     "stale_error": "範本引用的狀態、標籤或成員已失效，請至專案設定更新範本。",
     "prefill_applied": "已套用範本預填：{name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "內容不能超過 {max} 個字元"
+  },
+  "character_limit_hint": "最多 {max} 個字元"
 }

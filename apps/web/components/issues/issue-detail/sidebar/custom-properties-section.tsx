@@ -218,6 +218,7 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
                 property={property}
                 value={currentValue}
                 projectId={projectId}
+                workspaceSlug={workspaceSlug}
                 disabled={disabled || !isValuesReady}
                 resetKey={rollbackVersions[property.id] ?? 0}
                 onChange={(value) => {
