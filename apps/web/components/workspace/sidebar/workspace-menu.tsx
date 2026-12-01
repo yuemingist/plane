@@ -45,9 +45,9 @@ export const SidebarWorkspaceMenu = observer(function SidebarWorkspaceMenu() {
     },
     {
       key: "active-cycles",
-      labelTranslationKey: "sidebar.cycles",
+      labelTranslationKey: "active_cycles",
       href: `/${workspaceSlug}/active-cycles/`,
-      access: [EUserWorkspaceRoles.ADMIN, EUserWorkspaceRoles.MEMBER],
+      access: [EUserWorkspaceRoles.ADMIN, EUserWorkspaceRoles.MEMBER, EUserWorkspaceRoles.GUEST],
       Icon: CyclesOutline,
     },
     {

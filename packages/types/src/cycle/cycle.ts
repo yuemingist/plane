@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import type { TLogoProps } from "../common";
 import type { TIssue } from "../issues/issue";
 import type { IIssueFilterOptions } from "../view-props";
 
@@ -82,6 +83,9 @@ export type TProgressSnapshot = {
 
 export interface IProjectDetails {
   id: string;
+  name?: string;
+  identifier?: string;
+  logo_props?: TLogoProps | null;
 }
 
 export interface ICycle extends TProgressSnapshot {
