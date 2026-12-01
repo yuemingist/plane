@@ -26,12 +26,12 @@ def estimate_to_float(value) -> float:
     return float(value) if is_numeric_estimate(value) else 0.0
 
 
-def estimate_value_as_float():
-    """SQL twin of estimate_to_float for Issue querysets: non-numeric text is NULL, which Sum skips."""
+def estimate_value_as_float(field="estimate_point__value"):
+    """SQL twin of estimate_to_float: non-numeric text is NULL, which Sum skips."""
     return Case(
         When(
-            estimate_point__value__regex=f"^{NUMERIC_ESTIMATE_PATTERN}$",
-            then=Cast("estimate_point__value", FloatField()),
+            **{f"{field}__regex": f"^{NUMERIC_ESTIMATE_PATTERN}$"},
+            then=Cast(field, FloatField()),
         ),
         output_field=FloatField(),
     )

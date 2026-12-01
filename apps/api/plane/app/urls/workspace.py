@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from plane.app.views.workspace.active_cycles import WorkspaceActiveCyclesEndpoint
+
 
 from plane.app.views import (
     UserWorkspaceInvitationsViewSet,
@@ -183,6 +185,11 @@ urlpatterns = [
         "workspaces/<str:slug>/cycles/",
         WorkspaceCyclesEndpoint.as_view(),
         name="workspace-cycles",
+    ),
+    path(
+        "workspaces/<str:slug>/active-cycles/",
+        WorkspaceActiveCyclesEndpoint.as_view(),
+        name="workspace-active-cycles",
     ),
     path(
         "workspaces/<str:slug>/user-favorites/",
