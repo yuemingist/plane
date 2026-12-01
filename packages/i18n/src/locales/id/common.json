@@ -527,7 +527,8 @@
       "due_date": "Tanggal jatuh tempo",
       "asc": "Menaik",
       "desc": "Menurun",
-      "updated_on": "Diperbarui pada"
+      "updated_on": "Diperbarui pada",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Urutkan",

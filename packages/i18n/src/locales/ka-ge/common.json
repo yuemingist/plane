@@ -527,7 +527,8 @@
       "due_date": "ვადის თარიღი",
       "asc": "აღმავალი",
       "desc": "დაღმავალი",
-      "updated_on": "განახლებულია"
+      "updated_on": "განახლებულია",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "დალაგება",

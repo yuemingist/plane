@@ -527,7 +527,8 @@
       "due_date": "Date d’échéance",
       "asc": "Croissant",
       "desc": "Décroissant",
-      "updated_on": "Mis à jour le"
+      "updated_on": "Mis à jour le",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Trier",

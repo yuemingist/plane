@@ -527,7 +527,8 @@
       "due_date": "截止日期",
       "asc": "升序",
       "desc": "降序",
-      "updated_on": "更新时间"
+      "updated_on": "更新时间",
+      "custom_properties": "自定义属性"
     },
     "sort": {
       "label": "排序",

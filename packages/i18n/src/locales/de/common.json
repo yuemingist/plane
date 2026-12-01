@@ -527,7 +527,8 @@
       "due_date": "Fälligkeitsdatum",
       "asc": "Aufsteigend",
       "desc": "Absteigend",
-      "updated_on": "Aktualisiert am"
+      "updated_on": "Aktualisiert am",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sortieren",

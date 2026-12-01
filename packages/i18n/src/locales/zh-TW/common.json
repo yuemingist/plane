@@ -527,7 +527,8 @@
       "due_date": "截止日期",
       "asc": "遞增",
       "desc": "遞減",
-      "updated_on": "更新於"
+      "updated_on": "更新於",
+      "custom_properties": "自訂屬性"
     },
     "sort": {
       "label": "排序",

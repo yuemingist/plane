@@ -527,7 +527,8 @@
       "due_date": "Vervaldatum",
       "asc": "Oplopend",
       "desc": "Aflopend",
-      "updated_on": "Bijgewerkt op"
+      "updated_on": "Bijgewerkt op",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sorteren",

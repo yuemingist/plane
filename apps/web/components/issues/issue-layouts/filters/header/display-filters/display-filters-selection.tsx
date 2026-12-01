@@ -4,8 +4,10 @@
  * See the LICENSE file for details.
  */
 
+import { useEffect } from "react";
 import { isEmpty } from "lodash-es";
 import { observer } from "mobx-react";
+import { useParams } from "next/navigation";
 import { MenuSeparator } from "@makeplane/propel/components/menu";
 import type {
   IIssueDisplayFilterOptions,
@@ -21,6 +23,9 @@ import {
   FilterOrderBy,
   FilterSubGroupBy,
 } from "@/components/issues/issue-layouts/filters";
+// hooks
+import { useIssueProperty } from "@/hooks/store/use-issue-property";
+import { useProject } from "@/hooks/store/use-project";
 
 type Props = {
   displayFilters: IIssueDisplayFilterOptions | undefined;
@@ -46,6 +51,22 @@ export const DisplayFiltersSelection = observer(function DisplayFiltersSelection
     moduleViewDisabled = false,
     isEpic = false,
   } = props;
+
+  const { workspaceSlug, projectId } = useParams();
+  const { getProjectById } = useProject();
+  const { getPropertiesByProjectId, arePropertiesFetched, fetchProjectProperties } = useIssueProperty();
+  const resolvedProjectId = projectId?.toString();
+  const isIssueTypeEnabled = resolvedProjectId
+    ? getProjectById(resolvedProjectId)?.is_issue_type_enabled === true
+    : false;
+
+  useEffect(() => {
+    if (workspaceSlug && resolvedProjectId && isIssueTypeEnabled && !arePropertiesFetched(resolvedProjectId)) {
+      void fetchProjectProperties(workspaceSlug.toString(), resolvedProjectId).catch(() => {});
+    }
+  }, [arePropertiesFetched, fetchProjectProperties, isIssueTypeEnabled, resolvedProjectId, workspaceSlug]);
+
+  const customProperties = isIssueTypeEnabled ? getPropertiesByProjectId(resolvedProjectId) : undefined;
 
   const isDisplayFilterEnabled = (displayFilter: keyof IIssueDisplayFilterOptions) =>
     Object.keys(layoutDisplayFiltersOptions?.display_filters ?? {}).includes(displayFilter);
@@ -123,6 +144,7 @@ export const DisplayFiltersSelection = observer(function DisplayFiltersSelection
             })
           }
           orderByOptions={layoutDisplayFiltersOptions?.display_filters.order_by ?? []}
+          customProperties={customProperties}
         />
       )}
 

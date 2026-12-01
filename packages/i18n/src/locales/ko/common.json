@@ -527,7 +527,8 @@
       "due_date": "마감일",
       "asc": "오름차순",
       "desc": "내림차순",
-      "updated_on": "업데이트일"
+      "updated_on": "업데이트일",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "정렬",

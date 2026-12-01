@@ -527,7 +527,8 @@
       "due_date": "Data limită",
       "asc": "Crescător",
       "desc": "Descrescător",
-      "updated_on": "Actualizat la"
+      "updated_on": "Actualizat la",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sortează",

@@ -527,7 +527,8 @@
       "due_date": "Краен срок",
       "asc": "Възходящо",
       "desc": "Низходящо",
-      "updated_on": "Обновено на"
+      "updated_on": "Обновено на",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Сортиране",

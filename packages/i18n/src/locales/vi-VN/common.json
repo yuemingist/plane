@@ -527,7 +527,8 @@
       "due_date": "Ngày hết hạn",
       "asc": "Tăng dần",
       "desc": "Giảm dần",
-      "updated_on": "Cập nhật vào"
+      "updated_on": "Cập nhật vào",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sắp xếp",

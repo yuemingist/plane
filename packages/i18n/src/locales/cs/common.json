@@ -527,7 +527,8 @@
       "due_date": "Termín",
       "asc": "Vzestupně",
       "desc": "Sestupně",
-      "updated_on": "Aktualizováno dne"
+      "updated_on": "Aktualizováno dne",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Seřadit",

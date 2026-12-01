@@ -527,7 +527,8 @@
       "due_date": "Termin",
       "asc": "Rosnąco",
       "desc": "Malejąco",
-      "updated_on": "Zaktualizowano dnia"
+      "updated_on": "Zaktualizowano dnia",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sortuj",

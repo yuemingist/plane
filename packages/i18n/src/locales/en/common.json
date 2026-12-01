@@ -527,7 +527,8 @@
       "due_date": "Due date",
       "asc": "Ascending",
       "desc": "Descending",
-      "updated_on": "Updated on"
+      "updated_on": "Updated on",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sort",

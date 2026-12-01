@@ -527,7 +527,8 @@
       "due_date": "Son tarih",
       "asc": "Artan",
       "desc": "Azalan",
-      "updated_on": "Güncellenme tarihi"
+      "updated_on": "Güncellenme tarihi",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sırala",

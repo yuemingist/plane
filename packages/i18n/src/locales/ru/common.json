@@ -527,7 +527,8 @@
       "due_date": "Срок выполнения",
       "asc": "По возрастанию",
       "desc": "По убыванию",
-      "updated_on": "Дата обновления"
+      "updated_on": "Дата обновления",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Сортировка",

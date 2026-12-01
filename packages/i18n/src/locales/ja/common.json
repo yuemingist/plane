@@ -527,7 +527,8 @@
       "due_date": "期限日",
       "asc": "昇順",
       "desc": "降順",
-      "updated_on": "更新日"
+      "updated_on": "更新日",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "並べ替え",

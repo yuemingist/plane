@@ -527,7 +527,8 @@
       "due_date": "Fecha de vencimiento",
       "asc": "Ascendente",
       "desc": "Descendente",
-      "updated_on": "Actualizado el"
+      "updated_on": "Actualizado el",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Ordenar",
