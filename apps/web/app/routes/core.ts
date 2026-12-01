@@ -376,6 +376,11 @@ export const coreRoutes: RouteConfigEntry[] = [
               ":workspaceSlug/settings/projects/:projectId/work-item-types",
               "./(all)/[workspaceSlug]/(settings)/settings/projects/[projectId]/work-item-types/page.tsx"
             ),
+            // Project Issue Templates
+            route(
+              ":workspaceSlug/settings/projects/:projectId/issue-templates",
+              "./(all)/[workspaceSlug]/(settings)/settings/projects/[projectId]/issue-templates/page.tsx"
+            ),
             route(
               ":workspaceSlug/settings/projects/:projectId/work-item-types/types/:typeId",
               "./(all)/[workspaceSlug]/(settings)/settings/projects/[projectId]/work-item-types/types/[typeId]/page.tsx"

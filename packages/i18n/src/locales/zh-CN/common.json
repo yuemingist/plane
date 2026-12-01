@@ -1022,5 +1022,12 @@
       "cancelled": "已取消",
       "not_applicable": "不计"
     }
+  },
+  "issue_templates": {
+    "from_template": "从模板创建",
+    "none": "不使用模板",
+    "applying": "正在应用模板...",
+    "stale_error": "模板引用的状态、标签或成员已失效，请前往项目设置更新模板。",
+    "prefill_applied": "已应用模板预填：{name}"
   }
 }

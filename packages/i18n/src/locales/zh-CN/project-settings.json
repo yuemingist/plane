@@ -559,6 +559,38 @@
       "admin_only_hint": "仅项目管理员可修改 SLA 配置。",
       "save_success": "SLA 配置已保存。",
       "save_failed": "保存 SLA 配置失败。"
+    },
+    "issue_templates": {
+      "label": "工作项模板",
+      "heading": "工作项模板",
+      "description": "可复用的项目模板，用于预填标题、描述、状态、优先级、标签和负责人。",
+      "new_template": "新建模板",
+      "edit_template": "编辑模板",
+      "default_badge": "默认",
+      "set_default": "设为默认",
+      "empty": "暂无工作项模板。",
+      "name_label": "模板名称",
+      "name_placeholder": "例如：缺陷反馈",
+      "description_label": "模板描述",
+      "description_placeholder": "说明该模板的适用场景",
+      "is_default_label": "设为项目默认模板",
+      "prefill_heading": "预填工作项字段",
+      "prefill_title_label": "默认工作项标题",
+      "prefill_title_placeholder": "可选的默认标题",
+      "prefill_description_label": "默认工作项描述",
+      "prefill_description_placeholder": "可选的清单或模板正文",
+      "prefill_state_label": "状态",
+      "prefill_priority_label": "优先级",
+      "prefill_labels_label": "标签",
+      "prefill_assignees_label": "负责人",
+      "unset_option": "不预填",
+      "name_required": "请输入模板名称。",
+      "save_success": "工作项模板已保存。",
+      "save_failed": "保存工作项模板失败。",
+      "default_success": "默认模板已更新。",
+      "default_failed": "设置默认模板失败。",
+      "delete_success": "工作项模板已删除。",
+      "delete_failed": "删除工作项模板失败。"
     }
   }
 }

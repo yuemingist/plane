@@ -107,6 +107,7 @@ export type TIssue = TBaseIssue & {
   sourceIssueId?: string;
   state__group?: TStateGroups | null;
   sla_status?: TSLAStatus | null;
+  template_id?: string;
 };
 
 export type TIssueMap = {

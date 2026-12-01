@@ -559,6 +559,38 @@
       "admin_only_hint": "Only project admins can modify SLA targets.",
       "save_success": "SLA settings updated.",
       "save_failed": "Failed to save SLA settings."
+    },
+    "issue_templates": {
+      "label": "工作項範本",
+      "heading": "工作項範本",
+      "description": "可重複使用的專案範本，用於預填標題、描述、狀態、優先級、標籤與負責人。",
+      "new_template": "新建範本",
+      "edit_template": "編輯範本",
+      "default_badge": "預設",
+      "set_default": "設為預設",
+      "empty": "尚無工作項範本。",
+      "name_label": "範本名稱",
+      "name_placeholder": "例如：缺陷回報",
+      "description_label": "範本描述",
+      "description_placeholder": "說明此範本適用情境",
+      "is_default_label": "設為專案預設範本",
+      "prefill_heading": "預填工作項欄位",
+      "prefill_title_label": "預設工作項標題",
+      "prefill_title_placeholder": "可選的預設標題",
+      "prefill_description_label": "預設工作項描述",
+      "prefill_description_placeholder": "可選的檢查清單或範本正文",
+      "prefill_state_label": "狀態",
+      "prefill_priority_label": "優先級",
+      "prefill_labels_label": "標籤",
+      "prefill_assignees_label": "負責人",
+      "unset_option": "不預填",
+      "name_required": "請輸入範本名稱。",
+      "save_success": "工作項範本已儲存。",
+      "save_failed": "儲存工作項範本失敗。",
+      "default_success": "預設範本已更新。",
+      "default_failed": "設定預設範本失敗。",
+      "delete_success": "工作項範本已刪除。",
+      "delete_failed": "刪除工作項範本失敗。"
     }
   }
 }

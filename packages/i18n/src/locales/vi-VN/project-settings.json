@@ -559,6 +559,38 @@
       "admin_only_hint": "Only project admins can modify SLA targets.",
       "save_success": "SLA settings updated.",
       "save_failed": "Failed to save SLA settings."
+    },
+    "issue_templates": {
+      "label": "Work item templates",
+      "heading": "Work item templates",
+      "description": "Reusable templates with prefilled title, description, state, priority, labels, and assignees.",
+      "new_template": "New template",
+      "edit_template": "Edit template",
+      "default_badge": "Default",
+      "set_default": "Set as default",
+      "empty": "No work item templates yet.",
+      "name_label": "Template name",
+      "name_placeholder": "e.g. Bug report",
+      "description_label": "Template description",
+      "description_placeholder": "Describe when to use this template",
+      "is_default_label": "Default template",
+      "prefill_heading": "Prefill fields",
+      "prefill_title_label": "Default work item title",
+      "prefill_title_placeholder": "Optional default title",
+      "prefill_description_label": "Default work item description",
+      "prefill_description_placeholder": "Optional checklist or template body",
+      "prefill_state_label": "State",
+      "prefill_priority_label": "Priority",
+      "prefill_labels_label": "Labels",
+      "prefill_assignees_label": "Assignees",
+      "unset_option": "Do not prefill",
+      "name_required": "Template name is required.",
+      "save_success": "Work item template saved.",
+      "save_failed": "Failed to save work item template.",
+      "default_success": "Default template updated.",
+      "default_failed": "Failed to set default template.",
+      "delete_success": "Work item template deleted.",
+      "delete_failed": "Failed to delete work item template."
     }
   }
 }

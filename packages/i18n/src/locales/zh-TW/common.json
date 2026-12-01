@@ -1022,5 +1022,12 @@
       "cancelled": "Cancelled",
       "not_applicable": "Not applicable"
     }
+  },
+  "issue_templates": {
+    "from_template": "從範本建立",
+    "none": "不使用範本",
+    "applying": "正在套用範本...",
+    "stale_error": "範本引用的狀態、標籤或成員已失效，請至專案設定更新範本。",
+    "prefill_applied": "已套用範本預填：{name}"
   }
 }

@@ -6,7 +6,7 @@
 
 import { createContext } from "react";
 // ce imports
-import type { UseFormReset, UseFormWatch } from "react-hook-form";
+import type { UseFormGetValues, UseFormReset, UseFormWatch } from "react-hook-form";
 // plane imports
 import type { EditorRefApi } from "@plane/editor";
 import type { ISearchIssueResponse, TIssue, TIssuePropertyValues, TIssuePropertyValueErrors } from "@plane/types";
@@ -39,6 +39,8 @@ export type TCreateSubWorkItemProps = {
 
 export type THandleTemplateChangeProps = {
   workspaceSlug: string;
+  projectId?: string | null;
+  getValues?: UseFormGetValues<TIssue>;
   reset: UseFormReset<TIssue>;
   editorRef: React.MutableRefObject<EditorRefApi | null>;
 };
