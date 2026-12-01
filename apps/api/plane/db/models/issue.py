@@ -215,6 +215,9 @@ class Issue(ChangeTrackerMixin, ProjectBaseModel):
                 super(Issue, self).save(*args, **kwargs)
 
                 IssueSequence.objects.create(issue=self, sequence=self.sequence_id, project=self.project)
+                from plane.utils.issue_sla import enroll_issue_sla
+
+                enroll_issue_sla(self, self.created_at)
         else:
             # Strip the html tags using html parser
             self.description_stripped = (
@@ -222,7 +225,31 @@ class Issue(ChangeTrackerMixin, ProjectBaseModel):
                 if (self.description_html == "" or self.description_html is None)
                 else strip_tags(self.description_html)
             )
-            super(Issue, self).save(*args, **kwargs)
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and {"state", "state_id", "is_draft"}.isdisjoint(update_fields):
+                super(Issue, self).save(*args, **kwargs)
+                return
+
+            # Read the persisted old state, not a potentially stale caller snapshot. A row save
+            # and its SLA timestamps are one transaction; queryset bulk writers use adapters.
+            with transaction.atomic():
+                previous = (
+                    Issue.all_objects.select_for_update(of=("self",))
+                    .filter(pk=self.pk)
+                    .values("state_id", "state__group", "is_draft")
+                    .first()
+                )
+                super(Issue, self).save(*args, **kwargs)
+                if previous is not None:
+                    state_written = update_fields is None or bool({"state", "state_id"}.intersection(update_fields))
+                    draft_written = update_fields is None or "is_draft" in update_fields
+                    if (state_written and previous["state_id"] != self.state_id) or (
+                        draft_written and previous["is_draft"] != self.is_draft
+                    ):
+                        from plane.utils.issue_sla import sync_issue_sla
+
+                        current = Issue.all_objects.select_related("state").get(pk=self.pk)
+                        sync_issue_sla(current, previous["state__group"], previous["is_draft"])
 
     def __str__(self):
         """Return name of the issue"""

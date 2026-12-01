@@ -123,13 +123,13 @@ def save_issue_from_patch(serializer):
         )
         # The dedicated association endpoint may have updated the FK since the PATCH read the item.
         issue.milestone_id = locked_issue.milestone_id
-        if not (state_requested or assignees_requested):
-            return serializer.save()
         if issue.state_id != locked_issue.state_id:
             # Keep ChangeTracker's old state and the completion timestamp aligned with the row we write.
             issue.state_id = locked_issue.state_id
             issue.completed_at = locked_issue.completed_at
             issue._reset_tracked_fields()
+        if not (state_requested or assignees_requested):
+            return serializer.save()
         previous_assignees = issue_assignee_ids(issue) if assignees_requested else None
         result = serializer.save()
         events = []

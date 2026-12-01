@@ -46,6 +46,7 @@ from plane.db.models import (
     EstimatePoint,
     ProjectIssueType,
 )
+from plane.utils.issue_sla import issue_sla_status
 from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
@@ -983,12 +984,17 @@ class IssueLiteSerializer(DynamicBaseSerializer):
 
 
 class IssueDetailSerializer(IssueSerializer):
+    sla_status = serializers.SerializerMethodField()
     description_html = serializers.CharField()
     is_subscribed = serializers.BooleanField(read_only=True)
     is_intake = serializers.BooleanField(read_only=True)
 
+    def get_sla_status(self, issue):
+        return issue_sla_status(issue)
+
     class Meta(IssueSerializer.Meta):
         fields = IssueSerializer.Meta.fields + [
+            "sla_status",
             "description_html",
             "is_subscribed",
             "is_intake",

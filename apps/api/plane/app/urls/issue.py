@@ -38,6 +38,7 @@ from plane.app.views import (
 
 from plane.app.views.issue.bulk_projects import BulkCopyIssuesEndpoint, BulkTransferIssuesEndpoint
 from plane.app.views.issue.vote import IssueVoteEndpoint
+from plane.app.views.issue.sla import IssueSLAEndpoint
 
 urlpatterns = [
     path(
@@ -125,6 +126,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/milestone/",
         IssueMilestoneEndpoint.as_view(),
         name="project-issue-milestone",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/sla/",
+        IssueSLAEndpoint.as_view(),
+        name="project-issue-sla",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/vote/",

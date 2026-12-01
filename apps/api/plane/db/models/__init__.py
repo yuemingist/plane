@@ -67,6 +67,7 @@ from .user import Account, Profile, User, BotTypeEnum
 from .view import IssueView, PublishedProjectView, PublishedProjectViewItem, ViewMember
 from .milestone import Milestone, MilestoneStatus
 from .issue_template import IssueTemplate
+from .issue_sla import IssueSLA, ProjectSLAPolicy, SLAStatus
 from .webhook import Webhook, WebhookLog
 from .workspace import (
     Workspace,
