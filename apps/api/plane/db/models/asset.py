@@ -118,6 +118,18 @@ class FileAsset(BaseModel):
         Assets with no project (workspace logos, user avatars and covers) are
         workspace-level, so this returns True for them.
         """
+        if self.page_id:
+            from plane.utils.page_policy import accessible_pages
+
+            return (
+                self.workspace_id is not None
+                and accessible_pages(user, workspace_id=self.workspace_id, project_id=self.project_id)
+                .filter(pk=self.page_id)
+                .exists()
+            )
+        if self.entity_type == self.EntityTypeContext.PAGE_DESCRIPTION:
+            # Before an editor attaches it to a page, the upload is an uploader-only draft.
+            return self.created_by_id == user.id
         if self.project_id is None:
             return True
         # Scope the membership to the asset's workspace as well as its project.

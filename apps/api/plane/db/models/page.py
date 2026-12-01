@@ -44,6 +44,10 @@ class Page(BaseModel):
         blank=True,
         related_name="child_page",
     )
+    collection = models.ForeignKey(
+        "db.PageCollection", on_delete=models.CASCADE, null=True, blank=True, related_name="pages"
+    )
+    position = models.PositiveIntegerField(null=True, blank=True)
     archived_at = models.DateField(null=True)
     is_locked = models.BooleanField(default=False)
     view_props = models.JSONField(default=get_view_props)
@@ -62,6 +66,20 @@ class Page(BaseModel):
         verbose_name_plural = "Pages"
         db_table = "pages"
         ordering = ("-created_at",)
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(collection__isnull=True, position__isnull=True)
+                | models.Q(collection__isnull=False, position__isnull=False),
+                name="page_collection_requires_position",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["collection", "parent", "position", "id"],
+                condition=models.Q(collection__isnull=False, deleted_at__isnull=True),
+                name="page_wiki_sibling_order_idx",
+            ),
+        ]
 
     def __str__(self):
         """Return owner email and page name"""

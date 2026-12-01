@@ -143,6 +143,13 @@ export const coreRoutes: RouteConfigEntry[] = [
               "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/issues/(list)/page.tsx"
             ),
           ]),
+          // Project Time Logs
+          layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/time-logs/layout.tsx", [
+            route(
+              ":workspaceSlug/projects/:projectId/time-logs",
+              "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/time-logs/page.tsx"
+            ),
+          ]),
           // Project Epics List
           layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/epics/(list)/layout.tsx", [
             route(
@@ -217,6 +224,13 @@ export const coreRoutes: RouteConfigEntry[] = [
             route(
               ":workspaceSlug/projects/:projectId/pages",
               "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/pages/(list)/page.tsx"
+            ),
+          ]),
+          // Project Wiki
+          layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/wiki/layout.tsx", [
+            route(
+              ":workspaceSlug/projects/:projectId/wiki",
+              "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/wiki/page.tsx"
             ),
           ]),
           // Intake list

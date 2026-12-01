@@ -532,5 +532,26 @@
       "label": "Titlu sarcină majoră",
       "required": "Titlul sarcinii majore este obligatoriu."
     }
+  },
+  "project_time_logs": {
+    "title": "Time logs",
+    "member_filter": "Member",
+    "all_members": "All members",
+    "view_by_member": "By member",
+    "view_by_day": "By day",
+    "entries_count": "Entries",
+    "member": "Member",
+    "work_item": "Work item",
+    "duration": "Duration",
+    "duration_minutes": "Duration (min)",
+    "notes": "Notes",
+    "export_csv": "Export CSV",
+    "disabled_title": "Time tracking is not enabled",
+    "disabled_description": "Enable time tracking in project settings to view project time logs.",
+    "open_settings": "Project settings",
+    "empty_title": "No time logs in this range",
+    "empty_description": "No time entries match the selected date range and member filter.",
+    "entries_summary": "{count, plural, one {# entry} other {# entries}}",
+    "csv_filename": "time-logs-{date}.csv"
   }
 }

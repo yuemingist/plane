@@ -108,6 +108,32 @@
     },
     "nested_pages_download_banner": {
       "title": "Вкладені сторінки вимагають платного плану. Оновіться, щоб розблокувати."
+    },
+    "project_tree": {
+      "title": "Wiki",
+      "collections": "Collections",
+      "no_collections_title": "No collections yet",
+      "no_collections_description": "Create a collection to organize project pages into a Wiki tree.",
+      "delete_non_empty": "Only empty collections can be deleted. Move or archive all pages in this collection first.",
+      "move_collection_up": "Move collection up",
+      "move_collection_down": "Move collection down",
+      "create_root_page": "New page",
+      "create_child_page": "New sub-page",
+      "page_title": "Page title",
+      "move_page": "Move to...",
+      "move_page_up": "Move up",
+      "move_page_down": "Move down",
+      "target_collection": "Target collection",
+      "target_parent": "Parent page",
+      "root_level": "Top level (no parent)",
+      "unfiled_section": "Unfiled pages",
+      "unfiled_description": "Standalone project pages not yet assigned to a collection.",
+      "no_unfiled_pages": "No unfiled pages available.",
+      "adopt_page": "Add to collection",
+      "tree_changed_conflict": "The Wiki structure changed. Reloaded the latest state.",
+      "order_updated": "Order updated.",
+      "page_moved": "Page moved.",
+      "collection_deleted": "Collection deleted."
     }
   }
 }

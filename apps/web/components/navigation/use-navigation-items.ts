@@ -10,10 +10,12 @@ import useSWR from "swr";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import {
   CyclesOutline,
+  DocumentationOutline,
   EpicOutline,
   IntakeOutline,
   ModuleOutline,
   PagesOutline,
+  TimeTrackingOutline,
   ViewsOutline,
   WorkItemsOutline,
 } from "@makeplane/propel/icons";
@@ -94,6 +96,16 @@ export const useNavigationItems = ({
         sortOrder: 3,
       },
       {
+        i18n_key: "sidebar.time_logs",
+        key: "time_logs",
+        name: "Time logs",
+        href: `/${workspaceSlug}/projects/${projectId}/time-logs`,
+        icon: TimeTrackingOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: !!project?.is_time_tracking_enabled,
+        sortOrder: 3.5,
+      },
+      {
         i18n_key: "sidebar.modules",
         key: "modules",
         name: "Modules",
@@ -112,6 +124,16 @@ export const useNavigationItems = ({
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
         shouldRender: !!project?.issue_views_view,
         sortOrder: 5,
+      },
+      {
+        i18n_key: "sidebar.wiki",
+        key: "wiki",
+        name: "Wiki",
+        href: `/${workspaceSlug}/projects/${projectId}/wiki`,
+        icon: DocumentationOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: !!project?.page_view,
+        sortOrder: 5.8,
       },
       {
         i18n_key: "sidebar.pages",

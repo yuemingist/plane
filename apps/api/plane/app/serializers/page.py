@@ -8,6 +8,7 @@ import base64
 
 # Module imports
 from .base import BaseSerializer
+from plane.utils.page_policy import accessible_pages
 from plane.utils.content_validator import (
     validate_binary_data,
     validate_html_content,
@@ -24,14 +25,15 @@ from plane.db.models import (
 
 class PageSerializer(BaseSerializer):
     is_favorite = serializers.BooleanField(read_only=True)
+    collection_id = serializers.UUIDField(read_only=True, allow_null=True)
     labels = serializers.ListField(
         child=serializers.PrimaryKeyRelatedField(queryset=Label.objects.all()),
         write_only=True,
         required=False,
     )
     # Many to many
-    label_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
-    project_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
+    label_ids = serializers.ListField(child=serializers.UUIDField(), read_only=True)
+    project_ids = serializers.ListField(child=serializers.UUIDField(), read_only=True)
 
     class Meta:
         model = Page
@@ -43,6 +45,7 @@ class PageSerializer(BaseSerializer):
             "color",
             "labels",
             "parent",
+            "collection_id",
             "is_favorite",
             "is_locked",
             "archived_at",
@@ -67,6 +70,20 @@ class PageSerializer(BaseSerializer):
             "created_by",
             "updated_by",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.collection_id and instance.parent_id:
+            request, view = self.context.get("request"), self.context.get("view")
+            if (
+                not request
+                or not view
+                or not accessible_pages(request.user, slug=view.workspace_slug, project_id=view.project_id)
+                .filter(pk=instance.parent_id, collection_id=instance.collection_id)
+                .exists()
+            ):
+                data["parent"] = None
+        return data
 
     def create(self, validated_data):
         labels = validated_data.pop("labels", None)
@@ -237,14 +254,12 @@ class PageBinaryUpdateSerializer(serializers.Serializer):
 
     def update(self, instance, validated_data):
         """Update the page instance with validated data"""
-        if "description_binary" in validated_data:
-            instance.description_binary = validated_data.get("description_binary")
-
-        if "description_html" in validated_data:
-            instance.description_html = validated_data.get("description_html")
-
-        if "description_json" in validated_data:
-            instance.description_json = validated_data.get("description_json")
-
-        instance.save()
+        if validated_data:
+            for field, value in validated_data.items():
+                setattr(instance, field, value)
+            # A save from an existing Live session must not write stale placement/access fields.
+            fields = [*validated_data, "updated_at", "updated_by"]
+            if "description_html" in validated_data:
+                fields.append("description_stripped")
+            instance.save(update_fields=fields)
         return instance

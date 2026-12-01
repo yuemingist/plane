@@ -532,5 +532,26 @@
       "label": "Epic 標題",
       "required": "Epic 標題為必填。"
     }
+  },
+  "project_time_logs": {
+    "title": "專案工時",
+    "member_filter": "負責人",
+    "all_members": "全部成員",
+    "view_by_member": "按成員",
+    "view_by_day": "按日期",
+    "entries_count": "條目數",
+    "member": "負責人",
+    "work_item": "工作項目",
+    "duration": "時長",
+    "duration_minutes": "時長（分鐘）",
+    "notes": "備註",
+    "export_csv": "匯出 CSV",
+    "disabled_title": "未開啟時間追蹤",
+    "disabled_description": "請在專案設定中開啟時間追蹤功能後再檢視專案工時。",
+    "open_settings": "前往專案設定",
+    "empty_title": "暫無符合條件的工時記錄",
+    "empty_description": "目前日期範圍與負責人篩選條件下暫無工時記錄。",
+    "entries_summary": "{count} 筆記錄",
+    "csv_filename": "工時明細-{date}.csv"
   }
 }

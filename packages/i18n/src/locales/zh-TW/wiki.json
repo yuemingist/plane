@@ -108,6 +108,32 @@
     },
     "nested_pages_download_banner": {
       "title": "巢狀頁面需要付費方案。升級以解鎖。"
+    },
+    "project_tree": {
+      "title": "Wiki",
+      "collections": "集合",
+      "no_collections_title": "尚無集合",
+      "no_collections_description": "建立集合以按層級目錄組織專案頁面。",
+      "delete_non_empty": "僅支援刪除空集合，請先將集合內的頁面移出後再刪除。",
+      "move_collection_up": "上移集合",
+      "move_collection_down": "下移集合",
+      "create_root_page": "新增頁面",
+      "create_child_page": "新增子頁",
+      "page_title": "頁面標題",
+      "move_page": "移動到...",
+      "move_page_up": "上移",
+      "move_page_down": "下移",
+      "target_collection": "目標集合",
+      "target_parent": "父頁面",
+      "root_level": "頂層（無父頁面）",
+      "unfiled_section": "未歸類頁面",
+      "unfiled_description": "尚未歸入任何集合的獨立專案頁面。",
+      "no_unfiled_pages": "暫無待收編的未歸類頁面。",
+      "adopt_page": "收編至集合",
+      "tree_changed_conflict": "結構已變化，已自動重新拉取最新目錄樹。",
+      "order_updated": "排序已更新。",
+      "page_moved": "頁面移動成功。",
+      "collection_deleted": "集合已刪除。"
     }
   }
 }

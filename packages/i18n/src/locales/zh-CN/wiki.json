@@ -108,6 +108,32 @@
     },
     "nested_pages_download_banner": {
       "title": "嵌套页面需要付费计划。升级以解锁。"
+    },
+    "project_tree": {
+      "title": "Wiki",
+      "collections": "集合",
+      "no_collections_title": "暂无集合",
+      "no_collections_description": "创建一个集合以按层级目录组织项目页面。",
+      "delete_non_empty": "仅支持删除空集合，请先将集合内的页面移出后再删除。",
+      "move_collection_up": "上移集合",
+      "move_collection_down": "下移集合",
+      "create_root_page": "新建页面",
+      "create_child_page": "新建子页",
+      "page_title": "页面标题",
+      "move_page": "移动到...",
+      "move_page_up": "上移",
+      "move_page_down": "下移",
+      "target_collection": "目标集合",
+      "target_parent": "父页面",
+      "root_level": "顶层（无父页面）",
+      "unfiled_section": "未归类页面",
+      "unfiled_description": "尚未归入任何集合的独立项目页面。",
+      "no_unfiled_pages": "暂无待收编的未归类页面。",
+      "adopt_page": "收编到集合",
+      "tree_changed_conflict": "结构已变化，已自动重新拉取最新目录树。",
+      "order_updated": "排序已更新。",
+      "page_moved": "页面移动成功。",
+      "collection_deleted": "集合已删除。"
     }
   }
 }

@@ -29,6 +29,7 @@ from .issue_time_log import urlpatterns as issue_time_log_urls
 from .issue_recurrence import urlpatterns as issue_recurrence_urls
 from .project_automation import urlpatterns as project_automation_urls
 from .m2_reports import urlpatterns as m2_reports_urls
+from .wiki import urlpatterns as wiki_urls
 from .workflow import urlpatterns as workflow_urls
 
 urlpatterns = [
@@ -59,5 +60,6 @@ urlpatterns = [
     *issue_recurrence_urls,
     *project_automation_urls,
     *m2_reports_urls,
+    *wiki_urls,
     *workflow_urls,
 ]

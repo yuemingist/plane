@@ -14,10 +14,12 @@ import { EUserPermissionsLevel, EUserPermissions } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import {
   CyclesOutline,
+  DocumentationOutline,
   EpicOutline,
   IntakeOutline,
   ModuleOutline,
   PagesOutline,
+  TimeTrackingOutline,
   ViewsOutline,
   WorkItemsOutline,
 } from "@makeplane/propel/icons";
@@ -132,6 +134,16 @@ export const ProjectNavigation = observer(function ProjectNavigation(props: TPro
         sortOrder: 3,
       },
       {
+        i18n_key: "sidebar.time_logs",
+        key: "time_logs",
+        name: "Time logs",
+        href: `/${workspaceSlug}/projects/${projectId}/time-logs`,
+        icon: TimeTrackingOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: !!project?.is_time_tracking_enabled,
+        sortOrder: 3.5,
+      },
+      {
         i18n_key: "sidebar.modules",
         key: "modules",
         name: "Modules",
@@ -150,6 +162,16 @@ export const ProjectNavigation = observer(function ProjectNavigation(props: TPro
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
         shouldRender: project?.issue_views_view ?? false,
         sortOrder: 5,
+      },
+      {
+        i18n_key: "sidebar.wiki",
+        key: "wiki",
+        name: "Wiki",
+        href: `/${workspaceSlug}/projects/${projectId}/wiki`,
+        icon: DocumentationOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: project?.page_view ?? false,
+        sortOrder: 5.8,
       },
       {
         i18n_key: "sidebar.pages",
