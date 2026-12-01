@@ -198,6 +198,41 @@ def test_ordering_is_typed_and_nulls_last_in_both_directions(session_client, sco
             assert {row["id"] for row in results[2:]} == {str(not_bound.id), str(missing_value.id)}
 
 
+@pytest.mark.parametrize("parameter", ["orderby", "order_by"])
+@pytest.mark.parametrize("grouped", [False, True])
+def test_project_list_property_order_survives_pagination(session_client, scope, parameter, grouped):
+    project, task, _ = scope
+    prop = make_property(project, task, "decimal")
+    # The newest item has no value, so a silent fallback to creation time fails in both directions.
+    high, low, missing_value = [
+        db.Issue.objects.create(project=project, type=task, name=name) for name in ("Ten", "Two", "Missing")
+    ]
+    for item, number in ((high, 10), (low, 2)):
+        result = session_client.post(values_url(project, item.id), {"values": {str(prop.id): number}}, format="json")
+        assert result.status_code == 200, result.data
+
+    url = prefix(project) + "issues/"
+    params = {"layout": "list", "per_page": 2, "sub_issue": "true"}
+    if grouped:
+        params["group_by"] = "state_id"
+
+    def page_ids(body):
+        results = body["results"]
+        if grouped:
+            results = results[str(high.state_id)]["results"]
+        return [row["id"] for row in results]
+
+    for sign, first_page in (("", [low, high]), ("-", [high, low])):
+        params[parameter] = f"{sign}customproperty_{prop.id}"
+        first = session_client.get(url, params)
+        assert first.status_code == 200, first.data
+        assert page_ids(first.json()) == [str(item.id) for item in first_page]
+        assert first.json()["next_page_results"] is True
+        second = session_client.get(url, {**params, "cursor": first.json()["next_cursor"]})
+        assert second.status_code == 200, second.data
+        assert page_ids(second.json()) == [str(missing_value.id)]
+
+
 def test_property_failure_rolls_back_work_item_create_and_patch(session_client, scope, monkeypatch):
     from django.db import IntegrityError
 
