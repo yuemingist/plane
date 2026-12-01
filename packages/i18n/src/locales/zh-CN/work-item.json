@@ -350,6 +350,12 @@
       "resume_success": "重复规则已恢复",
       "cancel_success": "已取消重复，既有副本已保留",
       "error": "重复规则操作失败，请重试"
+    },
+    "votes": {
+      "upvote": "赞成",
+      "downvote": "反对",
+      "forbidden": "当前无权进行投票",
+      "error": "投票更新失败"
     }
   },
   "sub_work_item": {

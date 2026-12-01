@@ -350,6 +350,12 @@
       "resume_success": "Repeat rule resumed",
       "cancel_success": "Repeat canceled; existing copies preserved",
       "error": "Failed to update repeat rule"
+    },
+    "votes": {
+      "upvote": "Upvote",
+      "downvote": "Downvote",
+      "forbidden": "You do not have permission to vote",
+      "error": "Failed to update vote"
     }
   },
   "sub_work_item": {

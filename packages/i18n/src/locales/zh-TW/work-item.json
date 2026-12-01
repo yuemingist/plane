@@ -350,6 +350,12 @@
       "resume_success": "Repeat rule resumed",
       "cancel_success": "Repeat canceled; existing copies preserved",
       "error": "Failed to update repeat rule"
+    },
+    "votes": {
+      "upvote": "贊成",
+      "downvote": "反對",
+      "forbidden": "目前無權進行投票",
+      "error": "投票更新失敗"
     }
   },
   "sub_work_item": {
