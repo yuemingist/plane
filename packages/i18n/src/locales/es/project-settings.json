@@ -338,7 +338,12 @@
         "short_title": "Ciclos",
         "description": "Programa el trabajo en períodos flexibles que se adaptan al ritmo y al tempo únicos de este proyecto.",
         "toggle_title": "Habilitar ciclos",
-        "toggle_description": "Planifica el trabajo en períodos de tiempo enfocados."
+        "toggle_description": "Planifica el trabajo en períodos de tiempo enfocados.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Módulos",

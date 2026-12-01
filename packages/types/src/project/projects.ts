@@ -35,6 +35,7 @@ export interface IPartialProject {
   is_issue_type_enabled?: boolean;
   /** feature toggle consumed by the time-tracking settings page (mirrors Project.is_time_tracking_enabled) */
   is_time_tracking_enabled?: boolean;
+  is_parallel_cycles_enabled?: boolean;
   project_lead?: IUserLite | string | null;
   network?: number;
   // Timestamps

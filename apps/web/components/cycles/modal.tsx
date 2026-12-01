@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { mutate } from "swr";
 // types
 import { setToast } from "@plane/blocks/toast";
+import { useTranslation } from "@plane/i18n";
 import type { CycleDateCheckData, ICycle, TCycleTabOptions } from "@plane/types";
 // ui
 import { Dialog, DialogContent } from "@makeplane/propel/components/dialog";
@@ -20,6 +21,7 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 // services
 import { CycleService } from "@/services/cycle.service";
 // local imports
+import { extractAPIErrorCode } from "./cycle-lifecycle-utils";
 import { CycleForm } from "./form";
 
 type CycleModalProps = {
@@ -35,6 +37,7 @@ const cycleService = new CycleService();
 
 export function CycleCreateUpdateModal(props: CycleModalProps) {
   const { isOpen, handleClose, data, workspaceSlug, projectId } = props;
+  const { t } = useTranslation();
   // states
   const [activeProject, setActiveProject] = useState<string | null>(null);
   // store hooks
@@ -48,62 +51,67 @@ export function CycleCreateUpdateModal(props: CycleModalProps) {
     if (!workspaceSlug || !projectId) return;
 
     const selectedProjectId = payload.project_id ?? projectId.toString();
-    await createCycle(workspaceSlug, selectedProjectId, payload)
-      .then((_res) => {
-        // mutate when the current cycle creation is active
-        if (payload.start_date && payload.end_date) {
-          const currentDate = new Date();
-          const cycleStartDate = new Date(payload.start_date);
-          const cycleEndDate = new Date(payload.end_date);
-          if (currentDate >= cycleStartDate && currentDate <= cycleEndDate) {
-            mutate(`PROJECT_ACTIVE_CYCLE_${selectedProjectId}`);
-          }
+    try {
+      await createCycle(workspaceSlug, selectedProjectId, payload);
+      // mutate when the current cycle creation is active
+      if (payload.start_date && payload.end_date) {
+        const currentDate = new Date();
+        const cycleStartDate = new Date(payload.start_date);
+        const cycleEndDate = new Date(payload.end_date);
+        if (currentDate >= cycleStartDate && currentDate <= cycleEndDate) {
+          mutate(`PROJECT_ACTIVE_CYCLE_${selectedProjectId}`);
         }
+      }
 
-        setToast({
-          type: "success",
-          title: "Success!",
-          message: "Cycle created successfully.",
-        });
-      })
-      .catch((err) => {
-        setToast({
-          type: "error",
-          title: "Error!",
-          message: err?.detail ?? "Error in creating cycle. Please try again.",
-        });
+      setToast({
+        type: "success",
+        title: "Success!",
+        message: "Cycle created successfully.",
       });
+    } catch (err: any) {
+      const message =
+        extractAPIErrorCode(err) === "cycle_date_overlap"
+          ? t("project_cycles.lifecycle.error_date_overlap")
+          : (err?.detail ?? "Error in creating cycle. Please try again.");
+      setToast({
+        type: "error",
+        title: "Error!",
+        message,
+      });
+    }
   };
 
   const handleUpdateCycle = async (cycleId: string, payload: Partial<ICycle>) => {
     if (!workspaceSlug || !projectId) return;
 
     const selectedProjectId = payload.project_id ?? projectId.toString();
-    await updateCycleDetails(workspaceSlug, selectedProjectId, cycleId, payload)
-      .then((_res) => {
-        setToast({
-          type: "success",
-          title: "Success!",
-          message: "Cycle updated successfully.",
-        });
-      })
-      .catch((err) => {
-        setToast({
-          type: "error",
-          title: "Error!",
-          message: err?.detail ?? "Error in updating cycle. Please try again.",
-        });
+    try {
+      await updateCycleDetails(workspaceSlug, selectedProjectId, cycleId, payload);
+      setToast({
+        type: "success",
+        title: "Success!",
+        message: "Cycle updated successfully.",
       });
+    } catch (err: any) {
+      const message =
+        extractAPIErrorCode(err) === "cycle_date_overlap"
+          ? t("project_cycles.lifecycle.error_date_overlap")
+          : (err?.detail ?? "Error in updating cycle. Please try again.");
+      setToast({
+        type: "error",
+        title: "Error!",
+        message,
+      });
+    }
   };
 
-  const dateChecker = async (projectId: string, payload: CycleDateCheckData) => {
-    let status = false;
-
-    await cycleService.cycleDateCheck(workspaceSlug, projectId, payload).then((res) => {
-      status = res.status;
-    });
-
-    return status;
+  const dateChecker = async (targetProjectId: string, payload: CycleDateCheckData) => {
+    try {
+      const res = await cycleService.cycleDateCheck(workspaceSlug, targetProjectId, payload);
+      return Boolean(res?.status);
+    } catch {
+      return false;
+    }
   };
 
   const handleFormSubmit = async (formData: Partial<ICycle>) => {
@@ -143,9 +151,8 @@ export function CycleCreateUpdateModal(props: CycleModalProps) {
     if (isDateValid) {
       if (data?.id) await handleUpdateCycle(data.id, payload);
       else {
-        await handleCreateCycle(payload).then(() => {
-          setCycleTab("all");
-        });
+        await handleCreateCycle(payload);
+        setCycleTab("all");
       }
       handleClose();
     } else

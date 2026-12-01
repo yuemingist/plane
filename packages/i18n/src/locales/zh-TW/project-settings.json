@@ -338,7 +338,12 @@
         "short_title": "週期",
         "description": "在靈活的時間段內安排工作，以適應該專案獨特的節奏和步調。",
         "toggle_title": "啟用週期",
-        "toggle_description": "在集中的時間段內規劃工作。"
+        "toggle_description": "在集中的時間段內規劃工作。",
+        "parallel_toggle_title": "允許並行週期",
+        "parallel_toggle_description": "允許此專案同時進行多個週期或重疊週期日期。",
+        "parallel_enable_success": "已開啟並行週期。",
+        "parallel_disable_success": "已關閉並行週期。",
+        "parallel_overlap_error": "存在日期重疊的進行中或未來週期，請先調整週期日期再關閉並行週期。"
       },
       "modules": {
         "title": "模組",

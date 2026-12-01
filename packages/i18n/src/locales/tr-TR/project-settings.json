@@ -338,7 +338,12 @@
         "short_title": "Döngüler",
         "description": "Bu projenin benzersiz ritmine ve hızına uyum sağlayan esnek dönemlerde iş planlayın.",
         "toggle_title": "Döngüleri etkinleştir",
-        "toggle_description": "Odaklanmış zaman dilimlerinde iş planlayın."
+        "toggle_description": "Odaklanmış zaman dilimlerinde iş planlayın.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Modüller",

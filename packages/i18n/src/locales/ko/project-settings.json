@@ -338,7 +338,12 @@
         "short_title": "사이클",
         "description": "이 프로젝트의 고유한 리듬과 속도에 적응하는 유연한 기간으로 작업을 예약합니다.",
         "toggle_title": "사이클 활성화",
-        "toggle_description": "집중된 기간에 작업을 계획합니다."
+        "toggle_description": "집중된 기간에 작업을 계획합니다.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "모듈",

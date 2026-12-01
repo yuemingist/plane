@@ -338,7 +338,12 @@
         "short_title": "Cykly",
         "description": "Naplánujte práci v flexibilních obdobích, která se přizpůsobí jedinečnému rytmu a tempu tohoto projektu.",
         "toggle_title": "Povolit cykly",
-        "toggle_description": "Naplánujte práci v soustředěných časových rámcích."
+        "toggle_description": "Naplánujte práci v soustředěných časových rámcích.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Moduly",

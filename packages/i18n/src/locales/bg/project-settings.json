@@ -338,7 +338,12 @@
         "short_title": "Цикли",
         "description": "Планирайте работата в гъвкави периоди, които се адаптират към ритъма и темпото на този проект.",
         "toggle_title": "Активиране на цикли",
-        "toggle_description": "Планирайте работата в конкретни времеви рамки."
+        "toggle_description": "Планирайте работата в конкретни времеви рамки.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Модули",

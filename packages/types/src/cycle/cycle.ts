@@ -10,6 +10,24 @@ import type { IIssueFilterOptions } from "../view-props";
 
 export type TCycleGroups = "current" | "upcoming" | "completed" | "draft";
 
+export type TCycleRolloverInfo = {
+  target_cycle_id: string;
+  moved_count: number;
+};
+
+export type TCycleLifecycleResponse = {
+  id: string;
+  status: string;
+  manual_started_at: string | null;
+  manual_completed_at: string | null;
+  rollover: TCycleRolloverInfo | null;
+};
+
+export type TCycleCompletePayload = {
+  rollover?: boolean;
+  target_cycle_id?: string | null;
+};
+
 export type TCycleCompletionChartDistribution = {
   [key: string]: number | null;
 };
@@ -101,6 +119,9 @@ export interface ICycle extends TProgressSnapshot {
   owned_by_id: string;
   project_id: string;
   status?: TCycleGroups;
+  manual_started_at?: string | null;
+  manual_completed_at?: string | null;
+  rollover?: TCycleRolloverInfo | null;
   sort_order: number;
   start_date: string | null;
   sub_issues?: number;

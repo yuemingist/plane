@@ -338,7 +338,12 @@
         "short_title": "サイクル",
         "description": "このプロジェクト独自のリズムとペースに適応する柔軟な期間で作業をスケジュールします。",
         "toggle_title": "サイクルを有効にする",
-        "toggle_description": "集中的な期間で作業を計画します。"
+        "toggle_description": "集中的な期間で作業を計画します。",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "モジュール",

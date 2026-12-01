@@ -338,7 +338,12 @@
         "short_title": "Chu kỳ",
         "description": "Lên lịch công việc trong các khoảng thời gian linh hoạt thích ứng với nhịp điệu và tốc độ độc đáo của dự án này.",
         "toggle_title": "Bật chu kỳ",
-        "toggle_description": "Lập kế hoạch công việc trong khung thời gian tập trung."
+        "toggle_description": "Lập kế hoạch công việc trong khung thời gian tập trung.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Mô-đun",

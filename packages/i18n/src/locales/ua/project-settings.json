@@ -338,7 +338,12 @@
         "short_title": "Цикли",
         "description": "Плануйте роботу в гнучких періодах, які адаптуються до унікального ритму та темпу цього проекту.",
         "toggle_title": "Увімкнути цикли",
-        "toggle_description": "Плануйте роботу в цілеспрямовані періоди часу."
+        "toggle_description": "Плануйте роботу в цілеспрямовані періоди часу.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Модулі",

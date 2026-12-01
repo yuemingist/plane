@@ -338,7 +338,12 @@
         "short_title": "周期",
         "description": "在灵活的时间段内安排工作，以适应该项目独特的节奏和步调。",
         "toggle_title": "启用周期",
-        "toggle_description": "在集中的时间段内规划工作。"
+        "toggle_description": "在集中的时间段内规划工作。",
+        "parallel_toggle_title": "允许并行周期",
+        "parallel_toggle_description": "允许此项目同时进行多个周期或重叠周期日期。",
+        "parallel_enable_success": "已开启并行周期。",
+        "parallel_disable_success": "已关闭并行周期。",
+        "parallel_overlap_error": "存在日期重叠的当前或未来周期，请先调整周期日期再关闭并行周期。"
       },
       "modules": {
         "title": "模块",
