@@ -42,6 +42,7 @@ import {
   IssueDescriptionEditor,
   IssueParentTag,
   IssueProjectSelect,
+  IssueTemplateSelect,
   IssueTitleInput,
   IssueTypeSelect,
 } from "@/components/issues/issue-modal/components";
@@ -204,6 +205,8 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
     if (workItemTemplateId && editorRef.current) {
       handleTemplateChange({
         workspaceSlug: workspaceSlug?.toString(),
+        projectId,
+        getValues,
         reset,
         editorRef,
       });
@@ -251,6 +254,8 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
         if (isCreateMoreToggleEnabled && workItemTemplateId) {
           handleTemplateChange({
             workspaceSlug: workspaceSlug?.toString(),
+            projectId: getValues<"project_id">("project_id") ?? projectId,
+            getValues,
             reset,
             editorRef,
           });
@@ -377,6 +382,13 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
                   />
                   {/* work item type chip (1b-2): shown only on projects with the module enabled */}
                   <IssueTypeSelect control={control} handleFormChange={handleFormChange} />
+                  {!data?.id && workspaceSlug && projectId && (
+                    <IssueTemplateSelect
+                      workspaceSlug={workspaceSlug.toString()}
+                      projectId={projectId}
+                      disabled={isDisabled}
+                    />
+                  )}
                 </div>
               </div>
               {watch("parent_id") && selectedParentIssue && (

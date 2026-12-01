@@ -23,10 +23,20 @@ import {
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
 import { EIssuesStoreType } from "@plane/types";
+import type { IIssueTemplate, IIssueTemplatePrefill } from "@plane/types";
+import { isTemplateStaleError } from "@/components/settings/projects/issue-templates/template-utils";
 import { useIssueType } from "@/hooks/store/use-issue-type";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useProject } from "@/hooks/store/use-project";
 import { useUser } from "@/hooks/store/user";
+import { issueTemplateService } from "@/services/issue/issue-template.service";
+
+type TAppliedTemplate = {
+  templateId: string;
+  templateName: string;
+  prefill: IIssueTemplatePrefill;
+  prefilledTitle?: string;
+};
 
 type Props = { workspaceSlug: string; onClose: () => void };
 
@@ -60,6 +70,9 @@ export const QuickCapture = observer(function QuickCapture({ workspaceSlug, onCl
   const projectKey = `${key}:project`;
   const [selectedProject, setSelectedProject] = useState(() => readRecent(projectKey));
   const [selectedTypes, setSelectedTypes] = useState<Record<string, string>>({});
+  const [selectedTemplates, setSelectedTemplates] = useState<Record<string, string>>({});
+  const [appliedTemplate, setAppliedTemplate] = useState<TAppliedTemplate | null>(null);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -80,6 +93,14 @@ export const QuickCapture = observer(function QuickCapture({ workspaceSlug, onCl
   const types = useSWR(typeEnabled ? ["quick-capture-types", workspaceSlug, projectId] : null, ([, slug, id]) =>
     fetchProjectWorkItemTypes(slug, id)
   );
+  const templates = useSWR<IIssueTemplate[]>(
+    projectId ? ["quick-capture-templates", workspaceSlug, projectId] : null,
+    ([, slug, id]: readonly [string, string, string]) => issueTemplateService.list(slug, id)
+  );
+  const projectTemplates = templates.data ?? [];
+  const selectedTemplateId = selectedTemplates[projectId] ?? "";
+  const activeAppliedTemplate =
+    selectedTemplateId && appliedTemplate?.templateId === selectedTemplateId ? appliedTemplate : null;
   const activeTypes = getActiveTypes(projectId) ?? [];
   const typeKey = `${key}:type:${projectId}`;
   const recentType = selectedTypes[projectId] ?? readRecent(typeKey);
@@ -91,7 +112,47 @@ export const QuickCapture = observer(function QuickCapture({ workspaceSlug, onCl
     "";
   const loadFailed = !!(details.error || types.error);
   const waiting = !!projectId && (details.isLoading || types.isLoading);
-  const canSubmit = !!projectId && !!name.trim() && !loadFailed && !waiting && !busy;
+  const canSubmit = !!projectId && !!name.trim() && !loadFailed && !waiting && !busy && !applyingTemplate;
+
+  const handleTemplateSelect = async (nextTemplateId: string) => {
+    setSelectedTemplates((prev) => ({ ...prev, [projectId]: nextTemplateId }));
+    if (!nextTemplateId) {
+      if (appliedTemplate?.prefilledTitle && name === appliedTemplate.prefilledTitle) {
+        setName("");
+      }
+      setAppliedTemplate(null);
+      return;
+    }
+
+    const templateName = projectTemplates.find((tpl) => tpl.id === nextTemplateId)?.name ?? "";
+    setApplyingTemplate(true);
+    try {
+      const { prefill } = await issueTemplateService.apply(workspaceSlug, projectId, nextTemplateId);
+      const prefilledTitle = prefill.name?.trim() ? prefill.name : undefined;
+      if (prefilledTitle && (!name.trim() || name === appliedTemplate?.prefilledTitle)) {
+        setName(prefilledTitle);
+      }
+      if (typeEnabled && prefill.type_id) {
+        setSelectedTypes((prev) => ({ ...prev, [projectId]: prefill.type_id! }));
+      }
+      setAppliedTemplate({
+        templateId: nextTemplateId,
+        templateName,
+        prefill,
+        prefilledTitle,
+      });
+    } catch (error) {
+      setSelectedTemplates((prev) => ({ ...prev, [projectId]: "" }));
+      setAppliedTemplate(null);
+      setToast({
+        type: "error",
+        title: t("error"),
+        message: isTemplateStaleError(error) ? t("issue_templates.stale_error") : t("common.something_went_wrong"),
+      });
+    } finally {
+      setApplyingTemplate(false);
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -103,11 +164,14 @@ export const QuickCapture = observer(function QuickCapture({ workspaceSlug, onCl
         project_id: projectId,
         name: name.trim(),
         ...(typeEnabled && typeId ? { type_id: typeId } : {}),
+        ...(activeAppliedTemplate ? { template_id: activeAppliedTemplate.templateId } : {}),
       });
       remember(projectKey, projectId);
       if (typeEnabled && typeId) remember(typeKey, typeId);
       setToast({ type: "success", title: t("success"), message: t("issue_created_successfully") });
       setName("");
+      setSelectedTemplates((prev) => ({ ...prev, [projectId]: "" }));
+      setAppliedTemplate(null);
       titleInput.current?.focus();
     } catch {
       setToast({ type: "error", title: t("error"), message: t("issue_creation_failed") });
@@ -180,6 +244,31 @@ export const QuickCapture = observer(function QuickCapture({ workspaceSlug, onCl
                         </option>
                       ))}
                     </select>
+                  </label>
+                )}
+                {projectTemplates.length > 0 && (
+                  <label className="flex flex-col gap-1">
+                    {t("issue_templates.from_template")}
+                    <select
+                      className={fieldClass}
+                      value={selectedTemplateId}
+                      disabled={busy || applyingTemplate}
+                      onChange={(event) => void handleTemplateSelect(event.target.value)}
+                    >
+                      <option value="">{t("issue_templates.none")}</option>
+                      {projectTemplates.map((template) => (
+                        <option key={template.id} value={template.id}>
+                          {template.is_default
+                            ? `${template.name} (${t("project_settings.issue_templates.default_badge")})`
+                            : template.name}
+                        </option>
+                      ))}
+                    </select>
+                    {activeAppliedTemplate && (
+                      <span className="text-caption-sm-regular text-tertiary">
+                        {t("issue_templates.prefill_applied", { name: activeAppliedTemplate.templateName })}
+                      </span>
+                    )}
                   </label>
                 )}
                 {waiting && <p role="status">{t("common.loading")}</p>}

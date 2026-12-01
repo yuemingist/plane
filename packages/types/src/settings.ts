@@ -31,6 +31,7 @@ export type TProjectSettingsTabs =
   | "states"
   | "work_item_types"
   | "workflows"
+  | "issue_templates"
   | "labels"
   | "estimates"
   | "automations"

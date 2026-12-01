@@ -1022,5 +1022,12 @@
       "cancelled": "Cancelled",
       "not_applicable": "Not applicable"
     }
+  },
+  "issue_templates": {
+    "from_template": "From template",
+    "none": "No template",
+    "applying": "Applying template...",
+    "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
+    "prefill_applied": "Prefilled from template: {name}"
   }
 }
