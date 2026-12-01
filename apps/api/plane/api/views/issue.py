@@ -90,7 +90,7 @@ from plane.utils.order_queryset import (
 )
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from .base import BaseAPIView
-from plane.utils.automation_events import save_issue_from_patch
+from plane.utils.automation_events import save_issue_from_create, save_issue_from_patch
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.issue_relation_mapper import get_actual_relation
@@ -572,7 +572,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            serializer.save()
+            save_issue_from_create(serializer)
 
             # Track the issue
             issue_activity.delay(
@@ -780,10 +780,9 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     },
                 )
 
-                # If the serializer is valid, save the issue and dispatch the
-                # issue activity worker event as created
+                # Only a true insertion from the upsert endpoint emits issue_created.
                 if serializer.is_valid():
-                    serializer.save()
+                    save_issue_from_create(serializer)
 
                     issue_activity.delay(
                         type="issue.activity.created",

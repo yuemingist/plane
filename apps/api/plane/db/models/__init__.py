@@ -82,7 +82,13 @@ from .favorite import UserFavorite
 from .issue_type import IssueType, ProjectIssueType
 from .issue_time_log import IssueTimeLog
 from .issue_recurrence import IssueRecurrence, IssueRecurrenceOccurrence, RecurrenceFrequency
-from .project_automation import AutomationAction, AutomationRun, AutomationRunStatus, ProjectAutomationRule
+from .project_automation import (
+    AutomationAction,
+    AutomationRun,
+    AutomationRunStatus,
+    AutomationTrigger,
+    ProjectAutomationRule,
+)
 
 from .recent_visit import UserRecentVisit
 

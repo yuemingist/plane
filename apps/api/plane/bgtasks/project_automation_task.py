@@ -17,6 +17,7 @@ from plane.db.models import (
     AutomationAction,
     AutomationRun,
     AutomationRunStatus,
+    AutomationTrigger,
     Issue,
     IssueAssignee,
     IssueLabel,
@@ -89,6 +90,12 @@ def notify_assignees(run, issue, action):
         .values_list("assignee_id", flat=True)
         .distinct()
     )
+    if run.created_assignee_ids is not None:
+        # A creation event must not notify someone assigned after that event.
+        assignees = assignees.filter(assignee_id__in=run.created_assignee_ids)
+    receiver_ids = list(assignees)
+    if not receiver_ids and run.trigger_type == AutomationTrigger.ISSUE_CREATED:
+        return False
     title = f"{run.rule.name}: {issue.name}"
     message_html = str(format_html("<p>{}</p>", title))
     state = issue.state
@@ -117,7 +124,7 @@ def notify_assignees(run, issue, action):
                     "automation_run_id": str(run.pk),
                 },
             )
-            for receiver_id in assignees
+            for receiver_id in receiver_ids
         ],
         batch_size=200,
     )
@@ -174,21 +181,25 @@ def execute_automation_run(run_id):
             or rule.deleted_at
             or not rule.enabled
             or rule.updated_at != run.rule_updated_at
-            or rule.trigger_state.deleted_at
+            or rule.trigger_type != run.trigger_type
+            or (rule.trigger_state_id is not None and rule.trigger_state.deleted_at)
         ):
             finish(run, AutomationRunStatus.SKIPPED, reason="Rule or work item is no longer eligible.")
             return
         try:
             with transaction.atomic():
                 applied = []
+                notifications_handled = False
                 for action in rule.actions:
                     kind = action["type"]
-                    if kind == AutomationAction.NOTIFY_ASSIGNEES and kind in applied:
-                        continue
+                    if kind == AutomationAction.NOTIFY_ASSIGNEES:
+                        if notifications_handled:
+                            continue
+                        notifications_handled = True
                     if kind not in EXECUTORS:
                         raise ActionRejected("Unknown automation action.")
-                    EXECUTORS[kind](run, issue, action)
-                    applied.append(kind)
+                    if EXECUTORS[kind](run, issue, action) is not False:
+                        applied.append(kind)
         except ActionRejected as exc:
             finish(run, AutomationRunStatus.FAILED, reason=str(exc))
         except OperationalError:
@@ -197,7 +208,10 @@ def execute_automation_run(run_id):
             log_exception(exc)
             finish(run, AutomationRunStatus.FAILED, reason="Unexpected automation error.")
         else:
-            finish(run, AutomationRunStatus.SUCCEEDED, actions=applied)
+            if applied:
+                finish(run, AutomationRunStatus.SUCCEEDED, actions=applied)
+            else:
+                finish(run, AutomationRunStatus.SKIPPED, reason="No eligible assignees at work item creation.")
 
 
 def publish_runs(run_ids):
