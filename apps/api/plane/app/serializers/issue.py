@@ -841,6 +841,7 @@ class IssueSerializer(DynamicBaseSerializer):
             "project_id",
             "parent_id",
             "type_id",
+            "milestone_id",
             "cycle_id",
             "module_ids",
             "label_ids",
@@ -900,6 +901,7 @@ class IssueListDetailSerializer(serializers.Serializer):
             "parent_id": instance.parent_id,
             # 工作项类型（Step01 追赶 BE-3）：列表类型列/详情 chip 数据源
             "type_id": instance.type_id,
+            "milestone_id": instance.milestone_id,
             "created_at": instance.created_at,
             "updated_at": instance.updated_at,
             "created_by": instance.created_by_id,

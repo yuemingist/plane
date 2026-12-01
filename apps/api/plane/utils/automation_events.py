@@ -116,12 +116,15 @@ def save_issue_from_patch(serializer):
     """Single-item PATCH hook. Explicit callers only; system/automation writes never emit."""
     assignees_requested = not {"assignee_ids", "assignees"}.isdisjoint(serializer.validated_data)
     state_requested = "state" in serializer.validated_data
-    if not (state_requested or assignees_requested):
-        return serializer.save()
-
     with transaction.atomic():
         issue = serializer.instance
-        locked_issue = Issue.objects.select_for_update().only("state_id", "completed_at").get(pk=issue.pk)
+        locked_issue = (
+            Issue.objects.select_for_update().only("state_id", "completed_at", "milestone_id").get(pk=issue.pk)
+        )
+        # The dedicated association endpoint may have updated the FK since the PATCH read the item.
+        issue.milestone_id = locked_issue.milestone_id
+        if not (state_requested or assignees_requested):
+            return serializer.save()
         if issue.state_id != locked_issue.state_id:
             # Keep ChangeTracker's old state and the completion timestamp aligned with the row we write.
             issue.state_id = locked_issue.state_id

@@ -161,6 +161,7 @@ class ProjectItemMapping:
             item.state = state
             item.type_id = type_id
             item.estimate_point_id = None
+            item.milestone_id = None
             item.sequence_id = sequence
             item.sort_order = sort_order[state.id] + 10000 if state.id in sort_order else 65535
             sort_order[state.id] = item.sort_order
@@ -187,6 +188,7 @@ class ProjectItemMapping:
                 "state",
                 "type",
                 "estimate_point",
+                "milestone",
                 "sequence_id",
                 "sort_order",
                 "completed_at",
