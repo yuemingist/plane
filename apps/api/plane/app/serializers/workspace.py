@@ -55,9 +55,7 @@ class WorkSpaceSerializer(DynamicBaseSerializer):
         # digit. Mirrors the frontend HAS_ALPHANUMERIC_REGEX check so the rule
         # cannot be bypassed via a direct API call.
         if not has_alphanumeric(value):
-            raise serializers.ValidationError(
-                "Name must contain at least one letter or number"
-            )
+            raise serializers.ValidationError("Name must contain at least one letter or number")
         return value
 
     def validate_slug(self, value):
@@ -297,12 +295,14 @@ class PageRecentVisitSerializer(serializers.ModelSerializer):
         ]
 
     def get_project_id(self, obj):
-        return obj.project_id if hasattr(obj, "project_id") else obj.projects.values_list("id", flat=True).first()
+        return self.context.get("project_id")
 
     def get_project_identifier(self, obj):
-        project = obj.projects.first()
-
-        return project.identifier if project else None
+        return (
+            obj.project_pages.filter(project_id=self.context.get("project_id"))
+            .values_list("project__identifier", flat=True)
+            .first()
+        )
 
 
 def get_entity_model_and_serializer(entity_type):
@@ -344,7 +344,7 @@ class WorkspaceRecentVisitSerializer(BaseSerializer):
                     entities = entities.filter(Q(created_by_id=obj.user_id) | ~Exists(restricted_guest))
                 entity = entities.get(pk=entity_identifier, workspace_id=obj.workspace_id)
 
-                return entity_serializer(entity).data
+                return entity_serializer(entity, context={"project_id": obj.project_id}).data
             except entity_model.DoesNotExist:
                 return None
         return None

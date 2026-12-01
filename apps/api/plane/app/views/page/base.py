@@ -4,11 +4,12 @@
 
 # Python imports
 import json
-from datetime import datetime
 from django.core.serializers.json import DjangoJSONEncoder
+from django.utils import timezone
 
 # Django imports
-from django.db import connection
+from django.db import connection, transaction
+from django.shortcuts import get_object_or_404
 from django.db.models import (
     Exists,
     OuterRef,
@@ -23,10 +24,12 @@ from django.db.models import (
 from django.http import StreamingHttpResponse
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
+from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models.functions import Coalesce
 
 # Third party imports
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 # Module imports
@@ -43,7 +46,6 @@ from plane.db.models import (
     UserFavorite,
     ProjectMember,
     ProjectPage,
-    Project,
     UserRecentVisit,
 )
 from plane.utils.error_codes import ERROR_CODES
@@ -52,26 +54,34 @@ from plane.utils.order_queryset import PAGE_ORDER_BY_ALLOWLIST, sanitize_order_b
 # Local imports
 from ..base import BaseAPIView, BaseViewSet
 from plane.bgtasks.page_transaction_task import page_transaction
+from plane.bgtasks.deletion_task import soft_delete_related_objects
 from plane.bgtasks.page_version_task import track_page_version
 from plane.bgtasks.recent_visited_task import recent_visited_task
 from plane.bgtasks.copy_s3_object import copy_s3_objects_of_description_and_assets
 from plane.app.permissions import ProjectPagePermission
+from plane.utils.page_policy import accessible_page_links, accessible_pages
+from plane.utils.wiki_tree import WikiConflict, lock_wiki_project
 
 
-def unarchive_archive_page_and_descendants(page_id, archived_at):
-    # Your SQL query
-    sql = """
-    WITH RECURSIVE descendants AS (
-        SELECT id FROM pages WHERE id = %s
-        UNION ALL
-        SELECT pages.id FROM pages, descendants WHERE pages.parent_id = descendants.id
-    )
-    UPDATE pages SET archived_at = %s WHERE id IN (SELECT id FROM descendants);
-    """
-
-    # Execute the SQL query
+def unarchive_archive_page_and_descendants(page, project_id, archived_at):
+    # Only legacy descendants in the same project may be touched. UNION also
+    # terminates on malformed legacy cycles without following a Wiki placement.
     with connection.cursor() as cursor:
-        cursor.execute(sql, [page_id, archived_at])
+        cursor.execute(
+            """
+            WITH RECURSIVE descendants(id) AS (
+                SELECT id FROM pages WHERE id = %s AND collection_id IS NULL
+                UNION
+                SELECT child.id
+                FROM pages child JOIN descendants d ON child.parent_id = d.id
+                WHERE child.collection_id IS NULL AND child.deleted_at IS NULL AND child.workspace_id = %s
+                  AND EXISTS (SELECT 1 FROM project_pages pp
+                              WHERE pp.page_id = child.id AND pp.project_id = %s AND pp.deleted_at IS NULL)
+            )
+            UPDATE pages SET archived_at = %s WHERE id IN (SELECT id FROM descendants);
+            """,
+            [page.id, page.workspace_id, project_id, archived_at],
+        )
 
 
 class PageViewSet(BaseViewSet):
@@ -80,68 +90,71 @@ class PageViewSet(BaseViewSet):
     permission_classes = [ProjectPagePermission]
     search_fields = ["name"]
 
-    def get_queryset(self):
-        subquery = UserFavorite.objects.filter(
+    def page_queryset(self):
+        scope = {"slug": self.workspace_slug, "project_id": self.project_id}
+        return accessible_pages(self.request.user, **scope)
+
+    def pages_for_display(self):
+        favorites = UserFavorite.objects.filter(
             user=self.request.user,
             entity_type="page",
             entity_identifier=OuterRef("pk"),
-            workspace__slug=self.kwargs.get("slug"),
+            workspace__slug=self.workspace_slug,
+            project_id=self.project_id,
         )
+        projects = (
+            accessible_page_links(self.request.user, slug=self.workspace_slug)
+            .filter(page_id=OuterRef("pk"))
+            .order_by("project_id")
+        )
+        return self.page_queryset().annotate(
+            is_favorite=Exists(favorites),
+            project_ids=ArraySubquery(projects.values("project_id")),
+            label_ids=Coalesce(
+                ArrayAgg(
+                    "page_labels__label_id",
+                    distinct=True,
+                    filter=Q(page_labels__label_id__isnull=False, page_labels__deleted_at__isnull=True),
+                ),
+                Value([], output_field=ArrayField(UUIDField())),
+            ),
+        )
+
+    def get_queryset(self):
         return self.filter_queryset(
-            super()
-            .get_queryset()
-            .filter(workspace__slug=self.kwargs.get("slug"))
-            .filter(
-                projects__project_projectmember__member=self.request.user,
-                projects__project_projectmember__is_active=True,
-                projects__archived_at__isnull=True,
-            )
+            self.pages_for_display()
             .filter(parent__isnull=True)
-            .filter(Q(owned_by=self.request.user) | Q(access=0))
-            .prefetch_related("projects")
-            .select_related("workspace")
-            .select_related("owned_by")
-            .annotate(is_favorite=Exists(subquery))
-            .prefetch_related("labels")
-            # Sanitize the user-supplied order_by against an allowlist: Django
-            # resolves the field at call time, so an unknown field raises
-            # FieldError (500 DoS) and a relation path (e.g. owned_by__password)
-            # enables ORM relational traversal. Favourites stay
-            # pinned first; the sanitized user ordering is the secondary sort
-            # (a single .order_by() so it is not overridden), with id as a
-            # stable tiebreak for pagination.
             .order_by(
                 "-is_favorite",
                 sanitize_order_by(
-                    self.request.GET.get("order_by", "-created_at"),
-                    PAGE_ORDER_BY_ALLOWLIST,
-                    default="-created_at",
+                    self.request.GET.get("order_by", "-created_at"), PAGE_ORDER_BY_ALLOWLIST, default="-created_at"
                 ),
                 "id",
             )
-            .annotate(
-                project=Exists(
-                    ProjectPage.objects.filter(page_id=OuterRef("id"), project_id=self.kwargs.get("project_id"))
-                )
-            )
-            .annotate(
-                label_ids=Coalesce(
-                    ArrayAgg(
-                        "page_labels__label_id",
-                        distinct=True,
-                        filter=~Q(page_labels__label_id__isnull=True),
-                    ),
-                    Value([], output_field=ArrayField(UUIDField())),
-                ),
-                project_ids=Coalesce(
-                    ArrayAgg("projects__id", distinct=True, filter=~Q(projects__id=True)),
-                    Value([], output_field=ArrayField(UUIDField())),
-                ),
-            )
-            .filter(project=True)
-            .distinct()
         )
 
+    def lock_for_write(self, page_id, intent="edit"):
+        lock_wiki_project(self.workspace_slug, self.project_id)
+        pages = accessible_pages(
+            self.request.user, slug=self.workspace_slug, project_id=self.project_id, intent=intent
+        ).select_for_update(of=("self",))
+        return get_object_or_404(pages, pk=page_id)
+
+    def validate_legacy_parent(self, parent_id, page_id=None):
+        checked = {page_id}
+        scope = accessible_pages(
+            self.request.user, slug=self.workspace_slug, project_id=self.project_id, intent="edit"
+        ).filter(collection_id__isnull=True)
+        while parent_id:
+            if parent_id in checked or len(checked) >= 100:
+                raise ValidationError({"parent": "Invalid or cyclic page hierarchy."})
+            checked.add(parent_id)
+            parent = scope.filter(pk=parent_id).values("parent_id").first()
+            if parent is None:
+                raise ValidationError({"parent": "Invalid parent page."})
+            parent_id = parent["parent_id"]
+
+    @transaction.atomic
     def create(self, request, slug, project_id):
         serializer = PageSerializer(
             data=request.data,
@@ -155,68 +168,60 @@ class PageViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
-            serializer.save()
-            # capture the page transaction
-            page_transaction.delay(
-                new_description_html=request.data.get("description_html", "<p></p>"),
-                old_description_html=None,
-                page_id=serializer.data["id"],
+            lock_wiki_project(slug, project_id)
+            if parent := serializer.validated_data.get("parent"):
+                self.validate_legacy_parent(parent.pk)
+            created = serializer.save()
+            transaction.on_commit(
+                lambda: page_transaction.delay(
+                    new_description_html=created.description_html, old_description_html=None, page_id=str(created.pk)
+                ),
+                robust=True,
             )
-            page = self.get_queryset().get(pk=serializer.data["id"])
-            serializer = PageDetailSerializer(page)
+            page = self.pages_for_display().get(pk=created.pk)
+            serializer = PageDetailSerializer(page, context=self.get_serializer_context())
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    @transaction.atomic
     def partial_update(self, request, slug, project_id, page_id):
-        try:
-            page = Page.objects.get(
-                pk=page_id,
-                workspace__slug=slug,
-                projects__id=project_id,
-                project_pages__deleted_at__isnull=True,
-            )
-
-            if page.is_locked:
-                return Response({"error": "Page is locked"}, status=status.HTTP_400_BAD_REQUEST)
-
-            parent = request.data.get("parent", None)
-            if parent:
-                _ = Page.objects.get(
-                    pk=parent,
-                    workspace__slug=slug,
-                    projects__id=project_id,
-                    project_pages__deleted_at__isnull=True,
-                )
-
-            # Only update access if the page owner is the requesting  user
-            if page.access != request.data.get("access", page.access) and page.owned_by_id != request.user.id:
-                return Response(
-                    {"error": "Access cannot be updated since this page is owned by someone else"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            serializer = PageDetailSerializer(page, data=request.data, partial=True)
-            page_description = page.description_html
-            if serializer.is_valid():
-                serializer.save()
-                # capture the page transaction
-                if request.data.get("description_html"):
-                    page_transaction.delay(
-                        new_description_html=request.data.get("description_html", "<p></p>"),
-                        old_description_html=page_description,
-                        page_id=page_id,
-                    )
-
-                return Response(serializer.data, status=status.HTTP_200_OK)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        except Page.DoesNotExist:
+        page = self.lock_for_write(page_id)
+        if page.is_locked:
+            return Response({"error": "Page is locked"}, status=status.HTTP_400_BAD_REQUEST)
+        if page.collection_id and page.archived_at:
+            raise WikiConflict("wiki_page_archived", "Restore the page before editing it.")
+        if (
+            page.collection_id
+            and {"parent", "parent_id", "access", "collection", "collection_id", "position", "project_ids"}
+            & request.data.keys()
+        ):
+            raise WikiConflict("wiki_structure_required", "Use the Wiki API for collection, parent, and order changes.")
+        if page.access != request.data.get("access", page.access) and page.owned_by_id != request.user.id:
             return Response(
                 {"error": "Access cannot be updated since this page is owned by someone else"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        serializer = PageDetailSerializer(page, data=request.data, partial=True, context=self.get_serializer_context())
+        if serializer.is_valid():
+            if parent := serializer.validated_data.get("parent"):
+                self.validate_legacy_parent(parent.pk, page.pk)
+            page_description = page.description_html
+            serializer.save()
+            if request.data.get("description_html"):
+                transaction.on_commit(
+                    lambda: page_transaction.delay(
+                        new_description_html=page.description_html,
+                        old_description_html=page_description,
+                        page_id=page_id,
+                    ),
+                    robust=True,
+                )
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
     def retrieve(self, request, slug, project_id, page_id=None):
-        page = self.get_queryset().filter(pk=page_id).first()
+        page = self.pages_for_display().filter(pk=page_id).first()
         track_visit = request.query_params.get("track_visit", "true").lower() == "true"
 
         # Guest access (guest_view_all_features) is enforced by ProjectPagePermission.
@@ -226,7 +231,7 @@ class PageViewSet(BaseViewSet):
             issue_ids = PageLog.objects.filter(page_id=page_id, entity_name="issue").values_list(
                 "entity_identifier", flat=True
             )
-            data = PageDetailSerializer(page).data
+            data = PageDetailSerializer(page, context=self.get_serializer_context()).data
             data["issue_ids"] = issue_ids
             if track_visit:
                 recent_visited_task.delay(
@@ -238,75 +243,47 @@ class PageViewSet(BaseViewSet):
                 )
             return Response(data, status=status.HTTP_200_OK)
 
+    @transaction.atomic
     def lock(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
-
-        page.is_locked = True
-        page.save()
+        page = self.lock_for_write(page_id)
+        Page.objects.filter(pk=page.pk).update(is_locked=True, updated_by=request.user, updated_at=timezone.now())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @transaction.atomic
     def unlock(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
-
-        page.is_locked = False
-        page.save()
-
+        page = self.lock_for_write(page_id)
+        Page.objects.filter(pk=page.pk).update(is_locked=False, updated_by=request.user, updated_at=timezone.now())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @transaction.atomic
     def access(self, request, slug, project_id, page_id):
-        access = request.data.get("access", 0)
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
-
-        # Only update access if the page owner is the requesting user
-        if page.access != request.data.get("access", page.access) and page.owned_by_id != request.user.id:
+        page = self.lock_for_write(page_id)
+        if page.collection_id:
+            raise WikiConflict("wiki_inherited_access", "Wiki pages inherit collection access.")
+        if page.owned_by_id != request.user.id:
             return Response(
                 {"error": "Access cannot be updated since this page is owned by someone else"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        page.access = access
-        page.save()
+        access = request.data.get("access", Page.PUBLIC_ACCESS)
+        if access not in (Page.PUBLIC_ACCESS, Page.PRIVATE_ACCESS):
+            raise ValidationError({"access": "Invalid access value."})
+        Page.objects.filter(pk=page.pk).update(access=access, updated_by=request.user, updated_at=timezone.now())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def list(self, request, slug, project_id):
-        queryset = self.get_queryset()
-        project = Project.objects.get(pk=project_id)
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
-            and not project.guest_view_all_features
-        ):
-            queryset = queryset.filter(owned_by=request.user)
-        pages = PageSerializer(queryset, many=True).data
+        pages = PageSerializer(self.get_queryset(), many=True, context=self.get_serializer_context()).data
         return Response(pages, status=status.HTTP_200_OK)
 
+    @staticmethod
+    def require_wiki_leaf(page):
+        if page.collection_id and Page.objects.filter(parent=page).exists():
+            raise WikiConflict("wiki_page_has_children", "This action is only available on Wiki leaf pages.")
+
+    @transaction.atomic
     def archive(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
+        page = self.lock_for_write(page_id)
+        self.require_wiki_leaf(page)
 
         # only the owner or admin can archive the page
         if (
@@ -327,17 +304,18 @@ class PageViewSet(BaseViewSet):
             workspace__slug=slug,
         ).delete()
 
-        unarchive_archive_page_and_descendants(page_id, datetime.now())
+        archived_at = timezone.localdate()
+        if page.collection_id:
+            Page.objects.filter(pk=page.pk).update(archived_at=archived_at)
+        else:
+            unarchive_archive_page_and_descendants(page, project_id, archived_at)
 
-        return Response({"archived_at": str(datetime.now())}, status=status.HTTP_200_OK)
+        return Response({"archived_at": str(archived_at)}, status=status.HTTP_200_OK)
 
+    @transaction.atomic
     def unarchive(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
+        page = self.lock_for_write(page_id)
+        self.require_wiki_leaf(page)
 
         # only the owner or admin can un archive the page
         if (
@@ -351,22 +329,22 @@ class PageViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # if parent archived then page will be un archived breaking hierarchy
-        if page.parent_id and page.parent.archived_at:
-            page.parent = None
-            page.save(update_fields=["parent"])
-
-        unarchive_archive_page_and_descendants(page_id, None)
+        if page.collection_id:
+            if page.parent_id and page.parent.archived_at:
+                raise WikiConflict("wiki_parent_archived", "Restore the parent before restoring this page.")
+            Page.objects.filter(pk=page.pk).update(archived_at=None)
+        else:
+            # Preserve the legacy behavior without detaching a Wiki node.
+            if page.parent_id and page.parent.archived_at:
+                Page.objects.filter(pk=page.pk).update(parent=None)
+            unarchive_archive_page_and_descendants(page, project_id, None)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @transaction.atomic
     def destroy(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
+        page = self.lock_for_write(page_id, intent="delete")
+        self.require_wiki_leaf(page)
 
         if page.archived_at is None:
             return Response(
@@ -388,15 +366,17 @@ class PageViewSet(BaseViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # remove parent from all the children
-        _ = Page.objects.filter(
+        # Preserve only existing legacy children. Wiki nodes may not be silently detached.
+        Page.objects.filter(
             parent_id=page_id,
-            projects__id=project_id,
+            collection_id__isnull=True,
+            project_pages__project_id=project_id,
             workspace__slug=slug,
             project_pages__deleted_at__isnull=True,
         ).update(parent=None)
 
-        page.delete()
+        Page.objects.filter(pk=page.pk).delete()
+        transaction.on_commit(lambda: soft_delete_related_objects.delay("db", "page", page.pk), robust=True)
         # Delete the user favorite page
         UserFavorite.objects.filter(
             project=project_id,
@@ -414,37 +394,7 @@ class PageViewSet(BaseViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def summary(self, request, slug, project_id):
-        queryset = (
-            Page.objects.filter(workspace__slug=slug)
-            .filter(
-                projects__project_projectmember__member=self.request.user,
-                projects__project_projectmember__is_active=True,
-                projects__archived_at__isnull=True,
-            )
-            .filter(parent__isnull=True)
-            .filter(Q(owned_by=request.user) | Q(access=0))
-            .annotate(
-                project=Exists(
-                    ProjectPage.objects.filter(page_id=OuterRef("id"), project_id=self.kwargs.get("project_id"))
-                )
-            )
-            .filter(project=True)
-            .distinct()
-        )
-
-        project = Project.objects.get(pk=project_id)
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=ROLE.GUEST.value,
-                is_active=True,
-            ).exists()
-            and not project.guest_view_all_features
-        ):
-            queryset = queryset.filter(owned_by=request.user)
-
+        queryset = self.page_queryset().filter(parent__isnull=True)
         stats = queryset.aggregate(
             public_pages=Count(
                 Case(
@@ -575,13 +525,14 @@ class PagesDescriptionViewSet(BaseViewSet):
 class PageDuplicateEndpoint(BaseAPIView):
     permission_classes = [ProjectPagePermission]
 
+    @transaction.atomic
     def post(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
+        lock_wiki_project(slug, project_id)
+        page = get_object_or_404(
+            accessible_pages(request.user, slug=slug, project_id=project_id, intent="edit"), pk=page_id
         )
+        if page.collection_id:
+            raise WikiConflict("wiki_duplicate_disabled", "Duplicating Wiki pages is not yet supported.")
 
         # check for permission
         if page.access == Page.PRIVATE_ACCESS and page.owned_by_id != request.user.id:
@@ -607,19 +558,17 @@ class PageDuplicateEndpoint(BaseAPIView):
                 updated_by_id=page.updated_by_id,
             )
 
-        page_transaction.delay(
-            new_description_html=page.description_html,
-            old_description_html=None,
-            page_id=page.id,
+        transaction.on_commit(
+            lambda: page_transaction.delay(
+                new_description_html=page.description_html, old_description_html=None, page_id=page.id
+            ),
+            robust=True,
         )
-
-        # Copy the s3 objects uploaded in the page
-        copy_s3_objects_of_description_and_assets.delay(
-            entity_name="PAGE",
-            entity_identifier=page.id,
-            project_id=project_id,
-            slug=slug,
-            user_id=request.user.id,
+        transaction.on_commit(
+            lambda: copy_s3_objects_of_description_and_assets.delay(
+                entity_name="PAGE", entity_identifier=page.id, project_id=project_id, slug=slug, user_id=request.user.id
+            ),
+            robust=True,
         )
 
         page = (

@@ -24,7 +24,6 @@ from plane.db.models import (
     FileAsset,
     Issue,
     IssueComment,
-    Page,
     Project,
     ProjectMember,
     User,
@@ -34,6 +33,7 @@ from plane.db.models import (
 from plane.settings.storage import S3Storage
 from plane.app.permissions import allow_permission, ROLE
 from plane.utils.cache import invalidate_cache_directly
+from plane.utils.page_policy import accessible_pages
 from plane.utils.path_validator import sanitize_filename
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from plane.throttles.asset import AssetRateThrottle
@@ -48,6 +48,16 @@ def can_modify_asset(user, asset):
     any other asset a member, an admin or its uploader. The uploader must still be an
     active member of the asset's project, if it has one.
     """
+    if asset.page_id:
+        return (
+            asset.workspace_id is not None
+            and accessible_pages(user, workspace_id=asset.workspace_id, project_id=asset.project_id, intent="edit")
+            .filter(pk=asset.page_id, archived_at__isnull=True, is_locked=False)
+            .exists()
+        )
+    if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
+        return asset.created_by_id == user.id
+
     workspace_role = (
         WorkspaceMember.objects.filter(member=user, workspace_id=asset.workspace_id, is_active=True)
         .values_list("role", flat=True)
@@ -92,21 +102,25 @@ def can_bind_asset(user, workspace_id, entity_id_field, project_id=None):
         return str(entity_id) == str(user.id)
     if field == "draft_issue_id":
         return DraftIssue.objects.filter(pk=entity_id, workspace_id=workspace_id, created_by=user).exists()
-    if field not in ("issue_id", "comment_id", "page_id"):
+    if field == "page_id":
+        return (
+            workspace_id is not None
+            and accessible_pages(user, workspace_id=workspace_id, project_id=project_id, intent="edit")
+            .filter(pk=entity_id, archived_at__isnull=True, is_locked=False)
+            .exists()
+        )
+    if field not in ("issue_id", "comment_id"):
         return True
 
     model, project = {
         "issue_id": (Issue, "project"),
         "comment_id": (IssueComment, "project"),
-        "page_id": (Page, "project_pages__project"),
     }[field]
     scope = (
         {f"{project}_id": project_id}
         if project_id
         else {f"{project}__project_projectmember__member": user, f"{project}__project_projectmember__is_active": True}
     )
-    if field == "page_id":
-        scope["project_pages__deleted_at__isnull"] = True
     return model.objects.filter(pk=entity_id, workspace_id=workspace_id, **scope).exists()
 
 
@@ -879,7 +893,9 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
                 pass
 
         if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
-            assets.update(page_id=entity_id)
+            assets.filter(entity_type=FileAsset.EntityTypeContext.PAGE_DESCRIPTION).filter(
+                Q(page_id__isnull=True) | Q(page_id=entity_id)
+            ).update(page_id=entity_id, project_id=project_id)
 
         if asset.entity_type == FileAsset.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION:
             # For some cases, the bulk api is called after the draft issue is deleted

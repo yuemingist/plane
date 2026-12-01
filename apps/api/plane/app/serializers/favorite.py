@@ -5,6 +5,8 @@
 from django.db.models import Exists, OuterRef, Q
 from rest_framework import serializers
 
+from plane.utils.page_policy import accessible_page_links, accessible_pages
+
 from plane.db.models import (
     UserFavorite,
     Cycle,
@@ -76,6 +78,8 @@ def get_favorite_entities(entity_type, user_id, project_id):
     workspace members see their own and public views, workspace guests only their own.
     """
     entity_model, _ = get_entity_model_and_serializer(entity_type)
+    if entity_type == "page":
+        return accessible_pages(user_id, project_id=project_id) if project_id else Page.objects.none()
     if entity_type == "view" and project_id is None:
         member = WorkspaceMember.objects.filter(
             workspace_id=OuterRef("workspace_id"), member_id=user_id, is_active=True
@@ -88,15 +92,23 @@ def get_favorite_entities(entity_type, user_id, project_id):
     )
     in_project = {
         "project": Q(id=project_id),
-        "page": Q(project_pages__project_id=project_id, project_pages__deleted_at__isnull=True),
     }.get(entity_type, Q(project_id=project_id))
     entities = entity_model.objects.filter(in_project, Exists(member))
 
-    public_access = {"page": Page.PUBLIC_ACCESS, "view": 1}.get(entity_type)
+    public_access = {"view": 1}.get(entity_type)
     if public_access is not None:
         restricted_guest = member.filter(role=5, project__guest_view_all_features=False)
         entities = entities.filter(Q(owned_by_id=user_id) | (Q(access=public_access) & ~Exists(restricted_guest)))
     return entities
+
+
+def filter_wiki_favorites(favorites, user):
+    # Keep pre-Wiki placeholder behavior, but never expose hidden Wiki node IDs in favorite lists.
+    wiki_page = Page.all_objects.filter(pk=OuterRef("entity_identifier"), collection_id__isnull=False)
+    allowed = accessible_page_links(
+        user, workspace_id=OuterRef("workspace_id"), project_id=OuterRef("project_id")
+    ).filter(page_id=OuterRef("entity_identifier"))
+    return favorites.filter(~Q(entity_type="page") | ~Exists(wiki_page) | Exists(allowed))
 
 
 class UserFavoriteSerializer(serializers.ModelSerializer):

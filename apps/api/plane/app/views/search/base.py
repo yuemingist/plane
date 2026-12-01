@@ -13,14 +13,12 @@ from django.db.models import (
     OuterRef,
     Subquery,
     Value,
-    UUIDField,
     CharField,
     When,
     Case,
 )
-from django.contrib.postgres.aggregates import ArrayAgg
-from django.contrib.postgres.fields import ArrayField
-from django.db.models.functions import Cast, Coalesce, Concat
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models.functions import Cast, Concat
 from django.utils import timezone
 
 # Third party imports
@@ -30,6 +28,7 @@ from rest_framework.response import Response
 # Module imports
 from plane.app.views.base import BaseAPIView
 from plane.app.permissions import ROLE, WorkspaceUserPermission
+from plane.utils.page_policy import accessible_page_links, accessible_pages
 from plane.db.models import (
     Workspace,
     Project,
@@ -39,7 +38,6 @@ from plane.db.models import (
     Page,
     IssueView,
     ProjectMember,
-    ProjectPage,
     WorkspaceMember,
 )
 
@@ -168,55 +166,21 @@ class GlobalSearchEndpoint(BaseAPIView):
         )
 
     def filter_pages(self, query, slug, project_id, workspace_search):
-        fields = ["name"]
-        q = Q()
+        project_scope = project_id if workspace_search == "false" and project_id else None
+        pages = accessible_pages(self.request.user, slug=slug, project_id=project_scope)
         if query:
-            for field in fields:
-                q |= Q(**{f"{field}__icontains": query})
-
-        pages = (
-            # Guests only see pages they own unless guest_view_all_features;
-            # private pages are owner-only, as in PageViewSet
-            Page.objects.filter(
-                q,
-                Q(projects__project_projectmember__role__gt=ROLE.GUEST.value)
-                | Q(projects__guest_view_all_features=True)
-                | Q(owned_by=self.request.user),
-                Q(owned_by=self.request.user) | Q(access=Page.PUBLIC_ACCESS),
-                projects__project_projectmember__member=self.request.user,
-                projects__project_projectmember__is_active=True,
-                projects__project_projectmember__deleted_at__isnull=True,
-                projects__archived_at__isnull=True,
-                workspace__slug=slug,
-            )
-            .annotate(
-                project_ids=Coalesce(
-                    ArrayAgg("projects__id", distinct=True, filter=~Q(projects__id=True)),
-                    Value([], output_field=ArrayField(UUIDField())),
-                )
-            )
-            .annotate(
-                project_identifiers=Coalesce(
-                    ArrayAgg(
-                        "projects__identifier",
-                        distinct=True,
-                        filter=~Q(projects__id=True),
-                    ),
-                    Value([], output_field=ArrayField(CharField())),
-                )
-            )
+            pages = pages.filter(name__icontains=query)
+        links = (
+            accessible_page_links(self.request.user, slug=slug, project_id=project_scope)
+            .filter(page_id=OuterRef("pk"))
+            .order_by("project_id")
         )
-
-        if workspace_search == "false" and project_id:
-            project_subquery = ProjectPage.objects.filter(page_id=OuterRef("id"), project_id=project_id).values_list(
-                "project_id", flat=True
-            )[:1]
-
-            pages = pages.annotate(project_id=Subquery(project_subquery)).filter(project_id=project_id)
-
         return (
-            pages.order_by("-created_at")
-            .distinct()
+            pages.annotate(
+                project_ids=ArraySubquery(links.values("project_id")),
+                project_identifiers=ArraySubquery(links.values("project__identifier")),
+            )
+            .order_by("-created_at")
             .values("name", "id", "project_ids", "project_identifiers", "workspace__slug")
         )
 
@@ -329,6 +293,24 @@ class GlobalSearchEndpoint(BaseAPIView):
 
 class SearchEndpoint(BaseAPIView):
     permission_classes = (WorkspaceUserPermission,)
+
+    @staticmethod
+    def page_mentions(user, slug, query, count, project_id=None):
+        pages = accessible_pages(user, slug=slug, project_id=project_id).filter(access=Page.PUBLIC_ACCESS)
+        if project_id is None:
+            pages = pages.filter(is_global=True)
+        if query:
+            pages = pages.filter(name__icontains=query)
+        links = (
+            accessible_page_links(user, slug=slug, project_id=project_id)
+            .filter(page_id=OuterRef("pk"))
+            .order_by("project_id")
+        )
+        return list(
+            pages.annotate(**{"projects__id": Subquery(links.values("project_id")[:1])})
+            .order_by("-created_at")
+            .values("name", "id", "logo_props", "projects__id", "workspace__slug")[:count]
+        )
 
     def get(self, request, slug):
         query = request.query_params.get("query", False)
@@ -550,37 +532,7 @@ class SearchEndpoint(BaseAPIView):
                     response_data["module"] = list(modules)
 
                 elif query_type == "page":
-                    fields = ["name"]
-                    q = Q()
-
-                    if query:
-                        for field in fields:
-                            q |= Q(**{f"{field}__icontains": query})
-
-                    pages = (
-                        Page.objects.filter(
-                            q,
-                            Q(projects__project_projectmember__role__gt=ROLE.GUEST.value)
-                            | Q(projects__guest_view_all_features=True)
-                            | Q(owned_by=self.request.user),
-                            projects__project_projectmember__member=self.request.user,
-                            projects__project_projectmember__is_active=True,
-                            projects__project_projectmember__deleted_at__isnull=True,
-                            projects__id=project_id,
-                            workspace__slug=slug,
-                            access=0,
-                        )
-                        .order_by("-created_at")
-                        .distinct()
-                        .values(
-                            "name",
-                            "id",
-                            "logo_props",
-                            "projects__id",
-                            "workspace__slug",
-                        )[:count]
-                    )
-                    response_data["page"] = list(pages)
+                    response_data["page"] = self.page_mentions(request.user, slug, query, count, project_id)
             return Response(response_data, status=status.HTTP_200_OK)
 
         else:
@@ -760,35 +712,5 @@ class SearchEndpoint(BaseAPIView):
                     response_data["module"] = list(modules)
 
                 elif query_type == "page":
-                    fields = ["name"]
-                    q = Q()
-
-                    if query:
-                        for field in fields:
-                            q |= Q(**{f"{field}__icontains": query})
-
-                    pages = (
-                        Page.objects.filter(
-                            q,
-                            Q(projects__project_projectmember__role__gt=ROLE.GUEST.value)
-                            | Q(projects__guest_view_all_features=True)
-                            | Q(owned_by=self.request.user),
-                            projects__project_projectmember__member=self.request.user,
-                            projects__project_projectmember__is_active=True,
-                            projects__project_projectmember__deleted_at__isnull=True,
-                            workspace__slug=slug,
-                            access=0,
-                            is_global=True,
-                        )
-                        .order_by("-created_at")
-                        .distinct()
-                        .values(
-                            "name",
-                            "id",
-                            "logo_props",
-                            "projects__id",
-                            "workspace__slug",
-                        )[:count]
-                    )
-                    response_data["page"] = list(pages)
+                    response_data["page"] = self.page_mentions(request.user, slug, query, count)
             return Response(response_data, status=status.HTTP_200_OK)
