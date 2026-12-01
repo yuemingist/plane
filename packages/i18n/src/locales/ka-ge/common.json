@@ -955,10 +955,20 @@
       "less_than": "ნაკლებია",
       "is": "არის",
       "is_any_of": "არის რომელიმე",
-      "between": "შორის"
+      "between": "შორის",
+      "is_not": "is not",
+      "is_not_any_of": "is not any of"
     },
     "properties": {
-      "subscriber": "გამომწერი"
+      "subscriber": "გამომწერი",
+      "blocking": "Blocking",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to",
+      "parent_id": "Parent work item",
+      "workflow_id": "Workflow"
+    },
+    "work_item_select": {
+      "placeholder": "Select work items..."
     }
   },
   "project_milestones": {

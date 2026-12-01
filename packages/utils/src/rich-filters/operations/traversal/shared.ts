@@ -11,6 +11,24 @@ import type {
   TFilterProperty,
   TSupportedOperators,
 } from "@plane/types";
+import { getNegatedDisplayOperator } from "../../operators/shared";
+import { isConditionNode, isGroupNode, isNotGroupNode } from "../../types/core";
+import { getGroupChildren } from "../../types/shared";
+
+const hasNotAncestor = <P extends TFilterProperty>(
+  node: TFilterExpression<P>,
+  targetId: string,
+  insideNot: boolean = false
+): boolean => {
+  if (isConditionNode(node)) {
+    return node.id === targetId && insideNot;
+  }
+  if (isGroupNode(node)) {
+    const nextInsideNot = insideNot || isNotGroupNode(node);
+    return getGroupChildren(node).some((child) => hasNotAncestor(child, targetId, nextInsideNot));
+  }
+  return false;
+};
 
 /**
  * Helper function to get the display operator for a condition.
@@ -22,8 +40,11 @@ import type {
  */
 export const getDisplayOperator = <P extends TFilterProperty>(
   operator: TSupportedOperators,
-  _expression: TFilterExpression<P>,
-  _conditionId: string
-): TAllAvailableOperatorsForDisplay =>
-  // Otherwise, return the operator as-is
-  operator;
+  expression: TFilterExpression<P>,
+  conditionId: string
+): TAllAvailableOperatorsForDisplay => {
+  if (hasNotAncestor(expression, conditionId)) {
+    return getNegatedDisplayOperator(operator) ?? operator;
+  }
+  return operator;
+};

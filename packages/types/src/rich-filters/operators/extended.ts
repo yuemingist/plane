@@ -7,7 +7,19 @@
 /**
  * Extended logical operators
  */
-export const EXTENDED_LOGICAL_OPERATOR = {} as const;
+export const EXTENDED_LOGICAL_OPERATOR = {
+  NOT: "not",
+} as const;
+
+/**
+ * Display-only negated operators mapped back to positive operators wrapped in a NOT group.
+ */
+export const EXTENDED_NEGATED_OPERATORS = {
+  NOT_EXACT: "not_exact",
+  NOT_IN: "not_in",
+} as const;
+
+export type TNegatedDisplayOperators = (typeof EXTENDED_NEGATED_OPERATORS)[keyof typeof EXTENDED_NEGATED_OPERATORS];
 
 /**
  * Extended equality operators

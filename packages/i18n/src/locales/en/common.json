@@ -955,10 +955,20 @@
       "less_than": "less than",
       "is": "is",
       "is_any_of": "is any of",
-      "between": "between"
+      "between": "between",
+      "is_not": "is not",
+      "is_not_any_of": "is not any of"
     },
     "properties": {
-      "subscriber": "Subscriber"
+      "subscriber": "Subscriber",
+      "blocking": "Blocking",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to",
+      "parent_id": "Parent work item",
+      "workflow_id": "Workflow"
+    },
+    "work_item_select": {
+      "placeholder": "Select work items..."
     }
   },
   "project_milestones": {

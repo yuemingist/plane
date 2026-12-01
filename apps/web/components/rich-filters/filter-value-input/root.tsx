@@ -18,6 +18,7 @@ import type {
   TDateFilterFieldConfig,
   TDateRangeFilterFieldConfig,
   TFilterConditionNodeForDisplay,
+  TWorkItemSelectFilterFieldConfig,
 } from "@plane/types";
 import { FILTER_FIELD_TYPE } from "@plane/types";
 import type { TFilterValueInputProps } from "../shared";
@@ -26,6 +27,7 @@ import { SingleDateFilterValueInput } from "./date/single";
 import { ScalarFilterValueInput } from "./scalar";
 import { MultiSelectFilterValueInput } from "./select/multi";
 import { SingleSelectFilterValueInput } from "./select/single";
+import { WorkItemSelectFilterValueInput } from "./work-item-select";
 
 export const FilterValueInput = observer(function FilterValueInput<P extends TFilterProperty, V extends TFilterValue>(
   props: TFilterValueInputProps<P, V>
@@ -86,6 +88,17 @@ export const FilterValueInput = observer(function FilterValueInput<P extends TFi
         value={condition.value}
         type={filterFieldConfig.type}
         disabled={isDisabled}
+        onChange={(value) => onChange(value as SingleOrArray<V>)}
+      />
+    );
+  }
+
+  if (filterFieldConfig?.type === FILTER_FIELD_TYPE.WORK_ITEM_SELECT) {
+    return (
+      <WorkItemSelectFilterValueInput<P>
+        config={filterFieldConfig as TWorkItemSelectFilterFieldConfig<string>}
+        condition={condition as TFilterConditionNodeForDisplay<P, string>}
+        isDisabled={isDisabled}
         onChange={(value) => onChange(value as SingleOrArray<V>)}
       />
     );

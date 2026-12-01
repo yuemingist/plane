@@ -176,6 +176,11 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       "created_by_id",
       "subscriber_id",
       "project_id",
+      "blocking",
+      "blocked_by",
+      "relates_to",
+      "parent_id",
+      "workflow_id",
       "start_date",
       "target_date",
     ],
@@ -218,6 +223,11 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       "target_date",
       "type_id",
       "parent__type_id",
+      "blocking",
+      "blocked_by",
+      "relates_to",
+      "parent_id",
+      "workflow_id",
     ],
     layoutOptions: {
       list: {
@@ -308,6 +318,11 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       "target_date",
       "type_id",
       "parent__type_id",
+      "blocking",
+      "blocked_by",
+      "relates_to",
+      "parent_id",
+      "workflow_id",
     ],
     layoutOptions: {
       list: {

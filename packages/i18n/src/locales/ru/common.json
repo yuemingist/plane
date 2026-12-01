@@ -955,10 +955,20 @@
       "less_than": "меньше",
       "is": "равно",
       "is_any_of": "любое из",
-      "between": "между"
+      "between": "между",
+      "is_not": "is not",
+      "is_not_any_of": "is not any of"
     },
     "properties": {
-      "subscriber": "Подписчик"
+      "subscriber": "Подписчик",
+      "blocking": "Blocking",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to",
+      "parent_id": "Parent work item",
+      "workflow_id": "Workflow"
+    },
+    "work_item_select": {
+      "placeholder": "Select work items..."
     }
   },
   "project_milestones": {

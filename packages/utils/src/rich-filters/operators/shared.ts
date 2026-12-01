@@ -5,6 +5,7 @@
  */
 
 import type { TAllAvailableOperatorsForDisplay, TSupportedOperators } from "@plane/types";
+import { COLLECTION_OPERATOR, EQUALITY_OPERATOR, EXTENDED_NEGATED_OPERATORS } from "@plane/types";
 
 /**
  * Result type for operator conversion
@@ -20,11 +21,28 @@ export type TOperatorForPayload = {
  * @returns Object with supported operator and negation flag
  */
 export const getOperatorForPayload = (displayOperator: TAllAvailableOperatorsForDisplay): TOperatorForPayload => {
-  const isNegation = false;
-  const operator = displayOperator;
+  switch (displayOperator) {
+    case EXTENDED_NEGATED_OPERATORS.NOT_EXACT:
+      return { operator: EQUALITY_OPERATOR.EXACT, isNegation: true };
+    case EXTENDED_NEGATED_OPERATORS.NOT_IN:
+      return { operator: COLLECTION_OPERATOR.IN, isNegation: true };
+    default:
+      return { operator: displayOperator, isNegation: false };
+  }
+};
 
-  return {
-    operator,
-    isNegation,
-  };
+/**
+ * Maps a positive display/supported operator to its negated display equivalent when supported.
+ */
+export const getNegatedDisplayOperator = (
+  operator: TAllAvailableOperatorsForDisplay
+): TAllAvailableOperatorsForDisplay | undefined => {
+  switch (operator) {
+    case EQUALITY_OPERATOR.EXACT:
+      return EXTENDED_NEGATED_OPERATORS.NOT_EXACT;
+    case COLLECTION_OPERATOR.IN:
+      return EXTENDED_NEGATED_OPERATORS.NOT_IN;
+    default:
+      return undefined;
+  }
 };

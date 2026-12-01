@@ -10,6 +10,7 @@ import { computedFn } from "mobx-utils";
 // plane imports
 import { EMPTY_OPERATOR_LABEL } from "@plane/constants";
 import type {
+  SingleOrArray,
   TSupportedOperators,
   TFilterConfig,
   TFilterProperty,
@@ -21,6 +22,7 @@ import { FILTER_FIELD_TYPE } from "@plane/types";
 import {
   getOperatorLabel,
   getOperatorLabelI18nKey,
+  getNegatedDisplayOperator,
   isDateFilterType,
   getDateOperatorLabel,
   getDateOperatorLabelI18nKey,
@@ -45,8 +47,11 @@ export interface IFilterConfig<P extends TFilterProperty> extends TFilterConfig<
   ) => TOperatorSpecificConfigs[keyof TOperatorSpecificConfigs] | undefined;
   getLabelForOperator: (operator: TAllAvailableOperatorsForDisplay | undefined) => string;
   getLabelI18nKeyForOperator: (operator: TAllAvailableOperatorsForDisplay | undefined) => string | undefined;
-  getDisplayOperatorByValue: <T extends TSupportedOperators>(operator: T, value: TFilterValue) => T;
-  getAllDisplayOperatorOptionsByValue: (value: TFilterValue) => TOperatorOptionForDisplay[];
+  getDisplayOperatorByValue: <T extends TAllAvailableOperatorsForDisplay>(
+    operator: T,
+    value: SingleOrArray<TFilterValue>
+  ) => T;
+  getAllDisplayOperatorOptionsByValue: (value: SingleOrArray<TFilterValue>) => TOperatorOptionForDisplay[];
   // actions
   mutate: (updates: Partial<TFilterConfig<P>>) => void;
 }
@@ -167,8 +172,18 @@ export class FilterConfig<P extends TFilterProperty> implements IFilterConfig<P>
    */
   getDisplayOperatorByValue: IFilterConfig<P>["getDisplayOperatorByValue"] = computedFn((operator, value) => {
     const operatorConfig = this.getOperatorConfig(operator);
-    if (operatorConfig?.type === FILTER_FIELD_TYPE.MULTI_SELECT && (Array.isArray(value) ? value.length : 0) <= 1) {
-      return operatorConfig.singleValueOperator as typeof operator;
+    const { isNegation } = getOperatorForPayload(operator);
+    const isSelectCollection =
+      operatorConfig?.type === FILTER_FIELD_TYPE.MULTI_SELECT ||
+      operatorConfig?.type === FILTER_FIELD_TYPE.WORK_ITEM_SELECT;
+    const valueCount = Array.isArray(value) ? value.length : value ? 1 : 0;
+
+    if (isSelectCollection && valueCount <= 1) {
+      return (
+        isNegation
+          ? (getNegatedDisplayOperator(operatorConfig.singleValueOperator) ?? operator)
+          : operatorConfig.singleValueOperator
+      ) as typeof operator;
     }
     return operator;
   });
@@ -223,7 +238,23 @@ export class FilterConfig<P extends TFilterProperty> implements IFilterConfig<P>
   // ------------ private helpers ------------
 
   private _getAdditionalOperatorOptions = (
-    _operator: TSupportedOperators,
-    _value: TFilterValue
-  ): TOperatorOptionForDisplay | undefined => undefined;
+    operator: TSupportedOperators,
+    value: SingleOrArray<TFilterValue>
+  ): TOperatorOptionForDisplay | undefined => {
+    const operatorConfig = this.getOperatorConfig(operator);
+    if (!operatorConfig?.allowNegative) return undefined;
+
+    const positiveDisplayOperator = this.getDisplayOperatorByValue(operator, value);
+    const negatedDisplayOperator = getNegatedDisplayOperator(positiveDisplayOperator);
+    const baseNegatedOperator = getNegatedDisplayOperator(operator);
+    if (!negatedDisplayOperator || !baseNegatedOperator) return undefined;
+
+    return {
+      value: baseNegatedOperator,
+      label: operatorConfig.negOperatorLabel ?? this.getLabelForOperator(negatedDisplayOperator),
+      labelI18nKey: operatorConfig.negOperatorLabel
+        ? undefined
+        : this.getLabelI18nKeyForOperator(negatedDisplayOperator),
+    };
+  };
 }

@@ -92,6 +92,14 @@ export type TIssueParams =
 
 export type TCalendarLayouts = "month" | "week";
 
+export const WORK_ITEM_RELATION_FILTER_KEYS = [
+  "blocking",
+  "blocked_by",
+  "relates_to",
+  "parent_id",
+  "workflow_id",
+] as const;
+
 /**
  * Keys for the work item filter properties
  */
@@ -113,6 +121,7 @@ export const WORK_ITEM_FILTER_PROPERTY_KEYS = [
   "updated_at",
   "type_id",
   "parent__type_id",
+  ...WORK_ITEM_RELATION_FILTER_KEYS,
 ] as const;
 /**
  * 自定义属性筛选键（段 4 属性贯穿）：`customproperty_<属性id>`。
@@ -120,20 +129,26 @@ export const WORK_ITEM_FILTER_PROPERTY_KEYS = [
  */
 export type TWorkItemFilterProperty = (typeof WORK_ITEM_FILTER_PROPERTY_KEYS)[number] | (string & {});
 
-export type TWorkItemFilterConditionKey = `${TWorkItemFilterProperty}__${TSupportedOperators}`;
+export type TWorkItemFilterConditionKey =
+  | `${TWorkItemFilterProperty}__${TSupportedOperators}`
+  | (typeof WORK_ITEM_RELATION_FILTER_KEYS)[number];
 
 export type TWorkItemFilterConditionData = Partial<{
-  [K in TWorkItemFilterConditionKey]: string | boolean | number;
+  [K in TWorkItemFilterConditionKey]: string | string[] | boolean | number;
 }> & {
   /** 自定义属性动态条件（`customproperty_<id>__<op>`），与后端 IssueComplexFilterBackend 对齐 */
   [key: `customproperty_${string}__${TSupportedOperators}`]: string | boolean | number;
 };
 
 export type TWorkItemFilterAndGroup = {
-  [LOGICAL_OPERATOR.AND]: TWorkItemFilterConditionData[];
+  [LOGICAL_OPERATOR.AND]: TWorkItemFilterExpressionData[];
 };
 
-export type TWorkItemFilterGroup = TWorkItemFilterAndGroup;
+export type TWorkItemFilterNotGroup = {
+  [LOGICAL_OPERATOR.NOT]: TWorkItemFilterExpressionData;
+};
+
+export type TWorkItemFilterGroup = TWorkItemFilterAndGroup | TWorkItemFilterNotGroup;
 
 export type TWorkItemFilterExpressionData = TWorkItemFilterConditionData | TWorkItemFilterGroup;
 
