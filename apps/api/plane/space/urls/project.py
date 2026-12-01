@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from plane.space.views.published_view import PublishedViewItemsEndpoint, PublishedViewMetaEndpoint
+
 
 from plane.space.views import (
     ProjectDeployBoardPublicSettingsEndpoint,
@@ -18,6 +20,8 @@ from plane.space.views import (
 )
 
 urlpatterns = [
+    path("anchor/<str:anchor>/view/meta/", PublishedViewMetaEndpoint.as_view(), name="published-view-meta"),
+    path("anchor/<str:anchor>/view/issues/", PublishedViewItemsEndpoint.as_view(), name="published-view-issues"),
     path(
         "anchor/<str:anchor>/meta/",
         ProjectMetaDataEndpoint.as_view(),

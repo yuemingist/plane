@@ -8,6 +8,7 @@ from django.db import models
 
 # Module import
 from .base import BaseModel
+from .deploy_board import get_anchor
 from .workspace import WorkspaceBaseModel
 from plane.utils.issue_filters import issue_filters
 
@@ -122,4 +123,33 @@ class ViewMember(BaseModel):
                 name="view_member_one_active_grant",
             ),
             models.CheckConstraint(condition=models.Q(role="viewer"), name="view_member_read_only_role"),
+        ]
+
+
+class PublishedProjectView(BaseModel):
+    """Separate capability token and immutable public metadata; never a DeployBoard."""
+
+    view = models.ForeignKey(IssueView, related_name="publications", on_delete=models.CASCADE)
+    anchor = models.CharField(default=get_anchor, max_length=32, unique=True)
+    metadata = models.JSONField(default=dict)
+
+    class Meta:
+        db_table = "published_project_views"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["view"], condition=models.Q(deleted_at__isnull=True), name="view_one_active_publication"
+            )
+        ]
+
+
+class PublishedProjectViewItem(models.Model):
+    publication = models.ForeignKey(PublishedProjectView, related_name="items", on_delete=models.CASCADE)
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE)
+    position = models.PositiveIntegerField()
+    snapshot = models.JSONField()
+
+    class Meta:
+        db_table = "published_project_view_items"
+        constraints = [
+            models.UniqueConstraint(fields=["publication", "position"], name="published_view_item_position_unique")
         ]

@@ -45,6 +45,7 @@ from plane.db.models import (
 )
 from plane.utils.issue_filters import issue_filters
 from plane.utils.view_policy import active_project_members, visible_project_views
+from plane.utils.view_publication import active_publications, revoke_view_publication
 from plane.utils.order_queryset import VIEW_ORDER_BY_ALLOWLIST, order_issue_queryset, sanitize_order_by
 from plane.bgtasks.recent_visited_task import recent_visited_task
 from .. import BaseViewSet
@@ -338,7 +339,10 @@ class IssueViewViewSet(BaseViewSet):
         return (
             visible_project_views(self.request.user.id)
             .filter(workspace__slug=slug, project_id=project_id)
-            .annotate(is_favorite=Exists(favorite))
+            .annotate(
+                is_favorite=Exists(favorite),
+                published_anchor=Subquery(active_publications().filter(view_id=OuterRef("pk")).values("anchor")[:1]),
+            )
             .order_by("-is_favorite", "name", "id")
         )
 
@@ -369,7 +373,9 @@ class IssueViewViewSet(BaseViewSet):
             return Response({"error": "view is locked"}, status=status.HTTP_400_BAD_REQUEST)
         serializer = self.get_serializer(view, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        updated = serializer.save()
+        if updated.access == IssueView.Access.PRIVATE:
+            revoke_view_publication(updated)
         return Response(serializer.data)
 
     @transaction.atomic
@@ -378,6 +384,7 @@ class IssueViewViewSet(BaseViewSet):
         view = get_object_or_404(self.get_queryset().select_for_update(of=("self",)), pk=pk)
         if self.membership.role != ROLE.ADMIN.value and view.owned_by_id != request.user.id:
             raise PermissionDenied("Only a project admin or the owner can delete this view.")
+        revoke_view_publication(view)
         view.delete()
         UserFavorite.objects.filter(
             project_id=project_id, workspace__slug=slug, entity_identifier=pk, entity_type="view"

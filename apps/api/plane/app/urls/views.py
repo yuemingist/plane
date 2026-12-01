@@ -5,6 +5,7 @@
 from django.urls import path
 
 from plane.app.views.view.members import ViewMembersEndpoint
+from plane.app.views.view.publish import ViewPublicationEndpoint
 
 
 from plane.app.views import (
@@ -37,6 +38,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/views/<uuid:view_id>/members/",
         ViewMembersEndpoint.as_view(),
         name="project-view-members",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/views/<uuid:view_id>/publish/",
+        ViewPublicationEndpoint.as_view(),
+        name="project-view-publication",
     ),
     path(
         "workspaces/<str:slug>/views/",
