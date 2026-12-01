@@ -29,6 +29,7 @@ from rest_framework.response import Response
 from plane.app.views.base import BaseAPIView
 from plane.app.permissions import ROLE, WorkspaceUserPermission
 from plane.utils.page_policy import accessible_page_links, accessible_pages
+from plane.utils.view_policy import visible_project_views
 from plane.db.models import (
     Workspace,
     Project,
@@ -36,7 +37,6 @@ from plane.db.models import (
     Cycle,
     Module,
     Page,
-    IssueView,
     ProjectMember,
     WorkspaceMember,
 )
@@ -185,26 +185,9 @@ class GlobalSearchEndpoint(BaseAPIView):
         )
 
     def filter_views(self, query, slug, project_id, workspace_search):
-        fields = ["name"]
-        q = Q()
+        issue_views = visible_project_views(self.request.user.id).filter(workspace__slug=slug)
         if query:
-            for field in fields:
-                q |= Q(**{f"{field}__icontains": query})
-
-        # Guests only see views they own unless guest_view_all_features;
-        # private views are owner-only, as in IssueViewViewSet
-        issue_views = IssueView.objects.filter(
-            q,
-            Q(project__project_projectmember__role__gt=ROLE.GUEST.value)
-            | Q(project__guest_view_all_features=True)
-            | Q(owned_by=self.request.user),
-            Q(owned_by=self.request.user) | Q(access=1),
-            project__project_projectmember__member=self.request.user,
-            project__project_projectmember__is_active=True,
-            project__project_projectmember__deleted_at__isnull=True,
-            project__archived_at__isnull=True,
-            workspace__slug=slug,
-        )
+            issue_views = issue_views.filter(name__icontains=query)
 
         if workspace_search == "false" and project_id:
             issue_views = issue_views.filter(project_id=project_id)

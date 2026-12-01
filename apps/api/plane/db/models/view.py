@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import models
 
 # Module import
+from .base import BaseModel
 from .workspace import WorkspaceBaseModel
 from plane.utils.issue_filters import issue_filters
 
@@ -56,6 +57,10 @@ def get_default_display_properties():
 
 
 class IssueView(WorkspaceBaseModel):
+    class Access(models.IntegerChoices):
+        PRIVATE = 0, "Private"
+        PROJECT = 1, "Public"
+
     name = models.CharField(max_length=255, verbose_name="View Name")
     description = models.TextField(verbose_name="View Description", blank=True)
     query = models.JSONField(verbose_name="View Query")
@@ -63,7 +68,7 @@ class IssueView(WorkspaceBaseModel):
     display_filters = models.JSONField(default=get_default_display_filters)
     display_properties = models.JSONField(default=get_default_display_properties)
     rich_filters = models.JSONField(default=dict)
-    access = models.PositiveSmallIntegerField(default=1, choices=((0, "Private"), (1, "Public")))
+    access = models.PositiveSmallIntegerField(default=Access.PROJECT, choices=Access.choices)
     sort_order = models.FloatField(default=65535)
     logo_props = models.JSONField(default=dict)
     owned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="views")
@@ -97,3 +102,24 @@ class IssueView(WorkspaceBaseModel):
     def __str__(self):
         """Return name of the View"""
         return f"{self.name} <{self.project.name}>"
+
+
+class ViewMember(BaseModel):
+    class Role(models.TextChoices):
+        VIEWER = "viewer", "Viewer"
+
+    view = models.ForeignKey(IssueView, related_name="view_members", on_delete=models.CASCADE)
+    # A grant belongs to this membership, not to the user across future re-invitations.
+    member = models.ForeignKey("db.ProjectMember", related_name="view_grants", on_delete=models.CASCADE)
+    role = models.CharField(max_length=8, choices=Role.choices, default=Role.VIEWER)
+
+    class Meta:
+        db_table = "view_members"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["view", "member"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="view_member_one_active_grant",
+            ),
+            models.CheckConstraint(condition=models.Q(role="viewer"), name="view_member_read_only_role"),
+        ]
