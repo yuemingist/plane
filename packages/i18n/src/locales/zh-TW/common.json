@@ -958,5 +958,54 @@
     "properties": {
       "subscriber": "訂閱者"
     }
+  },
+  "project_milestones": {
+    "title": "Milestones",
+    "subtitle": "Align work items toward shared completion dates.",
+    "create": "Add milestone",
+    "edit": "Edit milestone",
+    "delete": "Delete milestone",
+    "delete_confirm_title": "Delete milestone?",
+    "delete_confirm_description": "Work items linked to this milestone will stay in the project, but their milestone association will be cleared.",
+    "empty_title": "No milestones yet",
+    "empty_description": "Create milestones to track major project checkpoints across work items.",
+    "no_milestone": "No milestone",
+    "linked_count": "{count} linked",
+    "status": {
+      "label": "Status",
+      "planned": "Planned",
+      "active": "Active",
+      "completed": "Completed"
+    },
+    "form": {
+      "name_label": "Name",
+      "name_placeholder": "Milestone name",
+      "name_required": "Milestone name is required.",
+      "description_label": "Description",
+      "description_placeholder": "Describe this milestone",
+      "start_date_label": "Start date",
+      "target_date_label": "Target date",
+      "date_order_error": "Start date must be on or before target date.",
+      "create_success": "Milestone created.",
+      "create_failed": "Failed to create milestone.",
+      "update_success": "Milestone updated.",
+      "update_failed": "Failed to update milestone.",
+      "delete_success": "Milestone deleted.",
+      "delete_failed": "Failed to delete milestone."
+    }
+  },
+  "project_overview": {
+    "title": "Overview",
+    "description_label": "Project description",
+    "description_placeholder": "Add a short summary about this project...",
+    "no_description": "No description added yet.",
+    "edit_description": "Edit description",
+    "description_updated": "Project description updated.",
+    "description_update_failed": "Failed to update project description.",
+    "progress_title": "Work items progress",
+    "recent_updates_title": "Recent updates",
+    "recent_updates_empty": "No recent updates yet.",
+    "upcoming_title": "Upcoming due work items",
+    "upcoming_empty": "No upcoming work items with target dates."
   }
 }

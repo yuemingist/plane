@@ -958,5 +958,54 @@
     "properties": {
       "subscriber": "订阅者"
     }
+  },
+  "project_milestones": {
+    "title": "里程碑",
+    "subtitle": "围绕关键交付节点追踪与对齐工作项进度。",
+    "create": "新建里程碑",
+    "edit": "编辑里程碑",
+    "delete": "删除里程碑",
+    "delete_confirm_title": "确认删除该里程碑？",
+    "delete_confirm_description": "关联到此里程碑的工作项会保留在项目中，仅清除里程碑关联关系。",
+    "empty_title": "暂无里程碑",
+    "empty_description": "创建里程碑以跨工作项追踪项目的重要交付阶段。",
+    "no_milestone": "无里程碑",
+    "linked_count": "已关联 {count} 项",
+    "status": {
+      "label": "状态",
+      "planned": "计划中",
+      "active": "进行中",
+      "completed": "已完成"
+    },
+    "form": {
+      "name_label": "名称",
+      "name_placeholder": "输入里程碑名称",
+      "name_required": "请输入里程碑名称。",
+      "description_label": "描述",
+      "description_placeholder": "描述此里程碑的目标与范围",
+      "start_date_label": "开始日期",
+      "target_date_label": "目标日期",
+      "date_order_error": "开始日期不能晚于目标日期。",
+      "create_success": "里程碑已创建。",
+      "create_failed": "创建里程碑失败。",
+      "update_success": "里程碑已更新。",
+      "update_failed": "更新里程碑失败。",
+      "delete_success": "里程碑已删除。",
+      "delete_failed": "删除里程碑失败。"
+    }
+  },
+  "project_overview": {
+    "title": "项目概览",
+    "description_label": "项目描述",
+    "description_placeholder": "添加项目简介与目标说明...",
+    "no_description": "暂无项目描述。",
+    "edit_description": "编辑描述",
+    "description_updated": "项目描述已更新。",
+    "description_update_failed": "更新项目描述失败。",
+    "progress_title": "工作项进度",
+    "recent_updates_title": "最近更新",
+    "recent_updates_empty": "暂无近期更新记录。",
+    "upcoming_title": "即将到期工作项",
+    "upcoming_empty": "暂无即将到期的工作项。"
   }
 }
