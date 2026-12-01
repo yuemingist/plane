@@ -1007,5 +1007,20 @@
     "recent_updates_empty": "No recent updates yet.",
     "upcoming_title": "Upcoming due work items",
     "upcoming_empty": "No upcoming work items with target dates."
+  },
+  "issue_sla": {
+    "title": "SLA",
+    "first_response": "First response",
+    "resolution": "Resolution",
+    "due_at": "Due",
+    "breached_at": "Breached at",
+    "finished_at": "Completed at",
+    "statuses": {
+      "pending": "Pending",
+      "met": "Met",
+      "breached": "Breached",
+      "cancelled": "Cancelled",
+      "not_applicable": "Not applicable"
+    }
   }
 }

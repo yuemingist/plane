@@ -34,6 +34,7 @@ import { IssueCycleSelect } from "./cycle-select";
 import { IssueMilestoneSelect } from "./milestone-select";
 import { CustomPropertiesSection } from "./sidebar/custom-properties-section";
 import { RecurrenceSection } from "./sidebar/recurrence-section";
+import { IssueSLASection } from "./sidebar/sla-section";
 import { TimeLogsSection } from "./sidebar/time-logs-section";
 import { IssueLabel } from "./label";
 import { IssueModuleSelect } from "./module-select";
@@ -205,6 +206,13 @@ export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSe
       <TimeLogsSection workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} disabled={disabled} />
 
       <RecurrenceSection workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} disabled={disabled} />
+
+      <IssueSLASection
+        workspaceSlug={workspaceSlug}
+        projectId={projectId}
+        issueId={issueId}
+        slaStatus={issue?.sla_status}
+      />
 
       {auditRows.length > 0 && (
         <div className={cn("flex flex-col gap-1 py-6", { "opacity-60": disabled })}>

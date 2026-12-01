@@ -531,6 +531,29 @@
           }
         }
       }
+    },
+    "sla": {
+      "label": "SLA",
+      "heading": "服务级别协议 (SLA)",
+      "description": "按工作项优先级配置首次响应与解决目标小时数，留空表示不计入考核。",
+      "enable_label": "启用 SLA 计时",
+      "enable_hint": "仅对启用后新建或正式转正的工作项生效，不回溯或改动存量工作项。",
+      "revision_badge": "策略版本 v{revision}",
+      "priority_column": "优先级",
+      "response_hours_column": "首次响应（小时）",
+      "resolution_hours_column": "解决时限（小时）",
+      "hours_placeholder": "不计",
+      "priorities": {
+        "urgent": "紧急",
+        "high": "高",
+        "medium": "中",
+        "low": "低",
+        "none": "无"
+      },
+      "hours_validation_error": "请输入 1 到 8760 之间的整数小时数，或留空表示不计。",
+      "admin_only_hint": "仅项目管理员可修改 SLA 配置。",
+      "save_success": "SLA 配置已保存。",
+      "save_failed": "保存 SLA 配置失败。"
     }
   }
 }

@@ -33,7 +33,8 @@ export type TProjectSettingsTabs =
   | "workflows"
   | "labels"
   | "estimates"
-  | "automations";
+  | "automations"
+  | "sla";
 export type TProjectSettingsItem = {
   key: TProjectSettingsTabs;
   i18n_label: string;
