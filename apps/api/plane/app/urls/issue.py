@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from plane.app.views.milestone import IssueMilestoneEndpoint
+
 from plane.app.views import (
     BulkCreateIssueLabelsEndpoint,
     BulkDeleteIssuesEndpoint,
@@ -118,6 +120,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/transfer-issues/",
         BulkTransferIssuesEndpoint.as_view(),
         name="project-issues-transfer",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/milestone/",
+        IssueMilestoneEndpoint.as_view(),
+        name="project-issue-milestone",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/vote/",

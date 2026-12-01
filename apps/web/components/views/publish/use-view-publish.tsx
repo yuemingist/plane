@@ -4,10 +4,28 @@
  * See the LICENSE file for details.
  */
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const useViewPublish = (isPublished: boolean, isAuthorized: boolean) => ({
-  isPublishModalOpen: false,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  setPublishModalOpen: (value: boolean) => {},
-  publishContextMenu: undefined,
-});
+import { useState } from "react";
+import { GlobeOutline } from "@makeplane/propel/icons";
+import type { TContextMenuItem } from "@plane/blocks/context-menu";
+import { useTranslation } from "@plane/i18n";
+
+export const useViewPublish = (_isPublished: boolean, isAuthorized: boolean) => {
+  const [isPublishModalOpen, setPublishModalOpen] = useState(false);
+  const { t } = useTranslation();
+
+  const publishContextMenu: TContextMenuItem | undefined = isAuthorized
+    ? {
+        key: "publish",
+        title: t("view.publish.menu_label"),
+        icon: GlobeOutline,
+        action: () => setPublishModalOpen(true),
+        shouldRender: true,
+      }
+    : undefined;
+
+  return {
+    isPublishModalOpen,
+    setPublishModalOpen,
+    publishContextMenu,
+  };
+};

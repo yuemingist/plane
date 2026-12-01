@@ -6,6 +6,7 @@ from django.db.models import Exists, OuterRef, Q
 from rest_framework import serializers
 
 from plane.utils.page_policy import accessible_page_links, accessible_pages
+from plane.utils.view_policy import visible_project_views
 
 from plane.db.models import (
     UserFavorite,
@@ -72,34 +73,31 @@ def get_entity_model_and_serializer(entity_type):
 def get_favorite_entities(entity_type, user_id, project_id):
     """
     Entities of entity_type in project_id that user_id can see: the user must be an
-    active member of the (unarchived) project, private pages and views are owner-only,
-    and guests without guest_view_all_features only see the pages and views they own.
+    active member of the (unarchived) project. Pages and views keep their own ACLs.
     Workspace views (no project) follow the workspace view list instead: active
     workspace members see their own and public views, workspace guests only their own.
     """
     entity_model, _ = get_entity_model_and_serializer(entity_type)
     if entity_type == "page":
         return accessible_pages(user_id, project_id=project_id) if project_id else Page.objects.none()
-    if entity_type == "view" and project_id is None:
+    if entity_type == "view":
+        return view_favorite_entities(user_id, project_id)
+    member = ProjectMember.objects.filter(
+        project_id=project_id, member_id=user_id, is_active=True, project__archived_at__isnull=True
+    )
+    in_project = Q(id=project_id) if entity_type == "project" else Q(project_id=project_id)
+    return entity_model.objects.filter(in_project, Exists(member))
+
+
+def view_favorite_entities(user_id, project_id):
+    if project_id is None:
         member = WorkspaceMember.objects.filter(
             workspace_id=OuterRef("workspace_id"), member_id=user_id, is_active=True
         )
         return IssueView.objects.filter(Exists(member), project__isnull=True).filter(
             Q(owned_by_id=user_id) | (Q(access=1) & ~Exists(member.filter(role=5)))
         )
-    member = ProjectMember.objects.filter(
-        project_id=project_id, member_id=user_id, is_active=True, project__archived_at__isnull=True
-    )
-    in_project = {
-        "project": Q(id=project_id),
-    }.get(entity_type, Q(project_id=project_id))
-    entities = entity_model.objects.filter(in_project, Exists(member))
-
-    public_access = {"view": 1}.get(entity_type)
-    if public_access is not None:
-        restricted_guest = member.filter(role=5, project__guest_view_all_features=False)
-        entities = entities.filter(Q(owned_by_id=user_id) | (Q(access=public_access) & ~Exists(restricted_guest)))
-    return entities
+    return visible_project_views(user_id).filter(project_id=project_id)
 
 
 def filter_wiki_favorites(favorites, user):
@@ -109,6 +107,17 @@ def filter_wiki_favorites(favorites, user):
         user, workspace_id=OuterRef("workspace_id"), project_id=OuterRef("project_id")
     ).filter(page_id=OuterRef("entity_identifier"))
     return favorites.filter(~Q(entity_type="page") | ~Exists(wiki_page) | Exists(allowed))
+
+
+def filter_view_favorites(favorites, user):
+    scope = {"pk": OuterRef("entity_identifier"), "workspace_id": OuterRef("workspace_id")}
+    in_project = view_favorite_entities(user.id, OuterRef("project_id")).filter(**scope)
+    in_workspace = view_favorite_entities(user.id, None).filter(**scope)
+    return favorites.filter(
+        ~Q(entity_type="view")
+        | (Q(project_id__isnull=True) & Exists(in_workspace))
+        | (Q(project_id__isnull=False) & Exists(in_project))
+    )
 
 
 class UserFavoriteSerializer(serializers.ModelSerializer):

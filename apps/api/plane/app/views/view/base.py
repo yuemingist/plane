@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 import copy
+from functools import cached_property
 
 # Django imports
 from django.db.models import (
@@ -17,14 +18,17 @@ from django.db.models import (
 from django.utils.decorators import method_decorator
 from django.views.decorators.gzip import gzip_page
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 
 # Third party imports
 from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 # Module imports
 from plane.app.permissions import allow_permission, ROLE
 from plane.app.serializers import IssueViewSerializer, ViewIssueListSerializer
+from plane.app.serializers.view import ProjectIssueViewSerializer
 from plane.app.serializers.favorite import get_favorite_entities
 from plane.db.models import (
     Issue,
@@ -33,8 +37,6 @@ from plane.db.models import (
     IssueView,
     Workspace,
     WorkspaceMember,
-    ProjectMember,
-    Project,
     CycleIssue,
     UserRecentVisit,
     IssueAssignee,
@@ -42,6 +44,8 @@ from plane.db.models import (
     ModuleIssue,
 )
 from plane.utils.issue_filters import issue_filters
+from plane.utils.view_policy import active_project_members, visible_project_views
+from plane.utils.view_publication import active_publications, revoke_view_publication
 from plane.utils.order_queryset import VIEW_ORDER_BY_ALLOWLIST, order_issue_queryset, sanitize_order_by
 from plane.bgtasks.recent_visited_task import recent_visited_task
 from .. import BaseViewSet
@@ -91,9 +95,11 @@ class WorkspaceViewViewSet(BaseViewSet):
         return Response(views, status=status.HTTP_200_OK)
 
     @allow_permission(allowed_roles=[], level="WORKSPACE", creator=True, model=IssueView)
-    def partial_update(self, request, slug, pk):
+    def update(self, request, slug, pk, partial=False):
         with transaction.atomic():
-            workspace_view = IssueView.objects.select_for_update().get(pk=pk, workspace__slug=slug)
+            workspace_view = IssueView.objects.select_for_update().get(
+                pk=pk, workspace__slug=slug, project__isnull=True
+            )
 
             if workspace_view.is_locked:
                 return Response({"error": "view is locked"}, status=status.HTTP_400_BAD_REQUEST)
@@ -105,7 +111,7 @@ class WorkspaceViewViewSet(BaseViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            serializer = IssueViewSerializer(workspace_view, data=request.data, partial=True)
+            serializer = IssueViewSerializer(workspace_view, data=request.data, partial=partial)
 
             if serializer.is_valid():
                 serializer.save()
@@ -148,7 +154,7 @@ class WorkspaceViewViewSet(BaseViewSet):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN], level="WORKSPACE", creator=True, model=IssueView)
     def destroy(self, request, slug, pk):
-        workspace_view = IssueView.objects.get(pk=pk, workspace__slug=slug)
+        workspace_view = IssueView.objects.get(pk=pk, workspace__slug=slug, project__isnull=True)
 
         workspace_member = WorkspaceMember.objects.filter(
             workspace__slug=slug, member=request.user, role=20, is_active=True
@@ -289,90 +295,65 @@ class WorkspaceViewIssuesViewSet(BaseViewSet):
 
 
 class IssueViewViewSet(BaseViewSet):
-    serializer_class = IssueViewSerializer
+    serializer_class = ProjectIssueViewSerializer
     model = IssueView
 
-    @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+    @cached_property
+    def membership(self):
+        return (
+            active_project_members()
+            .filter(
+                workspace__slug=self.kwargs["slug"],
+                project_id=self.kwargs["project_id"],
+                member=self.request.user,
+            )
+            .first()
+        )
+
+    def get_serializer_context(self):
+        return {
+            **super().get_serializer_context(),
+            "is_project_admin": self.membership is not None and self.membership.role == ROLE.ADMIN.value,
+        }
+
+    def require_membership(self):
+        if self.membership is None:
+            raise PermissionDenied()
+
     def create(self, request, slug, project_id):
-        # Creating a project view requires active project membership, with the
-        # same roles as list()/retrieve(). perform_create is a save hook, not a
-        # check.
+        self.require_membership()
         return super().create(request, slug=slug, project_id=project_id)
 
     def perform_create(self, serializer):
-        serializer.save(project_id=self.kwargs.get("project_id"), owned_by=self.request.user)
+        serializer.save(project_id=self.kwargs["project_id"], owned_by=self.request.user)
 
     def get_queryset(self):
-        subquery = UserFavorite.objects.filter(
+        slug, project_id = self.kwargs["slug"], self.kwargs["project_id"]
+        favorite = UserFavorite.objects.filter(
             user=self.request.user,
             entity_identifier=OuterRef("pk"),
             entity_type="view",
-            project_id=self.kwargs.get("project_id"),
-            workspace__slug=self.kwargs.get("slug"),
+            project_id=project_id,
+            workspace__slug=slug,
         )
-        return self.filter_queryset(
-            super()
-            .get_queryset()
-            .filter(workspace__slug=self.kwargs.get("slug"))
-            .filter(project_id=self.kwargs.get("project_id"))
-            .filter(
-                project__project_projectmember__member=self.request.user,
-                project__project_projectmember__is_active=True,
-                project__archived_at__isnull=True,
+        return (
+            visible_project_views(self.request.user.id)
+            .filter(workspace__slug=slug, project_id=project_id)
+            .annotate(
+                is_favorite=Exists(favorite),
+                published_anchor=Subquery(active_publications().filter(view_id=OuterRef("pk")).values("anchor")[:1]),
             )
-            .filter(Q(owned_by=self.request.user) | Q(access=1))
-            .select_related("project")
-            .select_related("workspace")
-            .annotate(is_favorite=Exists(subquery))
-            .order_by("-is_favorite", "name")
-            .distinct()
+            .order_by("-is_favorite", "name", "id")
         )
 
-    @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def list(self, request, slug, project_id):
-        queryset = self.get_queryset()
-        project = Project.objects.get(id=project_id)
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
-            and not project.guest_view_all_features
-        ):
-            queryset = queryset.filter(owned_by=request.user)
+        self.require_membership()
         fields = [field for field in request.GET.get("fields", "").split(",") if field]
-        views = IssueViewSerializer(queryset, many=True, fields=fields if fields else None).data
-        return Response(views, status=status.HTTP_200_OK)
+        return Response(self.get_serializer(self.get_queryset(), many=True, fields=fields or None).data)
 
-    @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def retrieve(self, request, slug, project_id, pk):
-        issue_view = self.get_queryset().filter(pk=pk, project_id=project_id).first()
-        project = Project.objects.get(id=project_id)
-        """
-        if the role is guest and guest_view_all_features is false and owned by is not 
-        the requesting user then dont show the view
-        """
-
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
-            and not project.guest_view_all_features
-            and not issue_view.owned_by == request.user
-        ):
-            return Response(
-                {"error": "You are not allowed to view this issue"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        serializer = IssueViewSerializer(issue_view)
+        self.require_membership()
+        view = get_object_or_404(self.get_queryset(), pk=pk)
         recent_visited_task.delay(
             slug=slug,
             project_id=project_id,
@@ -380,63 +361,37 @@ class IssueViewViewSet(BaseViewSet):
             entity_identifier=pk,
             user_id=request.user.id,
         )
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(self.get_serializer(view).data)
 
-    @allow_permission(allowed_roles=[], creator=True, model=IssueView)
-    def partial_update(self, request, slug, project_id, pk):
-        with transaction.atomic():
-            issue_view = IssueView.objects.select_for_update().get(pk=pk, workspace__slug=slug, project_id=project_id)
+    @transaction.atomic
+    def update(self, request, slug, project_id, pk, partial=False):
+        self.require_membership()
+        view = get_object_or_404(self.get_queryset().select_for_update(of=("self",)), pk=pk)
+        if view.owned_by_id != request.user.id:
+            raise PermissionDenied("Only the owner can edit this view.")
+        if view.is_locked:
+            return Response({"error": "view is locked"}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = self.get_serializer(view, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        if updated.access == IssueView.Access.PRIVATE:
+            revoke_view_publication(updated)
+        return Response(serializer.data)
 
-            if issue_view.is_locked:
-                return Response({"error": "view is locked"}, status=status.HTTP_400_BAD_REQUEST)
-
-            # Only update the view if owner is updating
-            if issue_view.owned_by_id != request.user.id:
-                return Response(
-                    {"error": "Only the owner of the view can update the view"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            serializer = IssueViewSerializer(issue_view, data=request.data, partial=True)
-
-            if serializer.is_valid():
-                serializer.save()
-                return Response(serializer.data, status=status.HTTP_200_OK)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    @allow_permission(allowed_roles=[ROLE.ADMIN], creator=True, model=IssueView)
+    @transaction.atomic
     def destroy(self, request, slug, project_id, pk):
-        project_view = IssueView.objects.get(pk=pk, project_id=project_id, workspace__slug=slug)
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=20,
-                is_active=True,
-            ).exists()
-            or project_view.owned_by_id == request.user.id
-        ):
-            project_view.delete()
-            # Delete the user favorite view
-            UserFavorite.objects.filter(
-                project_id=project_id,
-                workspace__slug=slug,
-                entity_identifier=pk,
-                entity_type="view",
-            ).delete()
-            # Delete the page from recent visit
-            UserRecentVisit.objects.filter(
-                project_id=project_id,
-                workspace__slug=slug,
-                entity_identifier=pk,
-                entity_name="view",
-            ).delete(soft=False)
-        else:
-            return Response(
-                {"error": "Only admin or owner can delete the view"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        self.require_membership()
+        view = get_object_or_404(self.get_queryset().select_for_update(of=("self",)), pk=pk)
+        if self.membership.role != ROLE.ADMIN.value and view.owned_by_id != request.user.id:
+            raise PermissionDenied("Only a project admin or the owner can delete this view.")
+        revoke_view_publication(view)
+        view.delete()
+        UserFavorite.objects.filter(
+            project_id=project_id, workspace__slug=slug, entity_identifier=pk, entity_type="view"
+        ).delete()
+        UserRecentVisit.objects.filter(
+            project_id=project_id, workspace__slug=slug, entity_identifier=pk, entity_name="view"
+        ).delete(soft=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

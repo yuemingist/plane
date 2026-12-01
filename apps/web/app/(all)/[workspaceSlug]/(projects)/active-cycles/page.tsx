@@ -5,14 +5,15 @@
  */
 
 import { observer } from "mobx-react";
+import { useParams } from "react-router";
 // components
+import { WorkspaceActiveCyclesView } from "@/components/active-cycles/workspace-active-cycles-view";
 import { PageHead } from "@/components/core/page-title";
 // hooks
 import { useWorkspace } from "@/hooks/store/use-workspace";
-// local imports
-import { WorkspaceActiveCyclesUpgrade } from "@/components/active-cycles/workspace-active-cycles-upgrade";
 
 function WorkspaceActiveCyclesPage() {
+  const { workspaceSlug = "" } = useParams<{ workspaceSlug: string }>();
   const { currentWorkspace } = useWorkspace();
   // derived values
   const pageTitle = currentWorkspace?.name ? `${currentWorkspace?.name} - Active Cycles` : undefined;
@@ -20,7 +21,7 @@ function WorkspaceActiveCyclesPage() {
   return (
     <>
       <PageHead title={pageTitle} />
-      <WorkspaceActiveCyclesUpgrade />
+      <WorkspaceActiveCyclesView workspaceSlug={workspaceSlug} />
     </>
   );
 }

@@ -54,6 +54,7 @@ export const SidebarWorkspaceMenuItem = observer(function SidebarWorkspaceMenuIt
   }
 
   const isActive = item.href === pathname;
+  const isProOnlyItem = item.key === "analytics";
 
   return (
     <Link href={item.href} onClick={() => handleLinkClick()}>
@@ -61,14 +62,16 @@ export const SidebarWorkspaceMenuItem = observer(function SidebarWorkspaceMenuIt
         <div className="flex items-center gap-1.5 py-[1px]">
           <item.Icon
             className={cn("size-4", {
-              "rotate-180": item.key === "active_cycles",
+              "rotate-180": item.key === "active-cycles" || item.key === "active_cycles",
             })}
           />
           <p className="text-body-xs-medium leading-5">{t(item.labelTranslationKey)}</p>
         </div>
-        <div className="flex-shrink-0">
-          <UpgradeBadge />
-        </div>
+        {isProOnlyItem && (
+          <div className="flex-shrink-0">
+            <UpgradeBadge />
+          </div>
+        )}
       </SidebarNavItem>
     </Link>
   );

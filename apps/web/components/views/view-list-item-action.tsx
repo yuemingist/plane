@@ -24,8 +24,10 @@ import { useProjectView } from "@/hooks/store/use-project-view";
 import { useUserPermissions } from "@/hooks/store/user";
 // local imports
 import { ButtonAvatars } from "../dropdowns/member/avatar";
+import { ViewAccessSharingModal } from "./access-sharing-modal";
 import { DeleteProjectViewModal } from "./delete-view-modal";
 import { CreateUpdateProjectViewModal } from "./modal";
+import { ViewPublishModal } from "./publish";
 import { ViewQuickActions } from "./quick-actions";
 
 type Props = {
@@ -39,7 +41,8 @@ export const ViewListItemAction = observer(function ViewListItemAction(props: Pr
   // states
   const [createUpdateViewModal, setCreateUpdateViewModal] = useState(false);
   const [deleteViewModal, setDeleteViewModal] = useState(false);
-  const [_, setPublishModalOpen] = useState<boolean>(false);
+  const [publishModalOpen, setPublishModalOpen] = useState<boolean>(false);
+  const [accessSharingModal, setAccessSharingModal] = useState<boolean>(false);
   // router
   const { workspaceSlug, projectId } = useParams();
   // store
@@ -59,6 +62,7 @@ export const ViewListItemAction = observer(function ViewListItemAction(props: Pr
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
     EUserPermissionsLevel.PROJECT
   );
+  const isAdmin = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.PROJECT);
 
   const access = view.access;
 
@@ -83,23 +87,58 @@ export const ViewListItemAction = observer(function ViewListItemAction(props: Pr
   return (
     <>
       {workspaceSlug && projectId && view && (
-        <CreateUpdateProjectViewModal
-          isOpen={createUpdateViewModal}
-          onClose={() => setCreateUpdateViewModal(false)}
-          workspaceSlug={workspaceSlug.toString()}
-          projectId={projectId.toString()}
-          data={view}
-        />
+        <>
+          <CreateUpdateProjectViewModal
+            isOpen={createUpdateViewModal}
+            onClose={() => setCreateUpdateViewModal(false)}
+            workspaceSlug={workspaceSlug.toString()}
+            projectId={projectId.toString()}
+            data={view}
+          />
+          <ViewAccessSharingModal
+            isOpen={accessSharingModal}
+            onClose={() => setAccessSharingModal(false)}
+            workspaceSlug={workspaceSlug.toString()}
+            projectId={projectId.toString()}
+            view={view}
+          />
+          {isAdmin && (
+            <ViewPublishModal
+              isOpen={publishModalOpen}
+              onClose={() => setPublishModalOpen(false)}
+              workspaceSlug={workspaceSlug.toString()}
+              projectId={projectId.toString()}
+              view={view}
+            />
+          )}
+        </>
       )}
       <DeleteProjectViewModal data={view} isOpen={deleteViewModal} onClose={() => setDeleteViewModal(false)} />
-      <div className="cursor-default text-tertiary">
+      <button
+        type="button"
+        className="cursor-pointer text-tertiary hover:text-primary"
+        aria-label={t("view.access_sharing.menu_label")}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setAccessSharingModal(true);
+        }}
+      >
         <Tooltip label={access === EViewAccess.PUBLIC ? t("common.access.public") : t("common.access.private")}>
           {access === EViewAccess.PUBLIC ? <GlobeOutline className="h-4 w-4" /> : <LockOutline className="h-4 w-4" />}
         </Tooltip>
-      </div>
+      </button>
 
       {view?.anchor && publishLink ? (
-        <button type="button" className="flex-shrink-0 cursor-pointer" onClick={() => setPublishModalOpen(true)}>
+        <button
+          type="button"
+          className="flex-shrink-0 cursor-pointer"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (isAdmin) setPublishModalOpen(true);
+          }}
+        >
           <Badge
             variant="success"
             size="sm"

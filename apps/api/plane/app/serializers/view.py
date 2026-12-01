@@ -87,3 +87,27 @@ class IssueViewSerializer(DynamicBaseSerializer):
             validated_data["query"] = {}
         validated_data["query"] = issue_filters(query_params, "PATCH")
         return super().update(instance, validated_data)
+
+
+class ProjectIssueViewSerializer(IssueViewSerializer):
+    capabilities = serializers.SerializerMethodField()
+    anchor = serializers.SerializerMethodField()
+
+    class Meta(IssueViewSerializer.Meta):
+        read_only_fields = [field for field in IssueViewSerializer.Meta.read_only_fields if field != "access"] + [
+            "archived_at"
+        ]
+
+    def get_anchor(self, view):
+        if self.context.get("is_project_admin") and view.access == IssueView.Access.PROJECT:
+            return getattr(view, "published_anchor", None)
+        return None
+
+    def get_capabilities(self, view):
+        owner = view.owned_by_id == self.context["request"].user.id
+        can_edit = owner and not view.is_locked
+        return {
+            "can_edit": can_edit,
+            "can_manage_members": can_edit,
+            "can_delete": owner or self.context.get("is_project_admin", False),
+        }

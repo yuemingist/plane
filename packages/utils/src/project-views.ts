@@ -102,7 +102,7 @@ export const getValidatedViewFilters = (data: Partial<IProjectView>) => {
  * @param anchor
  * @returns
  */
-export const getPublishViewLink = (anchor: string | undefined) => {
+export const getPublishViewLink = (anchor: string | null | undefined) => {
   if (!anchor) return;
 
   const SPACE_APP_URL = (SPACE_BASE_URL.trim() === "" ? window.location.origin : SPACE_BASE_URL) + SPACE_BASE_PATH;

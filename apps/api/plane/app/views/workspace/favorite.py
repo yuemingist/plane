@@ -14,8 +14,17 @@ from django.db import IntegrityError
 from plane.app.views.base import BaseAPIView
 from plane.db.models import UserFavorite, Workspace
 from plane.app.serializers import UserFavoriteSerializer
-from plane.app.serializers.favorite import filter_wiki_favorites, get_entity_model_and_serializer, get_favorite_entities
+from plane.app.serializers.favorite import (
+    filter_view_favorites,
+    filter_wiki_favorites,
+    get_entity_model_and_serializer,
+    get_favorite_entities,
+)
 from plane.app.permissions import allow_permission, ROLE
+
+
+def readable_favorites(favorites, user):
+    return filter_view_favorites(filter_wiki_favorites(favorites, user), user)
 
 
 class WorkspaceFavoriteEndpoint(BaseAPIView):
@@ -32,7 +41,7 @@ class WorkspaceFavoriteEndpoint(BaseAPIView):
                 & Q(project__project_projectmember__is_active=True)
             )
         )
-        serializer = UserFavoriteSerializer(filter_wiki_favorites(favorites, request.user), many=True)
+        serializer = UserFavoriteSerializer(readable_favorites(favorites, request.user), many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER], level="WORKSPACE")
@@ -48,7 +57,7 @@ class WorkspaceFavoriteEndpoint(BaseAPIView):
                     entity_type=request.data.get("entity_type"),
                     entity_identifier=request.data.get("entity_identifier"),
                 )
-                user_favorites = filter_wiki_favorites(favorites, request.user).first()
+                user_favorites = readable_favorites(favorites, request.user).first()
 
                 # If the favorite exists return
                 if user_favorites:
@@ -79,7 +88,7 @@ class WorkspaceFavoriteEndpoint(BaseAPIView):
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER], level="WORKSPACE")
     def patch(self, request, slug, favorite_id):
         favorites = UserFavorite.objects.filter(user=request.user, workspace__slug=slug)
-        favorite = filter_wiki_favorites(favorites, request.user).get(pk=favorite_id)
+        favorite = readable_favorites(favorites, request.user).get(pk=favorite_id)
         # Only the name, position and folder can change; the favorited entity stays fixed
         data = {key: request.data[key] for key in ("name", "sequence", "parent") if key in request.data}
         serializer = UserFavoriteSerializer(favorite, data=data, partial=True)
@@ -106,5 +115,5 @@ class WorkspaceFavoriteGroupEndpoint(BaseAPIView):
                 & Q(project__project_projectmember__is_active=True)
             )
         )
-        serializer = UserFavoriteSerializer(filter_wiki_favorites(favorites, request.user), many=True)
+        serializer = UserFavoriteSerializer(readable_favorites(favorites, request.user), many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)

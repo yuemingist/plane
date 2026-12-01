@@ -8,7 +8,8 @@ import { set } from "lodash-es";
 import { observable, action, makeObservable, runInAction, computed } from "mobx";
 import { computedFn } from "mobx-utils";
 // types
-import type { IProjectView, TViewFilters } from "@plane/types";
+import type { IProjectView, IProjectViewMember, IProjectViewPublishStatus, TViewFilters } from "@plane/types";
+import { EViewAccess } from "@plane/types";
 // constants
 // helpers
 import { getValidatedViewFilters, getViewName, orderViews, shouldFilterView } from "@plane/utils";
@@ -23,6 +24,8 @@ export interface IProjectViewStore {
   fetchedMap: Record<string, boolean>;
   // observables
   viewMap: Record<string, IProjectView>;
+  viewMembersMap: Record<string, IProjectViewMember[]>;
+  viewPublishStatusMap: Record<string, IProjectViewPublishStatus>;
   filters: TViewFilters;
   // computed
   projectViewIds: string[] | null;
@@ -30,9 +33,17 @@ export interface IProjectViewStore {
   getProjectViews: (projectId: string) => IProjectView[] | undefined;
   getFilteredProjectViews: (projectId: string) => IProjectView[] | undefined;
   getViewById: (viewId: string) => IProjectView;
+  getViewMembers: (viewId: string) => IProjectViewMember[];
+  getViewPublishStatus: (viewId: string) => IProjectViewPublishStatus | undefined;
   // fetch actions
   fetchViews: (workspaceSlug: string, projectId: string) => Promise<undefined | IProjectView[]>;
   fetchViewDetails: (workspaceSlug: string, projectId: string, viewId: string) => Promise<IProjectView>;
+  fetchViewMembers: (workspaceSlug: string, projectId: string, viewId: string) => Promise<IProjectViewMember[]>;
+  fetchViewPublishStatus: (
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string
+  ) => Promise<IProjectViewPublishStatus>;
   // CRUD actions
   createView: (workspaceSlug: string, projectId: string, data: Partial<IProjectView>) => Promise<IProjectView>;
   updateView: (
@@ -41,6 +52,14 @@ export interface IProjectViewStore {
     viewId: string,
     data: Partial<IProjectView>
   ) => Promise<IProjectView>;
+  updateViewMembers: (
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string,
+    memberIds: string[]
+  ) => Promise<IProjectViewMember[]>;
+  publishView: (workspaceSlug: string, projectId: string, viewId: string) => Promise<IProjectViewPublishStatus>;
+  unpublishView: (workspaceSlug: string, projectId: string, viewId: string) => Promise<void>;
   deleteView: (workspaceSlug: string, projectId: string, viewId: string) => Promise<any>;
   updateFilters: <T extends keyof TViewFilters>(filterKey: T, filterValue: TViewFilters[T]) => void;
   clearAllFilters: () => void;
@@ -53,6 +72,8 @@ export class ProjectViewStore implements IProjectViewStore {
   // observables
   loader: boolean = false;
   viewMap: Record<string, IProjectView> = {};
+  viewMembersMap: Record<string, IProjectViewMember[]> = {};
+  viewPublishStatusMap: Record<string, IProjectViewPublishStatus> = {};
   //loaders
   fetchedMap: Record<string, boolean> = {};
   filters: TViewFilters = { searchQuery: "", sortBy: "desc", sortKey: "updated_at" };
@@ -66,6 +87,8 @@ export class ProjectViewStore implements IProjectViewStore {
       // observables
       loader: observable.ref,
       viewMap: observable,
+      viewMembersMap: observable,
+      viewPublishStatusMap: observable,
       fetchedMap: observable,
       filters: observable,
       // computed
@@ -73,9 +96,14 @@ export class ProjectViewStore implements IProjectViewStore {
       // fetch actions
       fetchViews: action,
       fetchViewDetails: action,
+      fetchViewMembers: action,
+      fetchViewPublishStatus: action,
       // CRUD actions
       createView: action,
       updateView: action,
+      updateViewMembers: action,
+      publishView: action,
+      unpublishView: action,
       deleteView: action,
       // actions
       updateFilters: action,
@@ -233,10 +261,105 @@ export class ProjectViewStore implements IProjectViewStore {
       set(this.viewMap, [viewId], { ...currentView, ...data });
     });
 
-    const response = await this.viewService.patchView(workspaceSlug, projectId, viewId, data);
+    try {
+      const response = await this.viewService.patchView(workspaceSlug, projectId, viewId, data);
 
-    return response;
+      runInAction(() => {
+        set(this.viewMap, [viewId], { ...currentView, ...response });
+        if (response?.access === EViewAccess.PRIVATE || response?.anchor === null) {
+          set(this.viewPublishStatusMap, [viewId], {
+            published: false,
+            anchor: null,
+            published_at: null,
+          });
+        }
+      });
+
+      return response;
+    } catch (error) {
+      runInAction(() => {
+        if (currentView) set(this.viewMap, [viewId], currentView);
+      });
+      throw error;
+    }
   }
+
+  getViewMembers = computedFn((viewId: string): IProjectViewMember[] => this.viewMembersMap[viewId] ?? []);
+
+  getViewPublishStatus = computedFn(
+    (viewId: string): IProjectViewPublishStatus | undefined => this.viewPublishStatusMap[viewId]
+  );
+
+  fetchViewMembers = async (
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string
+  ): Promise<IProjectViewMember[]> => {
+    const response = await this.viewService.getViewMembers(workspaceSlug, projectId, viewId);
+    const members = response?.members ?? [];
+    runInAction(() => {
+      set(this.viewMembersMap, [viewId], members);
+    });
+    return members;
+  };
+
+  updateViewMembers = async (
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string,
+    memberIds: string[]
+  ): Promise<IProjectViewMember[]> => {
+    const response = await this.viewService.updateViewMembers(workspaceSlug, projectId, viewId, memberIds);
+    const members = response?.members ?? [];
+    runInAction(() => {
+      set(this.viewMembersMap, [viewId], members);
+    });
+    return members;
+  };
+
+  fetchViewPublishStatus = async (
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string
+  ): Promise<IProjectViewPublishStatus> => {
+    const response = await this.viewService.getViewPublishStatus(workspaceSlug, projectId, viewId);
+    runInAction(() => {
+      set(this.viewPublishStatusMap, [viewId], response);
+      if (this.viewMap[viewId]) {
+        set(this.viewMap, [viewId, "anchor"], response.anchor);
+      }
+    });
+    return response;
+  };
+
+  publishView = async (
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string
+  ): Promise<IProjectViewPublishStatus> => {
+    const response = await this.viewService.publishView(workspaceSlug, projectId, viewId);
+    runInAction(() => {
+      set(this.viewPublishStatusMap, [viewId], response);
+      if (this.viewMap[viewId]) {
+        set(this.viewMap, [viewId, "anchor"], response.anchor);
+      }
+    });
+    return response;
+  };
+
+  unpublishView = async (workspaceSlug: string, projectId: string, viewId: string): Promise<void> => {
+    await this.viewService.unpublishView(workspaceSlug, projectId, viewId);
+    runInAction(() => {
+      set(this.viewPublishStatusMap, [viewId], {
+        published: false,
+        anchor: null,
+        published_at: null,
+      });
+      if (this.viewMap[viewId]) {
+        set(this.viewMap, [viewId, "anchor"], null);
+      }
+    });
+  };
 
   /**
    * Deletes a view and removes it from the viewMap object
@@ -246,11 +369,10 @@ export class ProjectViewStore implements IProjectViewStore {
    * @returns
    */
   deleteView = async (workspaceSlug: string, projectId: string, viewId: string): Promise<any> => {
-    await this.viewService.deleteView(workspaceSlug, projectId, viewId).then(() => {
-      runInAction(() => {
-        delete this.viewMap[viewId];
-        if (this.rootStore.favorite.entityMap[viewId]) this.rootStore.favorite.removeFavoriteFromStore(viewId);
-      });
+    await this.viewService.deleteView(workspaceSlug, projectId, viewId);
+    runInAction(() => {
+      delete this.viewMap[viewId];
+      if (this.rootStore.favorite.entityMap[viewId]) this.rootStore.favorite.removeFavoriteFromStore(viewId);
     });
   };
 

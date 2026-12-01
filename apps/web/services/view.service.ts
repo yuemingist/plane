@@ -5,7 +5,7 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
-import type { IProjectView } from "@plane/types";
+import type { IProjectView, IProjectViewMembersResponse, IProjectViewPublishStatus } from "@plane/types";
 import { APIService } from "@/services/api.service";
 // types
 // helpers
@@ -79,6 +79,57 @@ export class ViewService extends APIService {
 
   async removeViewFromFavorites(workspaceSlug: string, projectId: string, viewId: string): Promise<any> {
     return this.delete(`/api/workspaces/${workspaceSlug}/projects/${projectId}/user-favorite-views/${viewId}/`)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async getViewMembers(workspaceSlug: string, projectId: string, viewId: string): Promise<IProjectViewMembersResponse> {
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/views/${viewId}/members/`)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async updateViewMembers(
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string,
+    memberIds: string[]
+  ): Promise<IProjectViewMembersResponse> {
+    return this.put(`/api/workspaces/${workspaceSlug}/projects/${projectId}/views/${viewId}/members/`, {
+      member_ids: memberIds,
+    })
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async getViewPublishStatus(
+    workspaceSlug: string,
+    projectId: string,
+    viewId: string
+  ): Promise<IProjectViewPublishStatus> {
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/views/${viewId}/publish/`)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async publishView(workspaceSlug: string, projectId: string, viewId: string): Promise<IProjectViewPublishStatus> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/views/${viewId}/publish/`)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async unpublishView(workspaceSlug: string, projectId: string, viewId: string): Promise<void> {
+    return this.delete(`/api/workspaces/${workspaceSlug}/projects/${projectId}/views/${viewId}/publish/`)
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;

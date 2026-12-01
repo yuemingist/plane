@@ -179,7 +179,7 @@
     },
     "active_cycles": {
       "title": "No active cycles",
-      "description": "You don't have any ongoing cycles right now. Active cycles appear here when they include today's date."
+      "description": "None of the projects you have joined have an active cycle right now."
     },
     "dashboard": {
       "title": "Visualize your progress with dashboards",

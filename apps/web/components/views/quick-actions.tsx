@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
-import { MoreHorizontalOutline } from "@makeplane/propel/icons";
+import { LockOutline, MoreHorizontalOutline } from "@makeplane/propel/icons";
 // types
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
@@ -23,8 +23,9 @@ import { copyUrlToClipboard } from "@plane/utils";
 import { useViewMenuItems } from "@/components/common/quick-actions-helper";
 // hooks
 import { useUser, useUserPermissions } from "@/hooks/store/user";
-import { useViewPublish } from "@/components/views/publish";
+import { useViewPublish, ViewPublishModal } from "@/components/views/publish";
 // local imports
+import { ViewAccessSharingModal } from "./access-sharing-modal";
 import { DeleteProjectViewModal } from "./delete-view-modal";
 import { CreateUpdateProjectViewModal } from "./modal";
 
@@ -48,14 +49,16 @@ export const ViewQuickActions = observer(function ViewQuickActions(props: Props)
   // states
   const [createUpdateViewModal, setCreateUpdateViewModal] = useState(false);
   const [deleteViewModal, setDeleteViewModal] = useState(false);
+  const [accessSharingModal, setAccessSharingModal] = useState(false);
   // store hooks
   const { data } = useUser();
   const { allowPermissions } = useUserPermissions();
   // auth
-  const isOwner = view?.owned_by === data?.id;
+  const isOwner = view?.capabilities?.can_edit ?? view?.owned_by === data?.id;
   const isAdmin = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.PROJECT, workspaceSlug, projectId);
+  const canDelete = view?.capabilities?.can_delete ?? (isOwner || isAdmin);
 
-  const { publishContextMenu } = useViewPublish(!!view.anchor, isAdmin || isOwner);
+  const { isPublishModalOpen, setPublishModalOpen, publishContextMenu } = useViewPublish(!!view.anchor, isAdmin);
 
   const viewLink = `${workspaceSlug}/projects/${projectId}/views/${view.id}`;
   const handleCopyText = () =>
@@ -71,7 +74,7 @@ export const ViewQuickActions = observer(function ViewQuickActions(props: Props)
 
   const menuResult = useViewMenuItems({
     isOwner,
-    isAdmin,
+    isAdmin: canDelete,
     workspaceSlug,
     projectId,
     view,
@@ -82,8 +85,16 @@ export const ViewQuickActions = observer(function ViewQuickActions(props: Props)
   });
 
   // Handle both CE (array) and EE (object) return types
-  const MENU_ITEMS: TContextMenuItem[] = Array.isArray(menuResult) ? menuResult : menuResult.items;
+  const MENU_ITEMS: TContextMenuItem[] = Array.isArray(menuResult) ? [...menuResult] : [...menuResult.items];
   const additionalModals = Array.isArray(menuResult) ? null : menuResult.modals;
+
+  MENU_ITEMS.splice(isOwner ? 1 : 0, 0, {
+    key: "access-sharing",
+    title: t("view.access_sharing.menu_label"),
+    icon: LockOutline,
+    action: () => setAccessSharingModal(true),
+    shouldRender: true,
+  });
 
   if (publishContextMenu) MENU_ITEMS.splice(2, 0, publishContextMenu);
 
@@ -106,6 +117,22 @@ export const ViewQuickActions = observer(function ViewQuickActions(props: Props)
         data={view}
       />
       <DeleteProjectViewModal data={view} isOpen={deleteViewModal} onClose={() => setDeleteViewModal(false)} />
+      <ViewAccessSharingModal
+        isOpen={accessSharingModal}
+        onClose={() => setAccessSharingModal(false)}
+        workspaceSlug={workspaceSlug}
+        projectId={projectId}
+        view={view}
+      />
+      {isAdmin && (
+        <ViewPublishModal
+          isOpen={isPublishModalOpen}
+          onClose={() => setPublishModalOpen(false)}
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          view={view}
+        />
+      )}
       {additionalModals}
       <ContextMenu parentRef={parentRef} items={CONTEXT_MENU_ITEMS} />
       <Menu>

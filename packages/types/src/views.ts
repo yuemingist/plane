@@ -17,6 +17,27 @@ export enum EViewAccess {
   PUBLIC,
 }
 
+export interface IProjectViewCapabilities {
+  can_edit: boolean;
+  can_manage_members: boolean;
+  can_delete: boolean;
+}
+
+export interface IProjectViewMember {
+  member_id: string;
+  role: "viewer";
+}
+
+export interface IProjectViewMembersResponse {
+  members: IProjectViewMember[];
+}
+
+export interface IProjectViewPublishStatus {
+  published: boolean;
+  anchor: string | null;
+  published_at: string | null;
+}
+
 export interface IProjectView {
   id: string;
   access: EViewAccess;
@@ -36,8 +57,9 @@ export interface IProjectView {
   workspace: string;
   logo_props: TLogoProps | undefined;
   is_locked: boolean;
-  anchor?: string;
+  anchor?: string | null;
   owned_by: string;
+  capabilities?: IProjectViewCapabilities;
 }
 
 export interface IPublishedProjectView extends Omit<IProjectView, "rich_filters"> {

@@ -32,12 +32,15 @@ export interface ICycleStore {
   // loaders
   loader: boolean;
   progressLoader: boolean;
+  workspaceActiveCyclesLoader: boolean;
+  workspaceActiveCyclesError: boolean;
   // observables
   fetchedMap: Record<string, boolean>;
   cycleMap: Record<string, ICycle>;
   plotType: Record<string, TCyclePlotType>;
   estimatedType: Record<string, TCycleEstimateType>;
   activeCycleIdMap: Record<string, boolean>;
+  workspaceActiveCycleIdsMap: Record<string, string[] | null>;
 
   // computed
   currentProjectCycleIds: string[] | null;
@@ -58,6 +61,8 @@ export interface ICycleStore {
   getPlotTypeByCycleId: (cycleId: string) => TCyclePlotType;
   getEstimateTypeByCycleId: (cycleId: string) => TCycleEstimateType;
   getIsPointsDataAvailable: (cycleId: string) => boolean;
+  getWorkspaceActiveCycleIds: (workspaceSlug: string) => string[] | null;
+  getWorkspaceActiveCycles: (workspaceSlug: string) => ICycle[];
 
   // actions
   updateCycleDistribution: (distributionUpdates: DistributionUpdates, cycleId: string) => void;
@@ -65,6 +70,7 @@ export interface ICycleStore {
   setEstimateType: (cycleId: string, estimateType: TCycleEstimateType) => void;
   // fetch
   fetchWorkspaceCycles: (workspaceSlug: string) => Promise<ICycle[]>;
+  fetchWorkspaceActiveCycles: (workspaceSlug: string) => Promise<ICycle[]>;
   fetchAllCycles: (workspaceSlug: string, projectId: string) => Promise<undefined | ICycle[]>;
   fetchActiveCycle: (workspaceSlug: string, projectId: string) => Promise<undefined | ICycle[]>;
   fetchArchivedCycles: (workspaceSlug: string, projectId: string) => Promise<undefined | ICycle[]>;
@@ -99,10 +105,13 @@ export class CycleStore implements ICycleStore {
   // observables
   loader: boolean = false;
   progressLoader: boolean = false;
+  workspaceActiveCyclesLoader: boolean = false;
+  workspaceActiveCyclesError: boolean = false;
   cycleMap: Record<string, ICycle> = {};
   plotType: Record<string, TCyclePlotType> = {};
   estimatedType: Record<string, TCycleEstimateType> = {};
   activeCycleIdMap: Record<string, boolean> = {};
+  workspaceActiveCycleIdsMap: Record<string, string[] | null> = {};
   //loaders
   fetchedMap: Record<string, boolean> = {};
   // root store
@@ -118,10 +127,13 @@ export class CycleStore implements ICycleStore {
       // observables
       loader: observable.ref,
       progressLoader: observable,
+      workspaceActiveCyclesLoader: observable.ref,
+      workspaceActiveCyclesError: observable.ref,
       cycleMap: observable,
       plotType: observable,
       estimatedType: observable,
       activeCycleIdMap: observable,
+      workspaceActiveCycleIdsMap: observable,
       fetchedMap: observable,
       // computed
       currentProjectCycleIds: computed,
@@ -134,6 +146,7 @@ export class CycleStore implements ICycleStore {
       // actions
       setEstimateType: action,
       fetchWorkspaceCycles: action,
+      fetchWorkspaceActiveCycles: action,
       fetchAllCycles: action,
       fetchActiveCycle: action,
       fetchArchivedCycles: action,
@@ -356,6 +369,26 @@ export class CycleStore implements ICycleStore {
   });
 
   /**
+   * @description returns ordered active cycle ids fetched for the given workspace
+   * @param workspaceSlug
+   */
+  getWorkspaceActiveCycleIds = computedFn((workspaceSlug: string): string[] | null => {
+    const ids = this.workspaceActiveCycleIdsMap[workspaceSlug];
+    if (!ids) return null;
+    return ids.filter((id) => Boolean(this.cycleMap[id]) && !this.cycleMap[id].archived_at);
+  });
+
+  /**
+   * @description returns ordered active cycles fetched for the given workspace
+   * @param workspaceSlug
+   */
+  getWorkspaceActiveCycles = computedFn((workspaceSlug: string): ICycle[] => {
+    const ids = this.getWorkspaceActiveCycleIds(workspaceSlug);
+    if (!ids) return [];
+    return ids.map((id) => this.cycleMap[id]).filter((cycle): cycle is ICycle => Boolean(cycle) && !cycle.archived_at);
+  });
+
+  /**
    * @description gets the plot type for the cycle store
    * @param {TCyclePlotType} plotType
    */
@@ -404,6 +437,72 @@ export class CycleStore implements ICycleStore {
       });
       return response;
     });
+
+  /**
+   * @description fetch paginated active cycles across projects for the given workspace
+   * @param workspaceSlug
+   * @returns ICycle[]
+   */
+  fetchWorkspaceActiveCycles = async (workspaceSlug: string): Promise<ICycle[]> => {
+    if (!workspaceSlug) return [];
+
+    runInAction(() => {
+      this.workspaceActiveCyclesLoader = true;
+      this.workspaceActiveCyclesError = false;
+    });
+
+    try {
+      const perPage = 100;
+      const visitedCursors = new Set<string>();
+
+      const loadPage = async (cursor: string | undefined, page: number, acc: ICycle[]): Promise<ICycle[]> => {
+        if (page >= 50) return acc;
+
+        const response = await this.cycleService.workspaceActiveCycles(workspaceSlug, cursor, perPage);
+        const pageResults = Array.isArray(response) ? response : (response?.results ?? []);
+        const nextAcc = [...acc, ...pageResults];
+
+        if (
+          Array.isArray(response) ||
+          !response?.next_page_results ||
+          !response?.next_cursor ||
+          visitedCursors.has(response.next_cursor)
+        ) {
+          return nextAcc;
+        }
+
+        visitedCursors.add(response.next_cursor);
+        return loadPage(response.next_cursor, page + 1, nextAcc);
+      };
+
+      const collected = await loadPage(undefined, 0, []);
+
+      runInAction(() => {
+        const uniqueIds: string[] = [];
+        const seenIds = new Set<string>();
+
+        collected.forEach((cycle) => {
+          set(this.cycleMap, [cycle.id], { ...this.cycleMap[cycle.id], ...cycle });
+          set(this.activeCycleIdMap, [cycle.id], true);
+          if (!seenIds.has(cycle.id)) {
+            seenIds.add(cycle.id);
+            uniqueIds.push(cycle.id);
+          }
+        });
+
+        set(this.workspaceActiveCycleIdsMap, [workspaceSlug], uniqueIds);
+        this.workspaceActiveCyclesLoader = false;
+      });
+
+      return collected;
+    } catch (error) {
+      runInAction(() => {
+        this.workspaceActiveCyclesLoader = false;
+        this.workspaceActiveCyclesError = true;
+      });
+      throw error;
+    }
+  };
 
   /**
    * @description fetches all cycles for a project
@@ -617,14 +716,14 @@ export class CycleStore implements ICycleStore {
    * @param projectId
    * @param cycleId
    */
-  deleteCycle = async (workspaceSlug: string, projectId: string, cycleId: string) =>
-    await this.cycleService.deleteCycle(workspaceSlug, projectId, cycleId).then(() => {
-      runInAction(() => {
-        delete this.cycleMap[cycleId];
-        delete this.activeCycleIdMap[cycleId];
-        if (this.rootStore.favorite.entityMap[cycleId]) this.rootStore.favorite.removeFavoriteFromStore(cycleId);
-      });
+  deleteCycle = async (workspaceSlug: string, projectId: string, cycleId: string) => {
+    await this.cycleService.deleteCycle(workspaceSlug, projectId, cycleId);
+    runInAction(() => {
+      delete this.cycleMap[cycleId];
+      delete this.activeCycleIdMap[cycleId];
+      if (this.rootStore.favorite.entityMap[cycleId]) this.rootStore.favorite.removeFavoriteFromStore(cycleId);
     });
+  };
 
   /**
    * @description adds a cycle to favorites
@@ -688,17 +787,15 @@ export class CycleStore implements ICycleStore {
   archiveCycle = async (workspaceSlug: string, projectId: string, cycleId: string) => {
     const cycleDetails = this.getCycleById(cycleId);
     if (cycleDetails?.archived_at) return;
-    await this.cycleArchiveService
-      .archiveCycle(workspaceSlug, projectId, cycleId)
-      .then((response) => {
-        runInAction(() => {
-          set(this.cycleMap, [cycleId, "archived_at"], response.archived_at);
-          if (this.rootStore.favorite.entityMap[cycleId]) this.rootStore.favorite.removeFavoriteFromStore(cycleId);
-        });
-      })
-      .catch((error) => {
-        console.error("Failed to archive cycle in cycle store", error);
+    try {
+      const response = await this.cycleArchiveService.archiveCycle(workspaceSlug, projectId, cycleId);
+      runInAction(() => {
+        set(this.cycleMap, [cycleId, "archived_at"], response.archived_at);
+        if (this.rootStore.favorite.entityMap[cycleId]) this.rootStore.favorite.removeFavoriteFromStore(cycleId);
       });
+    } catch (error) {
+      console.error("Failed to archive cycle in cycle store", error);
+    }
   };
 
   /**
@@ -711,15 +808,13 @@ export class CycleStore implements ICycleStore {
   restoreCycle = async (workspaceSlug: string, projectId: string, cycleId: string) => {
     const cycleDetails = this.getCycleById(cycleId);
     if (!cycleDetails?.archived_at) return;
-    await this.cycleArchiveService
-      .restoreCycle(workspaceSlug, projectId, cycleId)
-      .then(() => {
-        runInAction(() => {
-          set(this.cycleMap, [cycleId, "archived_at"], null);
-        });
-      })
-      .catch((error) => {
-        console.error("Failed to restore cycle in cycle store", error);
+    try {
+      await this.cycleArchiveService.restoreCycle(workspaceSlug, projectId, cycleId);
+      runInAction(() => {
+        set(this.cycleMap, [cycleId, "archived_at"], null);
       });
+    } catch (error) {
+      console.error("Failed to restore cycle in cycle store", error);
+    }
   };
 }

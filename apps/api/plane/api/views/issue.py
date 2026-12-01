@@ -708,9 +708,13 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     partial=True,
                 )
                 if serializer.is_valid():
-                    # If the serializer is valid, save the issue and dispatch
-                    # the update issue activity worker event.
-                    serializer.save()
+                    # Do not overwrite a concurrent milestone association with the
+                    # stale model snapshot from the upsert lookup.
+                    with transaction.atomic():
+                        issue.milestone_id = (
+                            Issue.objects.select_for_update().values_list("milestone_id", flat=True).get(pk=issue.pk)
+                        )
+                        serializer.save()
                     # Read-only fields are ignored on save, so they are not reported as changes either.
                     accepted_data = writable_data(serializer, request.data)
                     issue_activity.delay(

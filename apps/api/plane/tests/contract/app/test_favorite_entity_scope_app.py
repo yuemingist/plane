@@ -151,6 +151,8 @@ class TestWorkspaceFavoriteEntityScope:
     def test_private_entity_of_another_member_is_not_found(
         self, session_client, workspace, create_user, scope, entity_type
     ):
+        # Project admins can read private project views under the view-sharing policy.
+        ProjectMember.objects.filter(project=scope["own_project"], member=create_user).update(role=15)
         entity = scope["private"][entity_type]
         response = _workspace_favorite(session_client, workspace, entity_type, entity.id, scope["own_project"].id)
 
@@ -264,6 +266,8 @@ class TestEntityFavoriteEndpointScope:
     def test_private_entity_of_another_member_is_not_found(
         self, session_client, workspace, create_user, scope, entity_type
     ):
+        # Project admins can read private project views under the view-sharing policy.
+        ProjectMember.objects.filter(project=scope["own_project"], member=create_user).update(role=15)
         entity = scope["private"][entity_type]
         response = _entity_favorite(session_client, workspace, entity_type, entity, scope["own_project"])
 
@@ -295,6 +299,7 @@ class TestEntityFavoriteEndpointScope:
 class TestFavoriteListEntityData:
     @pytest.mark.django_db
     def test_rows_pointing_at_unseen_entities_carry_no_entity_data(self, session_client, workspace, create_user, scope):
+        ProjectMember.objects.filter(project=scope["own_project"], member=create_user).update(role=15)
         unseen = [
             ("project", scope["secret_project"]),
             ("project", scope["foreign_project"]),
@@ -317,8 +322,11 @@ class TestFavoriteListEntityData:
         assert response.status_code == status.HTTP_200_OK
         rows = {row["entity_identifier"]: row for row in response.json()}
         assert rows[str(own_cycle.id)]["entity_data"]["name"] == own_cycle.name
-        for _, entity in unseen:
-            assert rows[str(entity.id)]["entity_data"] is None
+        for entity_type, entity in unseen:
+            if entity_type == "view":
+                assert str(entity.id) not in rows
+            else:
+                assert rows[str(entity.id)]["entity_data"] is None
             assert entity.name not in response.content.decode()
 
     @pytest.mark.django_db

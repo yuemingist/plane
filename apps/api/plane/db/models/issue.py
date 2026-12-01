@@ -118,6 +118,9 @@ class Issue(ChangeTrackerMixin, ProjectBaseModel):
         blank=True,
         related_name="parent_issue",
     )
+    milestone = models.ForeignKey(
+        "db.Milestone", on_delete=models.SET_NULL, null=True, blank=True, related_name="issues"
+    )
     state = models.ForeignKey(
         "db.State",
         on_delete=models.CASCADE,
