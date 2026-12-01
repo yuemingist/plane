@@ -66,6 +66,7 @@ from .state import State, StateGroup, DEFAULT_STATES
 from .user import Account, Profile, User, BotTypeEnum
 from .view import IssueView, PublishedProjectView, PublishedProjectViewItem, ViewMember
 from .milestone import Milestone, MilestoneStatus
+from .issue_template import IssueTemplate
 from .webhook import Webhook, WebhookLog
 from .workspace import (
     Workspace,
