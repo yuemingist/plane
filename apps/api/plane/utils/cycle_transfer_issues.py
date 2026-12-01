@@ -15,7 +15,8 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db import models
+from copy import copy
+from django.db import models, transaction
 from django.db.models.functions import Cast, Concat
 from django.utils import timezone
 
@@ -30,122 +31,26 @@ from plane.utils.analytics_plot import burndown_plot
 from plane.utils.estimate import estimate_value_as_float
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.host import base_host
+from plane.utils.cycle_schedule import COMPLETED, cycle_status, effective_start
+from plane.utils.project_issue_lock import exclusive_project_issue_scope
+from plane.utils.project_issue_summary import progress_counts, project_membership
 
 
-def transfer_cycle_issues(
-    slug,
-    project_id,
-    cycle_id,
-    new_cycle_id,
-    request,
-    user_id,
-):
-    """
-    Transfer incomplete issues from one cycle to another and create progress snapshot.
-
-    Args:
-        slug: Workspace slug
-        project_id: Project ID
-        cycle_id: Source cycle ID
-        new_cycle_id: Destination cycle ID
-        request: HTTP request object
-        user_id: User ID performing the transfer
-
-    Returns:
-        dict: Response data with success or error message
-    """
-    # Get the new cycle
-    new_cycle = Cycle.objects.filter(workspace__slug=slug, project_id=project_id, pk=new_cycle_id).first()
-
-    # Check if new cycle is already completed
-    if new_cycle.end_date is not None and new_cycle.end_date < timezone.now():
-        return {
-            "success": False,
-            "error": "The cycle where the issues are transferred is already completed",
-        }
-
-    # Get the old cycle with issue counts
-    old_cycle = (
-        Cycle.objects.filter(workspace__slug=slug, project_id=project_id, pk=cycle_id)
-        .annotate(
-            total_issues=Count(
-                "issue_cycle",
-                filter=Q(
-                    issue_cycle__issue__archived_at__isnull=True,
-                    issue_cycle__issue__is_draft=False,
-                    issue_cycle__deleted_at__isnull=True,
-                    issue_cycle__issue__deleted_at__isnull=True,
-                ),
-            )
-        )
-        .annotate(
-            completed_issues=Count(
-                "issue_cycle__issue__state__group",
-                filter=Q(
-                    issue_cycle__issue__state__group="completed",
-                    issue_cycle__issue__archived_at__isnull=True,
-                    issue_cycle__issue__is_draft=False,
-                    issue_cycle__issue__deleted_at__isnull=True,
-                    issue_cycle__deleted_at__isnull=True,
-                ),
-            )
-        )
-        .annotate(
-            cancelled_issues=Count(
-                "issue_cycle__issue__state__group",
-                filter=Q(
-                    issue_cycle__issue__state__group="cancelled",
-                    issue_cycle__issue__archived_at__isnull=True,
-                    issue_cycle__issue__is_draft=False,
-                    issue_cycle__issue__deleted_at__isnull=True,
-                    issue_cycle__deleted_at__isnull=True,
-                ),
-            )
-        )
-        .annotate(
-            started_issues=Count(
-                "issue_cycle__issue__state__group",
-                filter=Q(
-                    issue_cycle__issue__state__group="started",
-                    issue_cycle__issue__archived_at__isnull=True,
-                    issue_cycle__issue__is_draft=False,
-                    issue_cycle__issue__deleted_at__isnull=True,
-                    issue_cycle__deleted_at__isnull=True,
-                ),
-            )
-        )
-        .annotate(
-            unstarted_issues=Count(
-                "issue_cycle__issue__state__group",
-                filter=Q(
-                    issue_cycle__issue__state__group="unstarted",
-                    issue_cycle__issue__archived_at__isnull=True,
-                    issue_cycle__issue__is_draft=False,
-                    issue_cycle__issue__deleted_at__isnull=True,
-                    issue_cycle__deleted_at__isnull=True,
-                ),
-            )
-        )
-        .annotate(
-            backlog_issues=Count(
-                "issue_cycle__issue__state__group",
-                filter=Q(
-                    issue_cycle__issue__state__group="backlog",
-                    issue_cycle__issue__archived_at__isnull=True,
-                    issue_cycle__issue__is_draft=False,
-                    issue_cycle__issue__deleted_at__isnull=True,
-                    issue_cycle__deleted_at__isnull=True,
-                ),
-            )
-        )
-    )
-    old_cycle = old_cycle.first()
-
-    if old_cycle is None:
-        return {
-            "success": False,
-            "error": "Source cycle not found",
-        }
+def build_cycle_progress_snapshot(cycle):
+    """Capture historical counts and chart data before removing any source links."""
+    slug, project_id, cycle_id = cycle.workspace.slug, cycle.project_id, cycle.id
+    scope = {"project_id": project_id, "workspace_id": cycle.workspace_id}
+    active_links = CycleIssue.objects.filter(**scope, cycle_id=cycle_id).order_by().values("issue_id")
+    # Serialize with issue-state workers as well as HTTP cycle writers. Keep state and
+    # counts stable for the whole snapshot/rollover transaction.
+    items = Issue.issue_objects.filter(**scope, pk__in=active_links)
+    list(items.select_for_update(of=("self",)).order_by("id").values_list("id", flat=True))
+    old_cycle = copy(cycle)
+    for name, value in items.aggregate(**progress_counts()).items():
+        setattr(old_cycle, name, value)
+    old_cycle.start_date = effective_start(cycle)
+    if cycle.manual_completed_at and old_cycle.end_date:
+        old_cycle.end_date = min(old_cycle.end_date, cycle.manual_completed_at)
 
     # Check if project uses estimates
     estimate_type = Project.objects.filter(
@@ -404,10 +309,7 @@ def transfer_cycle_issues(
         cycle_id=cycle_id,
     )
 
-    # Get the current cycle and save progress snapshot
-    current_cycle = Cycle.objects.filter(workspace__slug=slug, project_id=project_id, pk=cycle_id).first()
-
-    current_cycle.progress_snapshot = {
+    return {
         "total_issues": old_cycle.total_issues,
         "completed_issues": old_cycle.completed_issues,
         "cancelled_issues": old_cycle.cancelled_issues,
@@ -429,50 +331,97 @@ def transfer_cycle_issues(
             }
         ),
     }
-    current_cycle.save(update_fields=["progress_snapshot"])
 
-    # Get issues to transfer (only incomplete issues)
-    cycle_issues = CycleIssue.objects.filter(
-        cycle_id=cycle_id,
-        project_id=project_id,
-        workspace__slug=slug,
+
+def move_incomplete_cycle_items(source, target, *, actor_id, origin):
+    """Save pre-rollover statistics and relocate eligible links in the caller's transaction."""
+    if source.id == target.id or (source.project_id, source.workspace_id) != (target.project_id, target.workspace_id):
+        raise ValueError("Cycle transfer requires two different cycles in the same project.")
+    if not source.progress_snapshot:
+        source.progress_snapshot = build_cycle_progress_snapshot(source)
+        source.save(update_fields=["progress_snapshot"])
+    scope = {"project_id": source.project_id, "workspace_id": source.workspace_id}
+    source_links = CycleIssue.objects.filter(
+        **scope,
+        cycle=source,
+        issue__project_id=source.project_id,
+        issue__workspace_id=source.workspace_id,
+        issue__deleted_at__isnull=True,
         issue__archived_at__isnull=True,
         issue__is_draft=False,
         issue__state__group__in=["backlog", "unstarted", "started"],
     )
-
-    updated_cycles = []
-    update_cycle_issue_activity = []
-    for cycle_issue in cycle_issues:
-        cycle_issue.cycle_id = new_cycle_id
-        updated_cycles.append(cycle_issue)
-        update_cycle_issue_activity.append(
-            {
-                "old_cycle_id": str(cycle_id),
-                "new_cycle_id": str(new_cycle_id),
-                "issue_id": str(cycle_issue.issue_id),
-            }
-        )
-
-    # Bulk update cycle issues
-    cycle_issues = CycleIssue.objects.bulk_update(updated_cycles, ["cycle_id"], batch_size=100)
-
-    # Capture Issue Activity
-    issue_activity.delay(
-        type="cycle.activity.created",
-        requested_data=json.dumps({"cycles_list": []}),
-        actor_id=str(user_id),
-        issue_id=None,
-        project_id=str(project_id),
-        current_instance=json.dumps(
-            {
-                "updated_cycle_issues": update_cycle_issue_activity,
-                "created_cycle_issues": [],
-            }
-        ),
-        epoch=int(timezone.now().timestamp()),
-        notification=True,
-        origin=base_host(request=request, is_app=True),
+    # Hold work-item row locks while determining eligibility and moving cycle links.
+    # Cycle mutations also hold the exclusive project scope, against all normal writers.
+    issue_ids = list(source_links.order_by().values_list("issue_id", flat=True))
+    links = list(
+        source_links.select_related("issue")
+        .select_for_update(of=("self", "issue"))
+        .filter(issue_id__in=issue_ids)
+        .order_by("issue_id")
     )
+    # Match the uniqueness key even for inconsistent legacy links. Their existence must not create duplicates.
+    existing = set(
+        CycleIssue.objects.filter(cycle=target, issue_id__in=[link.issue_id for link in links]).values_list(
+            "issue_id", flat=True
+        )
+    )
+    redundant, moved = [], []
+    for link in links:
+        if link.issue_id in existing:
+            redundant.append(link.id)
+        else:
+            link.cycle = target
+            moved.append(link)
+    source_links.filter(pk__in=redundant).delete()
+    CycleIssue.objects.bulk_update(moved, ["cycle_id"], batch_size=100)
+    if links:
+        event_rows = [
+            {"old_cycle_id": str(source.id), "new_cycle_id": str(target.id), "issue_id": str(link.issue_id)}
+            for link in links
+        ]
+        transaction.on_commit(
+            lambda: issue_activity.delay(
+                type="cycle.activity.created",
+                requested_data=json.dumps({"cycles_list": []}),
+                actor_id=str(actor_id),
+                issue_id=None,
+                project_id=str(source.project_id),
+                current_instance=json.dumps({"updated_cycle_issues": event_rows, "created_cycle_issues": []}),
+                epoch=int(timezone.now().timestamp()),
+                notification=True,
+                origin=origin,
+            ),
+            robust=True,
+        )
+    return len(links)
 
-    return {"success": True}
+
+def transfer_cycle_issues(slug, project_id, cycle_id, new_cycle_id, request, user_id, *, require_completed=False):
+    """Compatibility adapter for the existing manual transfer endpoints."""
+    with exclusive_project_issue_scope(project_id):
+        member = project_membership(request.user, slug, project_id)
+        from plane.app.permissions import ROLE
+        from rest_framework.exceptions import PermissionDenied
+
+        if member.role not in (ROLE.ADMIN.value, ROLE.MEMBER.value):
+            raise PermissionDenied()
+        cycles = Cycle.objects.filter(
+            project_id=project_id,
+            workspace_id=member.workspace_id,
+            archived_at__isnull=True,
+        ).select_for_update(of=("self",))
+        source = cycles.filter(pk=cycle_id).first()
+        target = cycles.filter(pk=new_cycle_id).first()
+        if not source or not target or source.id == target.id:
+            return {"success": False, "error": "Source and destination must be different cycles in this project"}
+        if source.rolled_at:
+            if source.rollover_target_id == target.id:
+                return {"success": True}
+            return {"success": False, "error": "This cycle has already rolled over to a different destination"}
+        if require_completed and cycle_status(source) != COMPLETED:
+            return {"success": False, "error": "The source cycle should be completed to transfer issues"}
+        if cycle_status(target) == COMPLETED:
+            return {"success": False, "error": "The cycle where the issues are transferred is already completed"}
+        move_incomplete_cycle_items(source, target, actor_id=user_id, origin=base_host(request=request, is_app=True))
+        return {"success": True}

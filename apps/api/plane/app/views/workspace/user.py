@@ -23,7 +23,6 @@ from django.db.models import (
 )
 from django.db.models.fields import DateField
 from django.db.models.functions import Cast, ExtractWeek
-from django.utils import timezone
 
 # Third party modules
 from rest_framework import status
@@ -40,6 +39,7 @@ from plane.app.serializers import (
 )
 from plane.app.views.base import BaseAPIView
 from plane.db.models import (
+    Cycle,
     CycleIssue,
     Issue,
     IssueActivity,
@@ -53,6 +53,7 @@ from plane.db.models import (
     WorkspaceMember,
     WorkspaceUserProperties,
 )
+from plane.utils.cycle_schedule import CURRENT, UPCOMING, status_queryset
 from plane.utils.grouper import (
     issue_group_values,
     issue_on_results,
@@ -532,22 +533,15 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
         )
 
         # The cycle must be in the issue's project, so the membership check covers the cycle's project too.
-        upcoming_cycles = CycleIssue.objects.filter(
+        scheduled = status_queryset(Cycle.objects.filter(workspace__slug=slug, archived_at__isnull=True))
+        associated = CycleIssue.objects.filter(
             _visible_issues_q(request.user, prefix="issue__"),
             cycle__project_id=F("issue__project_id"),
             workspace__slug=slug,
-            cycle__start_date__gt=timezone.now(),
             issue__assignees__in=[user_id],
         ).values("cycle__name", "cycle__id", "cycle__project_id")
-
-        present_cycle = CycleIssue.objects.filter(
-            _visible_issues_q(request.user, prefix="issue__"),
-            cycle__project_id=F("issue__project_id"),
-            workspace__slug=slug,
-            cycle__start_date__lt=timezone.now(),
-            cycle__end_date__gt=timezone.now(),
-            issue__assignees__in=[user_id],
-        ).values("cycle__name", "cycle__id", "cycle__project_id")
+        upcoming_cycles = associated.filter(cycle_id__in=scheduled.filter(status=UPCOMING).values("id"))
+        present_cycle = associated.filter(cycle_id__in=scheduled.filter(status=CURRENT).values("id"))
 
         return Response(
             {

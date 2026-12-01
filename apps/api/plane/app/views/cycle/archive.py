@@ -8,7 +8,6 @@ from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import (
     Case,
-    CharField,
     Count,
     Exists,
     F,
@@ -32,6 +31,7 @@ from rest_framework.response import Response
 from plane.app.permissions import allow_permission, ROLE
 from plane.db.models import Cycle, UserFavorite, Issue, Label, User, Project
 from plane.utils.analytics_plot import burndown_plot
+from plane.utils.cycle_schedule import COMPLETED, LIFECYCLE_FIELDS, cycle_status, status_queryset
 from plane.utils.estimate import estimate_value_as_float
 
 # Module imports
@@ -113,7 +113,7 @@ class CycleArchiveUnarchiveEndpoint(BaseAPIView):
             .values("total_estimate_points")[:1]
         )
         return (
-            Cycle.objects.filter(workspace__slug=self.kwargs.get("slug"))
+            status_queryset(Cycle.objects.filter(workspace__slug=self.kwargs.get("slug")))
             .filter(project_id=self.kwargs.get("project_id"))
             .filter(archived_at__isnull=False)
             .filter(
@@ -207,22 +207,6 @@ class CycleArchiveUnarchiveEndpoint(BaseAPIView):
                 )
             )
             .annotate(
-                status=Case(
-                    When(
-                        Q(start_date__lte=timezone.now()) & Q(end_date__gte=timezone.now()),
-                        then=Value("CURRENT"),
-                    ),
-                    When(start_date__gt=timezone.now(), then=Value("UPCOMING")),
-                    When(end_date__lt=timezone.now(), then=Value("COMPLETED")),
-                    When(
-                        Q(start_date__isnull=True) & Q(end_date__isnull=True),
-                        then=Value("DRAFT"),
-                    ),
-                    default=Value("DRAFT"),
-                    output_field=CharField(),
-                )
-            )
-            .annotate(
                 assignee_ids=Coalesce(
                     ArrayAgg(
                         "issue_cycle__issue__assignees__id",
@@ -298,7 +282,7 @@ class CycleArchiveUnarchiveEndpoint(BaseAPIView):
                     "unstarted_issues",
                     "backlog_issues",
                     "assignee_ids",
-                    "status",
+                    *LIFECYCLE_FIELDS,
                     "archived_at",
                 )
             ).order_by("-is_favorite", "-created_at")
@@ -348,7 +332,7 @@ class CycleArchiveUnarchiveEndpoint(BaseAPIView):
                     "unstarted_issues",
                     "backlog_issues",
                     "assignee_ids",
-                    "status",
+                    *LIFECYCLE_FIELDS,
                     "created_by",
                     "archived_at",
                 )
@@ -588,7 +572,7 @@ class CycleArchiveUnarchiveEndpoint(BaseAPIView):
     def post(self, request, slug, project_id, cycle_id):
         cycle = Cycle.objects.get(pk=cycle_id, project_id=project_id, workspace__slug=slug)
 
-        if cycle.end_date is None or cycle.end_date >= timezone.now():
+        if cycle_status(cycle) != COMPLETED:
             return Response(
                 {"error": "Only completed cycles can be archived"},
                 status=status.HTTP_400_BAD_REQUEST,

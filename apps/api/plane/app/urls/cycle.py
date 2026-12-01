@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 from django.urls import path
+from plane.app.views.cycle.lifecycle import CycleCompleteEndpoint, CycleStartEndpoint
 
 
 from plane.app.views import (
@@ -19,6 +20,16 @@ from plane.app.views import (
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/cycles/<uuid:cycle_id>/start/",
+        CycleStartEndpoint.as_view(),
+        name="project-cycle-start",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/cycles/<uuid:cycle_id>/complete/",
+        CycleCompleteEndpoint.as_view(),
+        name="project-cycle-complete",
+    ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/cycles/",
         CycleViewSet.as_view({"get": "list", "post": "create"}),

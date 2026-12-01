@@ -11,15 +11,16 @@ from itertools import batched
 # Third party imports
 from celery import shared_task
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 
 # Django imports
 from django.utils import timezone
 
 # Module imports
 from plane.bgtasks.issue_activities_task import issue_activity
-from plane.db.models import IntakeIssue, Issue, Project, State
+from plane.db.models import Cycle, CycleIssue, IntakeIssue, Issue, Project, State
 from plane.db.models.intake import IntakeIssueStatus
+from plane.utils.cycle_schedule import COMPLETED, status_queryset
 from plane.utils.exception_logger import log_exception
 from plane.utils.issue_sla import sync_bulk_sla_group
 
@@ -30,6 +31,12 @@ logger = logging.getLogger("plane.worker")
 def archive_and_close_old_issues():
     archive_old_issues()
     close_old_issues()
+
+
+def has_unfinished_cycle(project):
+    scope = {"project_id": project.id, "workspace_id": project.workspace_id}
+    unfinished = status_queryset(Cycle.objects.filter(**scope)).exclude(status=COMPLETED).values("id")
+    return Exists(CycleIssue.objects.filter(**scope, issue_id=OuterRef("pk"), cycle_id__in=unfinished))
 
 
 def archive_old_issues():
@@ -49,8 +56,7 @@ def archive_old_issues():
                     updated_at__lte=(timezone.now() - timedelta(days=archive_in * 30)),
                     state__group__in=["completed", "cancelled"],
                 ),
-                Q(issue_cycle__isnull=True)
-                | (Q(issue_cycle__cycle__end_date__lt=timezone.now()) & Q(issue_cycle__isnull=False)),
+                ~has_unfinished_cycle(project),
                 Q(issue_module__isnull=True)
                 | (Q(issue_module__module__target_date__lt=timezone.now()) & Q(issue_module__isnull=False)),
             ).filter(
@@ -112,8 +118,7 @@ def close_old_issues():
                     updated_at__lte=(timezone.now() - timedelta(days=close_in * 30)),
                     state__group__in=["backlog", "unstarted", "started"],
                 ),
-                Q(issue_cycle__isnull=True)
-                | (Q(issue_cycle__cycle__end_date__lt=timezone.now()) & Q(issue_cycle__isnull=False)),
+                ~has_unfinished_cycle(project),
                 Q(issue_module__isnull=True)
                 | (Q(issue_module__module__target_date__lt=timezone.now()) & Q(issue_module__isnull=False)),
             ).filter(
@@ -135,6 +140,7 @@ def close_old_issues():
                     locked = list(
                         Issue.issue_objects.select_for_update(of=("self",))
                         .filter(
+                            ~has_unfinished_cycle(project),
                             pk__in=ids,
                             project_id=project_id,
                             workspace_id=project.workspace_id,

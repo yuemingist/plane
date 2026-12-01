@@ -23,12 +23,11 @@ from plane.db.models import (
     IssueSequence,
     WorkspaceMember,
 )
-from plane.utils.content_validator import (
-    validate_html_content,
-)
+from plane.utils.content_validator import validate_html_content
+from plane.utils.cycle_schedule import ProjectCycleFlagUpdateMixin
 
 
-class ProjectSerializer(BaseSerializer):
+class ProjectSerializer(ProjectCycleFlagUpdateMixin, BaseSerializer):
     workspace_detail = WorkspaceLiteSerializer(source="workspace", read_only=True)
     inbox_view = serializers.BooleanField(read_only=True, source="intake_view")
 
@@ -83,9 +82,12 @@ class ProjectSerializer(BaseSerializer):
             # an unchanged assignment may be resent after the user left the workspace
             if user is not None and self.instance and getattr(self.instance, f"{field}_id") == user.pk:
                 continue
-            if user is not None and not WorkspaceMember.objects.filter(
-                workspace_id=self.context["workspace_id"], member=user, is_active=True
-            ).exists():
+            if (
+                user is not None
+                and not WorkspaceMember.objects.filter(
+                    workspace_id=self.context["workspace_id"], member=user, is_active=True
+                ).exists()
+            ):
                 raise serializers.ValidationError({field: "The provided user is not a member of this workspace."})
 
         # Validate description content for security

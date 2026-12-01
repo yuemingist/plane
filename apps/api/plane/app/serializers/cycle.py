@@ -9,34 +9,10 @@ from rest_framework import serializers
 from .base import BaseSerializer
 from .issue import IssueStateSerializer
 from plane.db.models import Cycle, CycleIssue, CycleUserProperties
-from plane.utils.timezone_converter import convert_to_utc
+from plane.utils.cycle_schedule import CycleScheduleWriteMixin, cycle_status, rollover_payload
 
 
-class CycleWriteSerializer(BaseSerializer):
-    def validate(self, data):
-        if (
-            data.get("start_date", None) is not None
-            and data.get("end_date", None) is not None
-            and data.get("start_date", None) > data.get("end_date", None)
-        ):
-            raise serializers.ValidationError("Start date cannot exceed end date")
-        if data.get("start_date", None) is not None and data.get("end_date", None) is not None:
-            project_id = (
-                self.initial_data.get("project_id", None)
-                or (self.instance and self.instance.project_id)
-                or self.context.get("project_id", None)
-            )
-            data["start_date"] = convert_to_utc(
-                date=str(data.get("start_date").date()),
-                project_id=project_id,
-                is_start_date=True,
-            )
-            data["end_date"] = convert_to_utc(
-                date=str(data.get("end_date", None).date()),
-                project_id=project_id,
-            )
-        return data
-
+class CycleWriteSerializer(CycleScheduleWriteMixin, BaseSerializer):
     class Meta:
         model = Cycle
         fields = "__all__"
@@ -46,6 +22,7 @@ class CycleWriteSerializer(BaseSerializer):
             "project",
             "owned_by",
             "archived_at",
+            "progress_snapshot",
             "created_by",
             "updated_by",
         ]
@@ -63,7 +40,14 @@ class CycleSerializer(BaseSerializer):
     backlog_issues = serializers.IntegerField(read_only=True)
 
     # active | draft | upcoming | completed
-    status = serializers.CharField(read_only=True)
+    status = serializers.SerializerMethodField()
+    rollover = serializers.SerializerMethodField()
+
+    def get_status(self, cycle):
+        return getattr(cycle, "status", None) or cycle_status(cycle)
+
+    def get_rollover(self, cycle):
+        return rollover_payload(cycle)
 
     class Meta:
         model = Cycle
@@ -77,6 +61,9 @@ class CycleSerializer(BaseSerializer):
             "description",
             "start_date",
             "end_date",
+            "manual_started_at",
+            "manual_completed_at",
+            "rollover",
             "owned_by_id",
             "view_props",
             "sort_order",

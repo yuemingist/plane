@@ -46,6 +46,16 @@ from plane.db.models import (
     UserFavorite,
 )
 from plane.utils.cycle_transfer_issues import transfer_cycle_issues
+from plane.utils.cycle_schedule import (
+    COMPLETED,
+    CURRENT,
+    DRAFT,
+    UPCOMING,
+    cycle_status,
+    is_restricted_cycle_reader,
+    status_queryset,
+)
+from functools import cached_property
 from plane.utils.order_queryset import CYCLE_ORDER_BY_ALLOWLIST, ISSUE_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.utils.host import base_host
 from .base import BaseAPIView
@@ -79,7 +89,13 @@ from plane.utils.openapi import (
 )
 
 
-class CycleListCreateAPIEndpoint(BaseAPIView):
+class CycleGuestReadMixin:
+    @cached_property
+    def restricted_cycle_reader(self):
+        return is_restricted_cycle_reader(self.request.user, self.kwargs["slug"], self.kwargs["project_id"])
+
+
+class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
     """Cycle List and Create Endpoint"""
 
     serializer_class = CycleSerializer
@@ -89,6 +105,9 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
     use_read_replica = True
 
     def get_queryset(self):
+        visibility = Q()
+        if self.restricted_cycle_reader:
+            visibility = Q(issue_cycle__issue__created_by=self.request.user)
         return (
             Cycle.objects.filter(workspace__slug=self.kwargs.get("slug"))
             .filter(project_id=self.kwargs.get("project_id"))
@@ -102,7 +121,8 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             .annotate(
                 total_issues=Count(
                     "issue_cycle",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
                         issue_cycle__deleted_at__isnull=True,
@@ -112,7 +132,8 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             .annotate(
                 completed_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="completed",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -123,7 +144,8 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             .annotate(
                 cancelled_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="cancelled",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -134,7 +156,8 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             .annotate(
                 started_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="started",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -145,7 +168,8 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             .annotate(
                 unstarted_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="unstarted",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -156,7 +180,8 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             .annotate(
                 backlog_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="backlog",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -196,24 +221,24 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
         Supports filtering by cycle status like current, upcoming, completed, or draft.
         """
         project = Project.objects.get(workspace__slug=slug, pk=project_id)
-        queryset = self.get_queryset().filter(archived_at__isnull=True)
+        queryset = status_queryset(self.get_queryset().filter(archived_at__isnull=True))
         cycle_view = request.GET.get("cycle_view", "all")
 
         # Current Cycle
         if cycle_view == "current":
-            queryset = queryset.filter(start_date__lte=timezone.now(), end_date__gte=timezone.now())
+            queryset = queryset.filter(status=CURRENT)
             data = CycleSerializer(
                 queryset,
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"project": project},
+                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
             ).data
             return Response(data, status=status.HTTP_200_OK)
 
         # Upcoming Cycles
         if cycle_view == "upcoming":
-            queryset = queryset.filter(start_date__gt=timezone.now())
+            queryset = queryset.filter(status=UPCOMING)
             return self.paginate(
                 request=request,
                 queryset=(queryset),
@@ -222,13 +247,13 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
                 ).data,
             )
 
         # Completed Cycles
         if cycle_view == "completed":
-            queryset = queryset.filter(end_date__lt=timezone.now())
+            queryset = queryset.filter(status=COMPLETED)
             return self.paginate(
                 request=request,
                 queryset=(queryset),
@@ -237,13 +262,13 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
                 ).data,
             )
 
         # Draft Cycles
         if cycle_view == "draft":
-            queryset = queryset.filter(end_date=None, start_date=None)
+            queryset = queryset.filter(status=DRAFT)
             return self.paginate(
                 request=request,
                 queryset=(queryset),
@@ -252,13 +277,13 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
                 ).data,
             )
 
         # Incomplete Cycles
         if cycle_view == "incomplete":
-            queryset = queryset.filter(Q(end_date__gte=timezone.now()) | Q(end_date__isnull=True))
+            queryset = queryset.exclude(status=COMPLETED)
             return self.paginate(
                 request=request,
                 queryset=(queryset),
@@ -267,7 +292,7 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
                 ).data,
             )
         return self.paginate(
@@ -278,7 +303,7 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"project": project},
+                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
             ).data,
         )
 
@@ -405,7 +430,7 @@ class CycleListLiteAPIEndpoint(BaseAPIView):
         )
 
 
-class CycleDetailAPIEndpoint(BaseAPIView):
+class CycleDetailAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
     """
     This viewset automatically provides `retrieve`, `update` and `destroy` actions related to cycle.
     """
@@ -417,6 +442,9 @@ class CycleDetailAPIEndpoint(BaseAPIView):
     use_read_replica = True
 
     def get_queryset(self):
+        visibility = Q()
+        if self.restricted_cycle_reader:
+            visibility = Q(issue_cycle__issue__created_by=self.request.user)
         return (
             Cycle.objects.filter(workspace__slug=self.kwargs.get("slug"))
             .filter(project_id=self.kwargs.get("project_id"))
@@ -430,7 +458,8 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             .annotate(
                 total_issues=Count(
                     "issue_cycle",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
                         issue_cycle__deleted_at__isnull=True,
@@ -440,7 +469,8 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             .annotate(
                 completed_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="completed",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -451,7 +481,8 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             .annotate(
                 cancelled_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="cancelled",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -462,7 +493,8 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             .annotate(
                 started_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="started",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -473,7 +505,8 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             .annotate(
                 unstarted_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="unstarted",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -484,7 +517,8 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             .annotate(
                 backlog_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="backlog",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -520,7 +554,7 @@ class CycleDetailAPIEndpoint(BaseAPIView):
             queryset,
             fields=self.fields,
             expand=self.expand,
-            context={"project": project},
+            context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
         ).data
         return Response(data, status=status.HTTP_200_OK)
 
@@ -558,7 +592,7 @@ class CycleDetailAPIEndpoint(BaseAPIView):
 
         request_data = request.data
 
-        if cycle.end_date is not None and cycle.end_date < timezone.now():
+        if cycle_status(cycle) == COMPLETED:
             if "sort_order" in request_data:
                 # Can only change sort order
                 request_data = {"sort_order": request_data.get("sort_order", cycle.sort_order)}
@@ -569,7 +603,7 @@ class CycleDetailAPIEndpoint(BaseAPIView):
                 )
 
         serializer = CycleUpdateSerializer(
-            cycle, data=request.data, partial=True, context={"request": request, "project_id": project_id}
+            cycle, data=request_data, partial=True, context={"request": request, "project_id": project_id}
         )
         if serializer.is_valid():
             if (
@@ -651,13 +685,16 @@ class CycleDetailAPIEndpoint(BaseAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
+class CycleArchiveUnarchiveAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
     """Cycle Archive and Unarchive Endpoint"""
 
     permission_classes = [ProjectEntityPermission]
     use_read_replica = True
 
     def get_queryset(self):
+        visibility = Q()
+        if self.restricted_cycle_reader:
+            visibility = Q(issue_cycle__issue__created_by=self.request.user)
         return (
             Cycle.objects.filter(workspace__slug=self.kwargs.get("slug"))
             .filter(project_id=self.kwargs.get("project_id"))
@@ -672,7 +709,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 total_issues=Count(
                     "issue_cycle",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
                         issue_cycle__deleted_at__isnull=True,
@@ -682,7 +720,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 completed_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="completed",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -693,7 +732,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 cancelled_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="cancelled",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -704,7 +744,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 started_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="started",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -715,7 +756,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 unstarted_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="unstarted",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -726,7 +768,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 backlog_issues=Count(
                     "issue_cycle__issue__state__group",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="backlog",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -738,7 +781,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 completed_estimates=Sum(
                     "issue_cycle__issue__estimate_point__key",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="completed",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -749,7 +793,8 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .annotate(
                 started_estimates=Sum(
                     "issue_cycle__issue__estimate_point__key",
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="started",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -785,7 +830,13 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
         return self.paginate(
             request=request,
             queryset=(self.get_queryset()),
-            on_results=lambda cycles: CycleSerializer(cycles, many=True, fields=self.fields, expand=self.expand).data,
+            on_results=lambda cycles: CycleSerializer(
+                cycles,
+                many=True,
+                fields=self.fields,
+                expand=self.expand,
+                context={"restricted_cycle_reader": self.restricted_cycle_reader},
+            ).data,
         )
 
     @cycle_docs(
@@ -805,7 +856,7 @@ class CycleArchiveUnarchiveAPIEndpoint(BaseAPIView):
         Only cycles that have ended can be archived.
         """
         cycle = Cycle.objects.get(pk=cycle_id, project_id=project_id, workspace__slug=slug)
-        if cycle.end_date is None or cycle.end_date >= timezone.now():
+        if cycle_status(cycle) != COMPLETED:
             return Response(
                 {"error": "Only completed cycles can be archived"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -976,7 +1027,7 @@ class CycleIssueListCreateAPIEndpoint(BaseAPIView):
 
         cycle = Cycle.objects.get(workspace__slug=slug, project_id=project_id, pk=cycle_id)
 
-        if cycle.end_date is not None and cycle.end_date < timezone.now():
+        if cycle_status(cycle) == COMPLETED:
             return Response(
                 {
                     "code": "CYCLE_COMPLETED",
@@ -1179,6 +1230,7 @@ class CycleIssueDetailAPIEndpoint(BaseAPIView):
 
 
 class TransferCycleIssueAPIEndpoint(BaseAPIView):
+    lock_project_scope = False
     """
     This viewset provides `create` actions for transferring the issues into a particular cycle.
 
@@ -1248,7 +1300,7 @@ class TransferCycleIssueAPIEndpoint(BaseAPIView):
             pk=cycle_id,
         )
         # transfer work items only when cycle is completed (passed the end data)
-        if old_cycle.end_date is not None and old_cycle.end_date > timezone.now():
+        if cycle_status(old_cycle) != COMPLETED:
             return Response(
                 {"error": "The old cycle is not completed yet"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1262,6 +1314,7 @@ class TransferCycleIssueAPIEndpoint(BaseAPIView):
             new_cycle_id=new_cycle_id,
             request=request,
             user_id=self.request.user.id,
+            require_completed=True,
         )
 
         # Handle the result

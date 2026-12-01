@@ -4,15 +4,14 @@
 
 # Python imports
 import json
-import pytz
-
+from datetime import datetime, time
+from functools import cached_property
 
 # Django imports
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.db.models import (
     Case,
-    CharField,
     Count,
     Exists,
     F,
@@ -30,9 +29,11 @@ from django.db import models
 from django.db.models.functions import Coalesce, Cast, Concat
 from django.utils import timezone
 from django.core.serializers.json import DjangoJSONEncoder
+from django.shortcuts import get_object_or_404
 
 # Third party imports
-from rest_framework import status
+from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from plane.app.permissions import allow_permission, ROLE
 from plane.app.serializers import (
@@ -58,9 +59,26 @@ from plane.utils.estimate import estimate_value_as_float
 from plane.bgtasks.recent_visited_task import recent_visited_task
 from plane.utils.host import base_host
 from plane.utils.cycle_transfer_issues import transfer_cycle_issues
+from plane.utils.cycle_schedule import (
+    COMPLETED,
+    CURRENT,
+    LIFECYCLE_FIELDS,
+    CycleConflict,
+    cycle_status,
+    is_restricted_cycle_reader,
+    normalize_cycle_dates,
+    status_queryset,
+    validate_cycle_schedule,
+)
+from plane.utils.project_issue_summary import (
+    progress_counts,
+    project_membership,
+    restricted_guest,
+    visible_project_issues,
+)
 from .. import BaseAPIView, BaseViewSet
 from plane.bgtasks.webhook_task import model_activity
-from plane.utils.timezone_converter import convert_to_utc, user_timezone_converter
+from plane.utils.timezone_converter import user_timezone_converter
 
 
 class CycleViewSet(BaseViewSet):
@@ -68,7 +86,22 @@ class CycleViewSet(BaseViewSet):
     model = Cycle
     webhook_event = "cycle"
 
+    @cached_property
+    def restricted_cycle_reader(self):
+        return is_restricted_cycle_reader(self.request.user, self.kwargs["slug"], self.kwargs["project_id"])
+
+    def localize_cycle_data(self, data, datetime_fields, tz):
+        data = user_timezone_converter(data, datetime_fields, tz)
+        if self.restricted_cycle_reader:
+            for row in [data] if isinstance(data, dict) else data:
+                row["progress_snapshot"] = {}
+        return data
+
     def get_queryset(self):
+        visibility = Q()
+        if self.restricted_cycle_reader:
+            visibility = Q(issue_cycle__issue__created_by=self.request.user)
+
         favorite_subquery = UserFavorite.objects.filter(
             user=self.request.user,
             entity_identifier=OuterRef("pk"),
@@ -77,21 +110,8 @@ class CycleViewSet(BaseViewSet):
             workspace__slug=self.kwargs.get("slug"),
         )
 
-        project = Project.objects.get(id=self.kwargs.get("project_id"))
-
-        # Fetch project for the specific record or pass project_id dynamically
-        project_timezone = project.timezone
-
-        # Convert the current time (timezone.now()) to the project's timezone
-        local_tz = pytz.timezone(project_timezone)
-        current_time_in_project_tz = timezone.now().astimezone(local_tz)
-
-        # Convert project local time back to UTC for comparison (start_date is stored in UTC)
-        current_time_in_utc = current_time_in_project_tz.astimezone(pytz.utc)
-
         return self.filter_queryset(
-            super()
-            .get_queryset()
+            status_queryset(super().get_queryset())
             .filter(workspace__slug=self.kwargs.get("slug"))
             .filter(project_id=self.kwargs.get("project_id"))
             .filter(
@@ -117,7 +137,8 @@ class CycleViewSet(BaseViewSet):
                 total_issues=Count(
                     "issue_cycle__issue__id",
                     distinct=True,
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
                         issue_cycle__deleted_at__isnull=True,
@@ -129,7 +150,8 @@ class CycleViewSet(BaseViewSet):
                 completed_issues=Count(
                     "issue_cycle__issue__id",
                     distinct=True,
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group="completed",
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -142,7 +164,8 @@ class CycleViewSet(BaseViewSet):
                 cancelled_issues=Count(
                     "issue_cycle__issue__id",
                     distinct=True,
-                    filter=Q(
+                    filter=visibility
+                    & Q(
                         issue_cycle__issue__state__group__in=["cancelled"],
                         issue_cycle__issue__archived_at__isnull=True,
                         issue_cycle__issue__is_draft=False,
@@ -152,27 +175,12 @@ class CycleViewSet(BaseViewSet):
                 )
             )
             .annotate(
-                status=Case(
-                    When(
-                        Q(start_date__lte=current_time_in_utc) & Q(end_date__gte=current_time_in_utc),
-                        then=Value("CURRENT"),
-                    ),
-                    When(start_date__gt=current_time_in_utc, then=Value("UPCOMING")),
-                    When(end_date__lt=current_time_in_utc, then=Value("COMPLETED")),
-                    When(
-                        Q(start_date__isnull=True) & Q(end_date__isnull=True),
-                        then=Value("DRAFT"),
-                    ),
-                    default=Value("DRAFT"),
-                    output_field=CharField(),
-                )
-            )
-            .annotate(
                 assignee_ids=Coalesce(
                     ArrayAgg(
                         "issue_cycle__issue__assignees__id",
                         distinct=True,
-                        filter=~Q(issue_cycle__issue__assignees__id__isnull=True)
+                        filter=visibility
+                        & ~Q(issue_cycle__issue__assignees__id__isnull=True)
                         & (Q(issue_cycle__issue__issue_assignee__deleted_at__isnull=True)),
                     ),
                     Value([], output_field=ArrayField(UUIDField())),
@@ -195,16 +203,9 @@ class CycleViewSet(BaseViewSet):
         # Fetch project for the specific record or pass project_id dynamically
         project_timezone = project.timezone
 
-        # Convert the current time (timezone.now()) to the project's timezone
-        local_tz = pytz.timezone(project_timezone)
-        current_time_in_project_tz = timezone.now().astimezone(local_tz)
-
-        # Convert project local time back to UTC for comparison (start_date is stored in UTC)
-        current_time_in_utc = current_time_in_project_tz.astimezone(pytz.utc)
-
         # Current Cycle
         if cycle_view == "current":
-            queryset = queryset.filter(start_date__lte=current_time_in_utc, end_date__gte=current_time_in_utc)
+            queryset = queryset.filter(status=CURRENT)
 
             data = queryset.values(
                 # necessary fields
@@ -228,12 +229,12 @@ class CycleViewSet(BaseViewSet):
                 "completed_issues",
                 "cancelled_issues",
                 "assignee_ids",
-                "status",
+                *LIFECYCLE_FIELDS,
                 "version",
                 "created_by",
             )
             datetime_fields = ["start_date", "end_date"]
-            data = user_timezone_converter(data, datetime_fields, project_timezone)
+            data = self.localize_cycle_data(data, datetime_fields, project_timezone)
 
             if data:
                 return Response(data, status=status.HTTP_200_OK)
@@ -261,12 +262,12 @@ class CycleViewSet(BaseViewSet):
             "cancelled_issues",
             "completed_issues",
             "assignee_ids",
-            "status",
+            *LIFECYCLE_FIELDS,
             "version",
             "created_by",
         )
         datetime_fields = ["start_date", "end_date"]
-        data = user_timezone_converter(data, datetime_fields, project_timezone)
+        data = self.localize_cycle_data(data, datetime_fields, project_timezone)
         return Response(data, status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
@@ -303,7 +304,7 @@ class CycleViewSet(BaseViewSet):
                         "total_issues",
                         "completed_issues",
                         "assignee_ids",
-                        "status",
+                        *LIFECYCLE_FIELDS,
                         "created_by",
                     )
                     .first()
@@ -338,6 +339,8 @@ class CycleViewSet(BaseViewSet):
     def partial_update(self, request, slug, project_id, pk):
         queryset = self.get_queryset().filter(workspace__slug=slug, project_id=project_id, pk=pk)
         cycle = queryset.first()
+        if cycle is None:
+            return Response({"error": "Cycle not found"}, status=status.HTTP_404_NOT_FOUND)
         if cycle.archived_at:
             return Response(
                 {"error": "Archived cycle cannot be updated"},
@@ -348,7 +351,7 @@ class CycleViewSet(BaseViewSet):
 
         request_data = request.data
 
-        if cycle.end_date is not None and cycle.end_date < timezone.now():
+        if cycle_status(cycle) == COMPLETED:
             if "sort_order" in request_data:
                 # Can only change sort order for a completed cycle``
                 request_data = {"sort_order": request_data.get("sort_order", cycle.sort_order)}
@@ -358,7 +361,7 @@ class CycleViewSet(BaseViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        serializer = CycleWriteSerializer(cycle, data=request.data, partial=True, context={"project_id": project_id})
+        serializer = CycleWriteSerializer(cycle, data=request_data, partial=True, context={"project_id": project_id})
         if serializer.is_valid():
             serializer.save()
             cycle = queryset.values(
@@ -384,7 +387,7 @@ class CycleViewSet(BaseViewSet):
                 "total_issues",
                 "completed_issues",
                 "assignee_ids",
-                "status",
+                *LIFECYCLE_FIELDS,
                 "created_by",
             ).first()
 
@@ -409,16 +412,16 @@ class CycleViewSet(BaseViewSet):
             return Response(cycle, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def retrieve(self, request, slug, project_id, pk):
-        queryset = self.get_queryset().filter(archived_at__isnull=True).filter(pk=pk)
+        membership = project_membership(request.user, slug, project_id)
         data = (
             self.get_queryset()
             .filter(pk=pk)
             .filter(archived_at__isnull=True)
             .annotate(
-                sub_issues=Issue.issue_objects.filter(
-                    project_id=self.kwargs.get("project_id"),
+                sub_issues=visible_project_issues(membership)
+                .filter(
                     parent__isnull=False,
                     issue_cycle__cycle_id=pk,
                     issue_cycle__deleted_at__isnull=True,
@@ -451,7 +454,7 @@ class CycleViewSet(BaseViewSet):
                 "total_issues",
                 "completed_issues",
                 "assignee_ids",
-                "status",
+                *LIFECYCLE_FIELDS,
                 "created_by",
             )
             .first()
@@ -460,12 +463,11 @@ class CycleViewSet(BaseViewSet):
         if data is None:
             return Response({"error": "Cycle not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        queryset = queryset.first()
         # Fetch the project timezone
         project = Project.objects.get(id=self.kwargs.get("project_id"))
         project_timezone = project.timezone
         datetime_fields = ["start_date", "end_date"]
-        data = user_timezone_converter(data, datetime_fields, project_timezone)
+        data = self.localize_cycle_data(data, datetime_fields, project_timezone)
 
         recent_visited_task.delay(
             slug=slug,
@@ -519,43 +521,35 @@ class CycleViewSet(BaseViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class CycleDateCheckInput(serializers.Serializer):
+    start_date = serializers.DateField()
+    end_date = serializers.DateField()
+    cycle_id = serializers.UUIDField(required=False, allow_null=True)
+
+
 class CycleDateCheckEndpoint(BaseAPIView):
-    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id):
-        start_date = request.data.get("start_date", False)
-        end_date = request.data.get("end_date", False)
-        cycle_id = request.data.get("cycle_id")
-        if not start_date or not end_date:
-            return Response(
-                {"error": "Start date and end date both are required"},
-                status=status.HTTP_400_BAD_REQUEST,
+        membership = project_membership(request.user, slug, project_id)
+        if membership.role == ROLE.GUEST.value:
+            raise PermissionDenied()
+        serializer = CycleDateCheckInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        params = serializer.validated_data
+        cycle = None
+        if params.get("cycle_id") is not None:
+            cycle = get_object_or_404(
+                Cycle.objects.filter(project_id=project_id, workspace_id=membership.workspace_id),
+                pk=params["cycle_id"],
             )
-
-        start_date = convert_to_utc(date=str(start_date), project_id=project_id, is_start_date=True)
-        end_date = convert_to_utc(
-            date=str(end_date),
-            project_id=project_id,
-        )
-
-        # Check if any cycle intersects in the given interval
-        cycles = Cycle.objects.filter(
-            Q(workspace__slug=slug)
-            & Q(project_id=project_id)
-            & (
-                Q(start_date__lte=start_date, end_date__gte=start_date)
-                | Q(start_date__lte=end_date, end_date__gte=end_date)
-                | Q(start_date__gte=start_date, end_date__lte=end_date)
-            )
-        ).exclude(pk=cycle_id)
-        if cycles.exists():
-            return Response(
-                {
-                    "error": "You have a cycle already on the given dates, if you want to create a draft cycle you can do that by removing dates",  # noqa: E501
-                    "status": False,
-                }
-            )
-        else:
-            return Response({"status": True}, status=status.HTTP_200_OK)
+        if params["start_date"] > params["end_date"]:
+            raise serializers.ValidationError({"end_date": "End must not precede start."})
+        period = {field: datetime.combine(params[field], time.min) for field in ("start_date", "end_date")}
+        normalize_cycle_dates(period, membership.project, cycle)
+        try:
+            validate_cycle_schedule(membership.project, period, cycle)
+        except CycleConflict as exc:
+            return Response({"status": False, "error": exc.detail["detail"]})
+        return Response({"status": True})
 
 
 class CycleFavoriteViewSet(BaseViewSet):
@@ -598,6 +592,8 @@ class CycleFavoriteViewSet(BaseViewSet):
 
 
 class TransferCycleIssueEndpoint(BaseAPIView):
+    lock_project_scope = False
+
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id, cycle_id):
         new_cycle_id = request.data.get("new_cycle_id", False)
@@ -664,17 +660,15 @@ class CycleUserPropertiesEndpoint(BaseAPIView):
 class CycleProgressEndpoint(BaseAPIView):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def get(self, request, slug, project_id, cycle_id):
+        membership = project_membership(request.user, slug, project_id)
+        issues = visible_project_issues(membership).filter(
+            issue_cycle__cycle_id=cycle_id, issue_cycle__deleted_at__isnull=True
+        )
         cycle = Cycle.objects.filter(workspace__slug=slug, project_id=project_id, id=cycle_id).first()
         if not cycle:
             return Response({"error": "Cycle not found"}, status=status.HTTP_404_NOT_FOUND)
         aggregate_estimates = (
-            Issue.issue_objects.filter(
-                estimate_point__estimate__type="points",
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-            )
+            issues.filter(estimate_point__estimate__type="points")
             .annotate(value_as_float=estimate_value_as_float())
             .aggregate(
                 backlog_estimate_point=Sum(
@@ -715,60 +709,11 @@ class CycleProgressEndpoint(BaseAPIView):
                 total_estimate_points=Sum("value_as_float", default=Value(0), output_field=FloatField()),
             )
         )
-        if cycle.progress_snapshot:
-            backlog_issues = cycle.progress_snapshot.get("backlog_issues", 0)
-            unstarted_issues = cycle.progress_snapshot.get("unstarted_issues", 0)
-            started_issues = cycle.progress_snapshot.get("started_issues", 0)
-            cancelled_issues = cycle.progress_snapshot.get("cancelled_issues", 0)
-            completed_issues = cycle.progress_snapshot.get("completed_issues", 0)
-            total_issues = cycle.progress_snapshot.get("total_issues", 0)
+        counts = progress_counts()
+        if cycle.progress_snapshot and not restricted_guest(membership):
+            issue_counts = {key: cycle.progress_snapshot.get(key, 0) for key in counts}
         else:
-            backlog_issues = Issue.issue_objects.filter(
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-                state__group="backlog",
-            ).count()
-
-            unstarted_issues = Issue.issue_objects.filter(
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-                state__group="unstarted",
-            ).count()
-
-            started_issues = Issue.issue_objects.filter(
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-                state__group="started",
-            ).count()
-
-            cancelled_issues = Issue.issue_objects.filter(
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-                state__group="cancelled",
-            ).count()
-
-            completed_issues = Issue.issue_objects.filter(
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-                state__group="completed",
-            ).count()
-
-            total_issues = Issue.issue_objects.filter(
-                issue_cycle__cycle_id=cycle_id,
-                issue_cycle__deleted_at__isnull=True,
-                workspace__slug=slug,
-                project_id=project_id,
-            ).count()
+            issue_counts = issues.aggregate(**counts)
 
         return Response(
             {
@@ -778,12 +723,7 @@ class CycleProgressEndpoint(BaseAPIView):
                 "cancelled_estimate_points": aggregate_estimates["cancelled_estimate_point"] or 0,
                 "completed_estimate_points": aggregate_estimates["completed_estimate_points"] or 0,
                 "total_estimate_points": aggregate_estimates["total_estimate_points"],
-                "backlog_issues": backlog_issues,
-                "total_issues": total_issues,
-                "completed_issues": completed_issues,
-                "cancelled_issues": cancelled_issues,
-                "started_issues": started_issues,
-                "unstarted_issues": unstarted_issues,
+                **issue_counts,
             },
             status=status.HTTP_200_OK,
         )
@@ -793,6 +733,13 @@ class CycleAnalyticsEndpoint(BaseAPIView):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def get(self, request, slug, project_id, cycle_id):
         analytic_type = request.GET.get("type", "issues")
+        membership = project_membership(request.user, slug, project_id)
+        if restricted_guest(membership):
+            # Historical distributions cover the whole project, even when the guest can see only their own items.
+            get_object_or_404(
+                Cycle.objects.filter(project_id=project_id, workspace_id=membership.workspace_id), pk=cycle_id
+            )
+            return Response({"assignees": [], "labels": [], "completion_chart": {}})
         cycle = (
             Cycle.objects.filter(workspace__slug=slug, project_id=project_id, id=cycle_id)
             .annotate(

@@ -10,6 +10,7 @@ from rest_framework.response import Response
 # Module imports
 from .base import BaseAPIView
 from plane.db.models import DeployBoard, Cycle
+from plane.utils.cycle_schedule import status_queryset
 
 
 class ProjectCyclesEndpoint(BaseAPIView):
@@ -20,9 +21,11 @@ class ProjectCyclesEndpoint(BaseAPIView):
         if not deploy_board:
             return Response({"error": "Invalid anchor"}, status=status.HTTP_404_NOT_FOUND)
 
-        cycles = Cycle.objects.filter(
-            workspace__slug=deploy_board.workspace.slug,
-            project_id=deploy_board.project_id,
-        ).values("id", "name")
+        cycles = status_queryset(
+            Cycle.objects.filter(
+                workspace__slug=deploy_board.workspace.slug,
+                project_id=deploy_board.project_id,
+            )
+        ).values("id", "name", "status")
 
         return Response(cycles, status=status.HTTP_200_OK)
