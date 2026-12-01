@@ -567,7 +567,8 @@
       },
       "required": "To pole jest wymagane",
       "entity_required": "{entity} jest wymagane",
-      "restricted_entity": "{entity} jest ograniczony"
+      "restricted_entity": "{entity} jest ograniczony",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Zaktualizuj link",
     "attach": "Dołącz",

@@ -567,7 +567,8 @@
       },
       "required": "ეს ველი სავალდებულოა",
       "entity_required": "{entity} სავალდებულოა",
-      "restricted_entity": "{entity} შეზღუდულია"
+      "restricted_entity": "{entity} შეზღუდულია",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "ბმულის განახლება",
     "attach": "მიმაგრება",

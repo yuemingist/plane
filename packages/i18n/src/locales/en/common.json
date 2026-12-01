@@ -567,7 +567,8 @@
       },
       "required": "This field is required",
       "entity_required": "{entity} is required",
-      "restricted_entity": "{entity} is restricted"
+      "restricted_entity": "{entity} is restricted",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Update link",
     "attach": "Attach",

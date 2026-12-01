@@ -567,7 +567,8 @@
       },
       "required": "Este campo es obligatorio",
       "entity_required": "{entity} es obligatorio",
-      "restricted_entity": "{entity} está restringido"
+      "restricted_entity": "{entity} está restringido",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Actualizar enlace",
     "attach": "Adjuntar",

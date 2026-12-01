@@ -567,7 +567,8 @@
       },
       "required": "Bu alan gereklidir",
       "entity_required": "{entity} gereklidir",
-      "restricted_entity": "{entity} kısıtlanmıştır"
+      "restricted_entity": "{entity} kısıtlanmıştır",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Bağlantıyı güncelle",
     "attach": "Ekle",

@@ -567,7 +567,8 @@
       },
       "required": "Acest câmp este obligatoriu",
       "entity_required": "{entity} este obligatoriu",
-      "restricted_entity": "{entity} este restricționat"
+      "restricted_entity": "{entity} este restricționat",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Actualizează link-ul",
     "attach": "Atașează",

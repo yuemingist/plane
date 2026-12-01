@@ -567,7 +567,8 @@
       },
       "required": "この項目は必須です",
       "entity_required": "{entity}は必須です",
-      "restricted_entity": "{entity} は制限されています"
+      "restricted_entity": "{entity} は制限されています",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "リンクを更新",
     "attach": "添付",

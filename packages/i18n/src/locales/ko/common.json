@@ -567,7 +567,8 @@
       },
       "required": "이 필드는 필수입니다",
       "entity_required": "{entity}가 필요합니다",
-      "restricted_entity": "{entity}은(는) 제한되어 있습니다"
+      "restricted_entity": "{entity}은(는) 제한되어 있습니다",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "링크 업데이트",
     "attach": "첨부",

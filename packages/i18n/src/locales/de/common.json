@@ -567,7 +567,8 @@
       },
       "required": "Dieses Feld ist erforderlich",
       "entity_required": "{entity} ist erforderlich",
-      "restricted_entity": "{entity} ist eingeschränkt"
+      "restricted_entity": "{entity} ist eingeschränkt",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Link aktualisieren",
     "attach": "Anhängen",

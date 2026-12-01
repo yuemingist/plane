@@ -567,7 +567,8 @@
       },
       "required": "Dit veld is verplicht",
       "entity_required": "{entity} is verplicht",
-      "restricted_entity": "{entity} is beperkt"
+      "restricted_entity": "{entity} is beperkt",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Koppeling bijwerken",
     "attach": "Bijvoegen",

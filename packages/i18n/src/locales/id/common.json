@@ -567,7 +567,8 @@
       },
       "required": "Bidang ini diperlukan",
       "entity_required": "{entity} diperlukan",
-      "restricted_entity": "{entity} dibatasi"
+      "restricted_entity": "{entity} dibatasi",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Perbarui tautan",
     "attach": "Lampirkan",

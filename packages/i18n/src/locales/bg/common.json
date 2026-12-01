@@ -567,7 +567,8 @@
       },
       "required": "Това поле е задължително",
       "entity_required": "{entity} е задължително",
-      "restricted_entity": "{entity} е с ограничен достъп"
+      "restricted_entity": "{entity} е с ограничен достъп",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Обнови връзката",
     "attach": "Прикачи",

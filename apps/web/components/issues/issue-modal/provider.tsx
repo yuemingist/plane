@@ -9,7 +9,7 @@ import { observer } from "mobx-react";
 import { DEFAULT_WORK_ITEM_FORM_VALUES } from "@plane/constants";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
-import type { ISearchIssueResponse, TIssue } from "@plane/types";
+import type { ISearchIssueResponse, TIssue, TIssuePropertyValueErrors } from "@plane/types";
 import { IssueModalContext } from "@/components/issues/issue-modal/context";
 import type { THandleTemplateChangeProps } from "@/components/issues/issue-modal/context";
 import { isTemplateStaleError } from "@/components/settings/projects/issue-templates/template-utils";
@@ -33,6 +33,7 @@ export const IssueModalProvider = observer(function IssueModalProvider(props: TI
   const [selectedParentIssue, setSelectedParentIssue] = useState<ISearchIssueResponse | null>(null);
   const [workItemTemplateId, setWorkItemTemplateId] = useState<string | null>(initialTemplateId ?? null);
   const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
+  const [issuePropertyValueErrors, setIssuePropertyValueErrors] = useState<TIssuePropertyValueErrors>({});
 
   // store hooks
   const { projectsWithCreatePermissions } = useUser();
@@ -107,8 +108,8 @@ export const IssueModalProvider = observer(function IssueModalProvider(props: TI
         setSelectedParentIssue,
         issuePropertyValues: {},
         setIssuePropertyValues: () => {},
-        issuePropertyValueErrors: {},
-        setIssuePropertyValueErrors: () => {},
+        issuePropertyValueErrors,
+        setIssuePropertyValueErrors,
         // default work item type of the project (B-4: the create modal preselects it)
         getIssueTypeIdOnProjectChange: (projectId) => getDefaultType(projectId)?.id ?? null,
         getActiveAdditionalPropertiesLength: () => 0,
@@ -116,6 +117,7 @@ export const IssueModalProvider = observer(function IssueModalProvider(props: TI
         // Step02 段 2：自定义属性值落库——create/update 成功后把弹窗暂存的
         // draftValues 批量 upsert（空值清空），随后清空暂存区
         handleCreateUpdatePropertyValues: async ({ issueId, projectId, workspaceSlug }) => {
+          setIssuePropertyValueErrors({});
           const draftValues = issuePropertyStore.draftValues;
           if (!draftValues || Object.keys(draftValues).length === 0 || !issueId || !projectId || !workspaceSlug) {
             return;

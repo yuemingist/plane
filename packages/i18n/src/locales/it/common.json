@@ -567,7 +567,8 @@
       },
       "required": "Questo campo è obbligatorio",
       "entity_required": "{entity} è obbligatorio",
-      "restricted_entity": "{entity} è limitato"
+      "restricted_entity": "{entity} è limitato",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Aggiorna link",
     "attach": "Allega",

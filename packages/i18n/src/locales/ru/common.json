@@ -567,7 +567,8 @@
       },
       "required": "Это поле обязательно",
       "entity_required": "{entity} обязательно",
-      "restricted_entity": "{entity} ограничен"
+      "restricted_entity": "{entity} ограничен",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "обновить ссылку",
     "attach": "Прикрепить",

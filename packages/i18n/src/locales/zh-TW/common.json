@@ -567,7 +567,8 @@
       },
       "required": "此欄位為必填",
       "entity_required": "{entity} 為必填",
-      "restricted_entity": "{entity}已被限制"
+      "restricted_entity": "{entity}已被限制",
+      "required_properties_missing": "缺少必填屬性"
     },
     "update_link": "更新連結",
     "attach": "附加",

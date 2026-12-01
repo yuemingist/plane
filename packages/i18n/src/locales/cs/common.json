@@ -567,7 +567,8 @@
       },
       "required": "Toto pole je povinné",
       "entity_required": "{entity} je povinná",
-      "restricted_entity": "{entity} je omezen"
+      "restricted_entity": "{entity} je omezen",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Aktualizovat odkaz",
     "attach": "Připojit",
