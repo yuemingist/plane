@@ -158,6 +158,10 @@ def test_normal_patch_preserves_association_committed_since_read(session_client,
     monkeypatch.setattr(issue_view, "save_issue_from_patch", race)
     for task in (issue_view.issue_activity, issue_view.model_activity, issue_view.issue_description_version_task):
         monkeypatch.setattr(task, "delay", lambda **kwargs: None)
-    response = session_client.patch(f"{base(project)}issues/{issue.id}/", {"name": "Edited"}, format="json")
+    response = session_client.patch(
+        f"{base(project)}issues/{issue.id}/",
+        {"name": "Edited", "milestone": None},
+        format="json",
+    )
     assert response.status_code == 204
     assert session_client.get(associate(project, issue)).json() == {"milestone_id": str(milestone.id)}

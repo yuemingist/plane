@@ -122,6 +122,7 @@ class IssueCreateSerializer(BaseSerializer):
             "deleted_at",
             "archived_at",
             "sequence_id",
+            "milestone",
         ]
 
     def get_fields(self):
@@ -788,6 +789,7 @@ class IssueStateSerializer(DynamicBaseSerializer):
     class Meta:
         model = Issue
         fields = "__all__"
+        read_only_fields = ["milestone"]
 
 
 class IssueIntakeSerializer(DynamicBaseSerializer):
