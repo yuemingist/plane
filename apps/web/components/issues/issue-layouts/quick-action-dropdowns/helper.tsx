@@ -15,6 +15,7 @@ import {
   LinkOutline,
   NewTabOutline,
   RestoreOutline,
+  TransferWorkItemOutline,
 } from "@makeplane/propel/icons";
 // plane imports
 import { useTranslation } from "@plane/i18n";
@@ -106,6 +107,8 @@ export interface MenuItemFactoryProps {
   setDeleteIssueModal: (open: boolean) => void;
   setArchiveIssueModal?: (open: boolean) => void;
   setDuplicateWorkItemModal?: (open: boolean) => void;
+  setCopyToProjectModal?: (open: boolean) => void;
+  setTransferToProjectModal?: (open: boolean) => void;
   handleRemoveFromView?: () => void;
   handleRestore?: () => Promise<void>;
   // External handlers
@@ -215,6 +218,8 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     setDeleteIssueModal,
     setArchiveIssueModal,
     setDuplicateWorkItemModal,
+    setCopyToProjectModal,
+    setTransferToProjectModal,
     handleRemoveFromView,
   } = props;
 
@@ -317,6 +322,26 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     shouldRender: isDeletingAllowed,
   });
 
+  const createCopyToProjectMenuItem = (): TContextMenuItem => ({
+    key: "copy-to-project",
+    title: t("bulk_operations.toolbar.actions.copy_to_project"),
+    icon: CopyOutline,
+    action: () => {
+      setCopyToProjectModal?.(true);
+    },
+    shouldRender: isEditingAllowed && !!setCopyToProjectModal,
+  });
+
+  const createTransferToProjectMenuItem = (): TContextMenuItem => ({
+    key: "transfer-to-project",
+    title: t("bulk_operations.toolbar.actions.transfer_to_project"),
+    icon: TransferWorkItemOutline,
+    action: () => {
+      setTransferToProjectModal?.(true);
+    },
+    shouldRender: isEditingAllowed && !!setTransferToProjectModal,
+  });
+
   return {
     ...actionHandlers,
     createEditMenuItem,
@@ -324,6 +349,8 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     createOpenInNewTabMenuItem,
     createCopyLinkMenuItem,
     createCopyBranchNameMenuItem,
+    createCopyToProjectMenuItem,
+    createTransferToProjectMenuItem,
     createRemoveFromCycleMenuItem,
     createRemoveFromModuleMenuItem,
     createArchiveMenuItem,
@@ -340,6 +367,8 @@ export const useProjectIssueMenuItems = (props: MenuItemFactoryProps): TContextM
     () => [
       factory.createEditMenuItem(),
       factory.createCopyMenuItem(),
+      factory.createCopyToProjectMenuItem(),
+      factory.createTransferToProjectMenuItem(),
       factory.createOpenInNewTabMenuItem(),
       factory.createCopyLinkMenuItem(),
       factory.createArchiveMenuItem(),
@@ -355,6 +384,8 @@ export const useWorkItemDetailMenuItems = (props: MenuItemFactoryProps): TContex
   return useMemo(
     () => [
       factory.createCopyMenuItem(props.workspaceSlug),
+      factory.createCopyToProjectMenuItem(),
+      factory.createTransferToProjectMenuItem(),
       factory.createOpenInNewTabMenuItem(),
       factory.createCopyBranchNameMenuItem(),
       factory.createArchiveMenuItem(),

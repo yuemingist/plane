@@ -429,7 +429,10 @@
         "state": "State",
         "priority": "Priority",
         "assignees": "Assignees",
-        "labels": "Labels"
+        "labels": "Labels",
+        "dates": "改日期",
+        "copy_to_project": "複製到專案…",
+        "transfer_to_project": "轉移到專案…"
       },
       "apply": "Apply",
       "clear_values": "Clear",
@@ -441,6 +444,24 @@
         "not_found": "Not found",
         "forbidden": "Permission denied",
         "update_failed": "Update failed"
+      },
+      "target_project": "目標專案",
+      "copy_modal": {
+        "title": "複製到專案",
+        "description": "副本標題將自動新增後綴，標籤與負責人將依目標專案重對應，附件、評論及子工作項不會複製。",
+        "submit": "確認複製",
+        "success": "已複製 {count} 個工作項",
+        "partial_failure": "成功複製 {updated} 項，失敗 {failed} 項：{details}",
+        "all_failed": "複製失敗 {failed} 項：{details}"
+      },
+      "transfer_modal": {
+        "title": "轉移到專案",
+        "description": "狀態將依狀態組重對應到目標專案，關聯週期與模組不會隨遷，子工作項將隨父工作項一同轉移。",
+        "submit": "確認轉移",
+        "no_targets": "暫無可轉移的其他專案",
+        "success": "已轉移 {count} 個工作項",
+        "partial_failure": "成功轉移 {updated} 項，失敗 {failed} 項：{details}",
+        "all_failed": "轉移失敗 {failed} 項：{details}"
       }
     }
   },

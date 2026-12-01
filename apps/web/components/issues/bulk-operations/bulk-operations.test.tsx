@@ -4,12 +4,21 @@
  * See the LICENSE file for details.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TIssue } from "@plane/types";
 import { computeShiftSelectionRange, type TSelectionHelper } from "@/hooks/use-multiple-select";
-import { buildBulkEditPayload, formatBulkEditFailureDetails } from "./bulk-edit.utils";
+import { useProjectIssueMenuItems } from "../issue-layouts/quick-action-dropdowns/helper";
+import {
+  buildBulkCopyPayload,
+  buildBulkEditPayload,
+  buildTransferIssuesPayload,
+  formatBulkEditFailureDetails,
+} from "./bulk-edit.utils";
 
 const bulkEditIssuesMock = vi.fn();
+const bulkCopyIssuesMock = vi.fn();
+const transferIssuesMock = vi.fn();
 const setToastMock = vi.fn();
 const clearSelectionMock = vi.fn();
 const selectAllCurrentPageMock = vi.fn();
@@ -54,6 +63,8 @@ vi.mock("@/hooks/store/use-issues", () => ({
   useIssues: () => ({
     issues: {
       bulkEditIssues: bulkEditIssuesMock,
+      bulkCopyIssues: bulkCopyIssuesMock,
+      transferIssues: transferIssuesMock,
     },
     issueMap: {
       "issue-1": { id: "issue-1", name: "任务一", sequence_id: 1, project_id: "proj-1" },
@@ -83,7 +94,14 @@ vi.mock("@/hooks/store/use-label", () => ({
 
 vi.mock("@/hooks/store/use-project", () => ({
   useProject: () => ({
+    workspaceProjectIds: ["proj-1", "proj-2"],
     getProjectIdentifierById: () => "WEB",
+    getPartialProjectById: (id: string) =>
+      id === "proj-1"
+        ? { id: "proj-1", name: "Web App", identifier: "WEB", member_role: 20 }
+        : id === "proj-2"
+          ? { id: "proj-2", name: "Mobile App", identifier: "MOB", member_role: 15 }
+          : undefined,
   }),
 }));
 
@@ -110,6 +128,8 @@ const createSelectionHelpers = (disabled = false): TSelectionHelper => ({
 describe("M2-T2 批量整理选择、契约 B Payload 与失败提示", () => {
   beforeEach(() => {
     bulkEditIssuesMock.mockReset();
+    bulkCopyIssuesMock.mockReset();
+    transferIssuesMock.mockReset();
     setToastMock.mockReset();
     clearSelectionMock.mockReset();
     selectAllCurrentPageMock.mockReset();
@@ -177,5 +197,112 @@ describe("M2-T2 批量整理选择、契约 B Payload 与失败提示", () => {
       })
     );
     expect(clearSelectionMock).not.toHaveBeenCalled();
+  });
+
+  it("支持批量改日期（设置与清空 null），并正确构造复制与转移 Payload", async () => {
+    expect(buildBulkEditPayload(["i1"], { start_date: null, target_date: null })).toEqual({
+      issue_ids: ["i1"],
+      fields: { start_date: null, target_date: null },
+    });
+    expect(buildBulkCopyPayload(["i1", "i1", "i2"], "proj-2")).toEqual({
+      issue_ids: ["i1", "i2"],
+      target_project_id: "proj-2",
+    });
+    expect(buildTransferIssuesPayload(["i1", "i2"], "proj-2")).toEqual({
+      issue_ids: ["i1", "i2"],
+      target_project_id: "proj-2",
+    });
+
+    bulkEditIssuesMock.mockResolvedValue({ updated: 2, failed: [] });
+    render(<IssueBulkOperationsRoot selectionHelpers={createSelectionHelpers(false)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "bulk_operations.toolbar.actions.dates" }));
+    fireEvent.change(screen.getByLabelText("common.start_date"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("common.due_date"), { target: { value: "2026-12-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "bulk_operations.toolbar.apply" }));
+
+    await waitFor(() =>
+      expect(bulkEditIssuesMock).toHaveBeenCalledWith("demo-ws", "proj-1", {
+        issue_ids: ["issue-1", "issue-2"],
+        fields: { start_date: "2026-12-01", target_date: "2026-12-15" },
+      })
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "bulk_operations.toolbar.actions.dates" }));
+    fireEvent.click(screen.getByRole("button", { name: "bulk_operations.toolbar.clear_values" }));
+
+    await waitFor(() =>
+      expect(bulkEditIssuesMock).toHaveBeenLastCalledWith("demo-ws", "proj-1", {
+        issue_ids: ["issue-1", "issue-2"],
+        fields: { start_date: null, target_date: null },
+      })
+    );
+  });
+
+  it("复制到项目与转移到项目弹窗展示说明文案、提交契约 Payload、展示逐项失败并按角色控制菜单可见性", async () => {
+    bulkCopyIssuesMock.mockResolvedValue({
+      created: [{ source_id: "issue-1", new_issue_id: "copy-1", sequence_id: 101 }],
+      failed: [],
+    });
+    transferIssuesMock.mockResolvedValue({
+      transferred: 0,
+      failed: [{ issue_id: "issue-2", reason: "forbidden" }],
+    });
+
+    render(<IssueBulkOperationsRoot selectionHelpers={createSelectionHelpers(false)} />);
+
+    // Copy to project modal
+    fireEvent.click(screen.getByRole("button", { name: "bulk_operations.toolbar.actions.copy_to_project" }));
+    const copyDialog = within(screen.getByRole("dialog"));
+    expect(copyDialog.getByText("bulk_operations.toolbar.copy_modal.description")).toBeTruthy();
+    fireEvent.change(copyDialog.getByLabelText("bulk_operations.toolbar.target_project"), {
+      target: { value: "proj-2" },
+    });
+    fireEvent.click(copyDialog.getByRole("button", { name: "bulk_operations.toolbar.copy_modal.submit" }));
+
+    await waitFor(() =>
+      expect(bulkCopyIssuesMock).toHaveBeenCalledWith("demo-ws", "proj-1", {
+        issue_ids: ["issue-1", "issue-2"],
+        target_project_id: "proj-2",
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Transfer to project modal -> excludes current project proj-1 and displays failed items
+    fireEvent.click(screen.getByRole("button", { name: "bulk_operations.toolbar.actions.transfer_to_project" }));
+    const transferDialog = within(screen.getByRole("dialog"));
+    expect(transferDialog.getByText("bulk_operations.toolbar.transfer_modal.description")).toBeTruthy();
+    const targetSelect = transferDialog.getByLabelText("bulk_operations.toolbar.target_project") as HTMLSelectElement;
+    expect(Array.from(targetSelect.options).map((o) => o.value)).toEqual(["proj-2"]);
+
+    fireEvent.click(transferDialog.getByRole("button", { name: "bulk_operations.toolbar.transfer_modal.submit" }));
+    await waitFor(() =>
+      expect(transferIssuesMock).toHaveBeenCalledWith("demo-ws", "proj-1", {
+        issue_ids: ["issue-1", "issue-2"],
+        target_project_id: "proj-2",
+      })
+    );
+
+    expect(await transferDialog.findByText(/WEB-2 任务二: forbidden/)).toBeTruthy();
+
+    // Row-level menu visibility respects ADMIN/MEMBER vs GUEST
+    const baseMenuProps = {
+      issue: { id: "issue-1", project_id: "proj-1", name: "Task", state_id: "s1" } as TIssue,
+      workspaceSlug: "demo-ws",
+      isEditingAllowed: false,
+      isDeletingAllowed: false,
+      setIssueToEdit: vi.fn(),
+      setCreateUpdateIssueModal: vi.fn(),
+      setDeleteIssueModal: vi.fn(),
+      setCopyToProjectModal: vi.fn(),
+      setTransferToProjectModal: vi.fn(),
+    };
+    const guestMenu = renderHook(() => useProjectIssueMenuItems(baseMenuProps));
+    expect(guestMenu.result.current.find((i) => i.key === "copy-to-project")?.shouldRender).toBe(false);
+    expect(guestMenu.result.current.find((i) => i.key === "transfer-to-project")?.shouldRender).toBe(false);
+
+    const memberMenu = renderHook(() => useProjectIssueMenuItems({ ...baseMenuProps, isEditingAllowed: true }));
+    expect(memberMenu.result.current.find((i) => i.key === "copy-to-project")?.shouldRender).toBe(true);
+    expect(memberMenu.result.current.find((i) => i.key === "transfer-to-project")?.shouldRender).toBe(true);
   });
 });

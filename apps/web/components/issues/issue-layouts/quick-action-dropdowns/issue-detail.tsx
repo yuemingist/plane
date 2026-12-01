@@ -34,6 +34,8 @@ import { useProjectState } from "@/hooks/store/use-project-state";
 import { useUserPermissions } from "@/hooks/store/user";
 // helper
 import { ArchiveIssueModal } from "../../archive-issue-modal";
+import type { TBulkCopyTransferMode } from "../../bulk-operations/copy-transfer-modal";
+import { BulkCopyTransferModal } from "../../bulk-operations/copy-transfer-modal";
 import { DeleteIssueModal } from "../../delete-issue-modal";
 import { CreateUpdateIssueModal } from "../../issue-modal/modal";
 import type { IQuickActionProps } from "../list/list-view-types";
@@ -75,9 +77,10 @@ export const WorkItemDetailQuickActions = observer(function WorkItemDetailQuickA
   const [deleteIssueModal, setDeleteIssueModal] = useState(false);
   const [archiveIssueModal, setArchiveIssueModal] = useState(false);
   const [_, setDuplicateWorkItemModal] = useState(false);
+  const [copyTransferMode, setCopyTransferMode] = useState<TBulkCopyTransferMode | null>(null);
   // store hooks
   const { allowPermissions } = useUserPermissions();
-  const { issuesFilter } = useIssues(EIssuesStoreType.PROJECT);
+  const { issues, issuesFilter } = useIssues(EIssuesStoreType.PROJECT);
   const { getStateById } = useProjectState();
   const { getProjectIdentifierById } = useProject();
   // derived values
@@ -150,6 +153,8 @@ export const WorkItemDetailQuickActions = observer(function WorkItemDetailQuickA
     setDeleteIssueModal: customDeleteAction,
     setArchiveIssueModal: customArchiveAction,
     setDuplicateWorkItemModal: customDuplicateAction,
+    setCopyToProjectModal: (open) => setCopyTransferMode(open ? "copy" : null),
+    setTransferToProjectModal: (open) => setCopyTransferMode(open ? "transfer" : null),
     handleDelete: customDeleteAction,
     handleUpdate,
     handleArchive: customArchiveAction,
@@ -234,6 +239,21 @@ export const WorkItemDetailQuickActions = observer(function WorkItemDetailQuickA
         storeType={EIssuesStoreType.PROJECT}
         fetchIssueDetails={false}
       />
+      {copyTransferMode && workspaceSlug && issue.project_id && (
+        <BulkCopyTransferModal
+          isOpen
+          mode={copyTransferMode}
+          workspaceSlug={workspaceSlug.toString()}
+          projectId={issue.project_id}
+          issueIds={[issue.id]}
+          getIssueDisplayLabel={() =>
+            `${projectIdentifier && issue.sequence_id ? `${projectIdentifier}-${issue.sequence_id} ` : ""}${issue.name}`.trim()
+          }
+          onCopyIssues={issues.bulkCopyIssues}
+          onTransferIssues={issues.transferIssues}
+          onClose={() => setCopyTransferMode(null)}
+        />
+      )}
 
       <ContextMenu parentRef={parentRef} items={CONTEXT_MENU_ITEMS} />
       <Menu>

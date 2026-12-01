@@ -429,7 +429,10 @@
         "state": "改状态",
         "priority": "改优先级",
         "assignees": "改负责人",
-        "labels": "改标签"
+        "labels": "改标签",
+        "dates": "改日期",
+        "copy_to_project": "复制到项目…",
+        "transfer_to_project": "转移到项目…"
       },
       "apply": "应用",
       "clear_values": "清空",
@@ -441,6 +444,24 @@
         "not_found": "工作项不存在或已删除",
         "forbidden": "无权修改该工作项",
         "update_failed": "更新失败"
+      },
+      "target_project": "目标项目",
+      "copy_modal": {
+        "title": "复制到项目",
+        "description": "副本标题将自动添加后缀，标签与负责人将按目标项目重映射，附件、评论及子工作项不会复制。",
+        "submit": "确认复制",
+        "success": "已复制 {count} 个工作项",
+        "partial_failure": "成功复制 {updated} 项，失败 {failed} 项：{details}",
+        "all_failed": "复制失败 {failed} 项：{details}"
+      },
+      "transfer_modal": {
+        "title": "转移到项目",
+        "description": "状态将按状态组重映射到目标项目，关联周期与模块不会随迁，子工作项将随父工作项一同转移。",
+        "submit": "确认转移",
+        "no_targets": "暂无可转移的其他项目",
+        "success": "已转移 {count} 个工作项",
+        "partial_failure": "成功转移 {updated} 项，失败 {failed} 项：{details}",
+        "all_failed": "转移失败 {failed} 项：{details}"
       }
     }
   },
