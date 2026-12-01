@@ -14,6 +14,7 @@ import {
   IntakeOutline,
   ModuleOutline,
   PagesOutline,
+  TimeTrackingOutline,
   ViewsOutline,
   WorkItemsOutline,
 } from "@makeplane/propel/icons";
@@ -92,6 +93,16 @@ export const useNavigationItems = ({
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
         shouldRender: !!project?.cycle_view,
         sortOrder: 3,
+      },
+      {
+        i18n_key: "sidebar.time_logs",
+        key: "time_logs",
+        name: "Time logs",
+        href: `/${workspaceSlug}/projects/${projectId}/time-logs`,
+        icon: TimeTrackingOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: !!project?.is_time_tracking_enabled,
+        sortOrder: 3.5,
       },
       {
         i18n_key: "sidebar.modules",

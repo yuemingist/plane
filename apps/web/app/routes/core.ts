@@ -143,6 +143,13 @@ export const coreRoutes: RouteConfigEntry[] = [
               "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/issues/(list)/page.tsx"
             ),
           ]),
+          // Project Time Logs
+          layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/time-logs/layout.tsx", [
+            route(
+              ":workspaceSlug/projects/:projectId/time-logs",
+              "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/time-logs/page.tsx"
+            ),
+          ]),
           // Project Epics List
           layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/epics/(list)/layout.tsx", [
             route(

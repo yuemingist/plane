@@ -532,5 +532,26 @@
       "label": "史诗标题",
       "required": "史诗标题为必填项"
     }
+  },
+  "project_time_logs": {
+    "title": "项目工时",
+    "member_filter": "负责人",
+    "all_members": "全部成员",
+    "view_by_member": "按成员",
+    "view_by_day": "按日期",
+    "entries_count": "条目数",
+    "member": "负责人",
+    "work_item": "工作项",
+    "duration": "时长",
+    "duration_minutes": "时长（分钟）",
+    "notes": "备注",
+    "export_csv": "导出 CSV",
+    "disabled_title": "未开启时间跟踪",
+    "disabled_description": "请在项目设置中开启时间跟踪功能后再查看项目工时。",
+    "open_settings": "前往项目设置",
+    "empty_title": "暂无符合条件的工时记录",
+    "empty_description": "当前日期范围与负责人筛选条件下暂无工时记录。",
+    "entries_summary": "{count} 条记录",
+    "csv_filename": "工时明细-{date}.csv"
   }
 }
