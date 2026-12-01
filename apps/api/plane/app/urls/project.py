@@ -9,6 +9,7 @@ from plane.app.views.issue.template import (
     IssueTemplateCollectionEndpoint,
     IssueTemplateDetailEndpoint,
 )
+from plane.app.views.issue.sla import ProjectSLAPolicyEndpoint
 from plane.app.views.milestone import MilestoneCollectionEndpoint, MilestoneDetailEndpoint
 from plane.app.views.project.overview import ProjectOverviewEndpoint
 
@@ -30,6 +31,11 @@ from plane.app.views import (
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/sla/",
+        ProjectSLAPolicyEndpoint.as_view(),
+        name="project-sla-policy",
+    ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issue-templates/",
         IssueTemplateCollectionEndpoint.as_view(),

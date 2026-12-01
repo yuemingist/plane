@@ -11,16 +11,18 @@ from rest_framework.response import Response
 
 # Module imports
 from plane.app.views.base import BaseAPIView
-from plane.db.models import Cycle
+from plane.db.models import Cycle, ProjectMember
+from plane.app.views.workspace.active_cycles import cycle_progress
 from plane.app.permissions import WorkspaceViewerPermission
 from plane.app.serializers.cycle import CycleSerializer
+from plane.utils.cycle_schedule import status_queryset
 
 
 class WorkspaceCyclesEndpoint(BaseAPIView):
     permission_classes = [WorkspaceViewerPermission]
 
     def get(self, request, slug):
-        cycles = (
+        cycles = status_queryset(
             Cycle.objects.filter(
                 workspace__slug=slug,
                 project__project_projectmember__member=request.user,
@@ -105,5 +107,22 @@ class WorkspaceCyclesEndpoint(BaseAPIView):
             .order_by(self.kwargs.get("order_by", "-created_at"))
             .distinct()
         )
+        cycles = list(cycles)
+        restricted_ids = set(
+            ProjectMember.objects.filter(
+                member=request.user,
+                workspace__slug=slug,
+                is_active=True,
+                role=5,
+                project__guest_view_all_features=False,
+            ).values_list("project_id", flat=True)
+        )
+        restricted = [cycle for cycle in cycles if cycle.project_id in restricted_ids]
+        progress = cycle_progress([cycle.id for cycle in restricted], request.user)
+        for cycle in restricted:
+            cycle.progress_snapshot = {}
+            for key in ("total", "backlog", "unstarted", "started", "completed", "cancelled"):
+                field = f"{key}_issues"
+                setattr(cycle, field, progress.get(cycle.id, {}).get(field, 0))
         serializer = CycleSerializer(cycles, many=True).data
         return Response(serializer, status=status.HTTP_200_OK)

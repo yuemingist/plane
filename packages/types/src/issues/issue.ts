@@ -11,6 +11,7 @@ import type { TIssueAttachment } from "./issue_attachment";
 import type { TIssueLink } from "./issue_link";
 import type { TIssueReaction, IIssuePublicReaction, IPublicVote } from "./issue_reaction";
 import type { TIssueRelationTypes } from "./issue_relation";
+import type { TSLAStatus } from "../sla";
 
 export enum EIssueLayoutTypes {
   LIST = "list",
@@ -105,6 +106,7 @@ export type TIssue = TBaseIssue & {
   // sourceIssueId is used to store the original issue id when creating a copy of an issue. Used in cloning property values. It is not a part of the API response.
   sourceIssueId?: string;
   state__group?: TStateGroups | null;
+  sla_status?: TSLAStatus | null;
 };
 
 export type TIssueMap = {

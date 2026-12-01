@@ -20,6 +20,7 @@ import { ActiveCycleRoot } from "../active-cycle/root";
 export interface ICyclesList {
   completedCycleIds: string[];
   upcomingCycleIds?: string[] | undefined;
+  activeCycleIds?: string[] | undefined;
   cycleIds: string[];
   workspaceSlug: string;
   projectId: string;
@@ -27,7 +28,15 @@ export interface ICyclesList {
 }
 
 export const CyclesList = observer(function CyclesList(props: ICyclesList) {
-  const { completedCycleIds, upcomingCycleIds, cycleIds, workspaceSlug, projectId, isArchived = false } = props;
+  const {
+    completedCycleIds,
+    upcomingCycleIds,
+    activeCycleIds,
+    cycleIds,
+    workspaceSlug,
+    projectId,
+    isArchived = false,
+  } = props;
   const { t } = useTranslation();
   // states
   const [isUpcomingExpanded, setIsUpcomingExpanded] = useState(true);
@@ -42,7 +51,19 @@ export const CyclesList = observer(function CyclesList(props: ICyclesList) {
           </>
         ) : (
           <>
-            <ActiveCycleRoot workspaceSlug={workspaceSlug} projectId={projectId} />
+            {activeCycleIds && activeCycleIds.length > 0 ? (
+              activeCycleIds.map((activeCycleId, index) => (
+                <ActiveCycleRoot
+                  key={activeCycleId}
+                  workspaceSlug={workspaceSlug}
+                  projectId={projectId}
+                  cycleId={activeCycleId}
+                  showHeader={index === 0}
+                />
+              ))
+            ) : (
+              <ActiveCycleRoot workspaceSlug={workspaceSlug} projectId={projectId} />
+            )}
 
             {upcomingCycleIds && (
               <Collapsible.Root

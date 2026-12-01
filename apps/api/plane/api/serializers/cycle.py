@@ -9,10 +9,10 @@ from rest_framework import serializers
 # Module imports
 from .base import BaseSerializer
 from plane.db.models import Cycle, CycleIssue, User, Project
-from plane.utils.timezone_converter import convert_to_utc
+from plane.utils.cycle_schedule import CycleScheduleWriteMixin, cycle_status, rollover_payload
 
 
-class CycleCreateSerializer(BaseSerializer):
+class CycleCreateSerializer(CycleScheduleWriteMixin, BaseSerializer):
     """
     Serializer for creating cycles with timezone handling and date validation.
 
@@ -73,23 +73,6 @@ class CycleCreateSerializer(BaseSerializer):
             raise serializers.ValidationError("Project not found")
         if not project.cycle_view:
             raise serializers.ValidationError("Cycles are not enabled for this project")
-        if (
-            data.get("start_date", None) is not None
-            and data.get("end_date", None) is not None
-            and data.get("start_date", None) > data.get("end_date", None)
-        ):
-            raise serializers.ValidationError("Start date cannot exceed end date")
-
-        if data.get("start_date", None) is not None and data.get("end_date", None) is not None:
-            data["start_date"] = convert_to_utc(
-                date=str(data.get("start_date").date()),
-                project_id=project_id,
-                is_start_date=True,
-            )
-            data["end_date"] = convert_to_utc(
-                date=str(data.get("end_date", None).date()),
-                project_id=project_id,
-            )
 
         # Create, or an explicit null on update, assigns the requester; an update that omits it keeps the owner.
         if not data.get("owned_by") and (self.instance is None or "owned_by" in data):
@@ -130,6 +113,18 @@ class CycleSerializer(BaseSerializer):
     total_estimates = serializers.FloatField(read_only=True)
     completed_estimates = serializers.FloatField(read_only=True)
     started_estimates = serializers.FloatField(read_only=True)
+    status = serializers.SerializerMethodField()
+    rollover = serializers.SerializerMethodField()
+    progress_snapshot = serializers.SerializerMethodField()
+
+    def get_progress_snapshot(self, cycle):
+        return {} if self.context.get("restricted_cycle_reader") else cycle.progress_snapshot
+
+    def get_status(self, cycle):
+        return getattr(cycle, "status", None) or cycle_status(cycle)
+
+    def get_rollover(self, cycle):
+        return rollover_payload(cycle)
 
     class Meta:
         model = Cycle

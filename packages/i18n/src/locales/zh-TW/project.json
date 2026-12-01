@@ -134,6 +134,31 @@
         "title": "尚無已封存的週期",
         "description": "為了整理您的專案，可以封存已完成的週期。一旦封存，您可以在這裡找到它們。"
       }
+    },
+    "lifecycle": {
+      "start": "啟動週期",
+      "starting": "啟動中...",
+      "complete": "完成週期",
+      "completing": "完成中...",
+      "rollover_action": "補滾動未完成項",
+      "complete_modal_title": "完成週期「{name}」",
+      "rollover_modal_title": "補滾動「{name}」的未完成工作項",
+      "complete_modal_description": "提前結束目前週期，原計畫日期將保留。",
+      "rollover_modal_description": "將此已完成週期的未完成工作項一次性滾動至目標週期。",
+      "rollover_checkbox": "滾動未完成項到下一週期",
+      "target_cycle_label": "目標週期",
+      "target_auto_earliest": "最早未來週期（預設）",
+      "no_rollover_target": "暫無可用的未來週期或並行週期作為滾動目標。",
+      "select_target_required": "請選擇一個可用的目標週期。",
+      "start_success": "週期已啟動。",
+      "complete_success": "週期已完成。",
+      "complete_rollover_success": "週期已完成，已移動 {count} 個未完成工作項。",
+      "rollover_only_success": "已將 {count} 個未完成工作項滾動至目標週期。",
+      "error_not_startable": "僅支援啟動包含起訖日期的即將開始週期。",
+      "error_not_completable": "目前週期狀態不可完成。",
+      "error_rollover_target_unavailable": "未找到符合條件的滾動目標週期。",
+      "error_already_rolled": "此週期已完成過未完成項滾動，不可重複更改目標。",
+      "error_date_overlap": "週期日期與其他週期重疊，請調整日期或開啟並行週期。"
     }
   },
   "project_views": {

@@ -338,7 +338,12 @@
         "short_title": "Cycles",
         "description": "Schedule work in flexible periods that adapt to this project's unique rhythm and pace.",
         "toggle_title": "Enable cycles",
-        "toggle_description": "Plan work in focused timeframes."
+        "toggle_description": "Plan work in focused timeframes.",
+        "parallel_toggle_title": "Allow parallel cycles",
+        "parallel_toggle_description": "Run multiple active or overlapping cycles at the same time in this project.",
+        "parallel_enable_success": "Parallel cycles enabled.",
+        "parallel_disable_success": "Parallel cycles disabled.",
+        "parallel_overlap_error": "Adjust overlapping active or future cycle dates before disabling parallel cycles."
       },
       "modules": {
         "title": "Modules",
@@ -531,6 +536,29 @@
           }
         }
       }
+    },
+    "sla": {
+      "label": "SLA",
+      "heading": "Service Level Agreements (SLA)",
+      "description": "Set response and resolution hour targets per priority for newly created project work items.",
+      "enable_label": "Enable SLA tracking",
+      "enable_hint": "Only applies to newly created or formally promoted work items; existing items stay unchanged.",
+      "revision_badge": "Policy rev {revision}",
+      "priority_column": "Priority",
+      "response_hours_column": "First response (hours)",
+      "resolution_hours_column": "Resolution (hours)",
+      "hours_placeholder": "Not tracked",
+      "priorities": {
+        "urgent": "Urgent",
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "none": "None"
+      },
+      "hours_validation_error": "Enter a whole number between 1 and 8760 hours, or leave blank.",
+      "admin_only_hint": "Only project admins can modify SLA targets.",
+      "save_success": "SLA settings updated.",
+      "save_failed": "Failed to save SLA settings."
     }
   }
 }

@@ -7,7 +7,10 @@ from .base import BaseSerializer
 from .issue import IssueExpandSerializer
 from plane.db.models import IntakeIssue, Issue, State, StateGroup
 from plane.utils.timezone_converter import snooze_day_start
+from plane.utils.issue_sla import enroll_issue_sla
+from django.db import transaction
 from rest_framework import serializers
+from django.utils import timezone
 
 
 class IssueForIntakeSerializer(BaseSerializer):
@@ -148,25 +151,30 @@ class IntakeIssueUpdateSerializer(BaseSerializer):
 
         return attrs
 
+    @transaction.atomic
     def update(self, instance, validated_data):
-        """
-        Update intake issue and transition associated issue state if accepted.
-        """
-
-        # Update the intake issue with validated data
+        accepting = validated_data.get("status") == 1
+        was_accepted = False
+        if accepting:
+            status = IntakeIssue.objects.select_for_update().values_list("status", flat=True).get(pk=instance.pk)
+            was_accepted = status == 1
         instance = super().update(instance, validated_data)
-
-        # If status is accepted (1), update the associated issue state from TRIAGE to default
-        if validated_data.get("status") == 1:
-            issue = instance.issue
-            if issue.state and issue.state.group == StateGroup.TRIAGE.value:
-                # Get the default project state
+        if accepting:
+            issue = (
+                Issue.objects.select_for_update(of=("self",))
+                .select_related("state")
+                .get(pk=instance.issue_id, project_id=instance.project_id, workspace_id=instance.workspace_id)
+            )
+            if issue.state and issue.state.group == StateGroup.TRIAGE:
                 default_state = State.objects.filter(
-                    workspace=instance.workspace, project=instance.project, default=True
+                    workspace_id=instance.workspace_id, project_id=instance.project_id, default=True
                 ).first()
-                if default_state:
-                    issue.state = default_state
-                    issue.save()
+                if not default_state:
+                    raise serializers.ValidationError({"status": "Cannot accept intake issue: No default state found"})
+                issue.state = default_state
+                issue.save(update_fields=["state", "updated_at", "updated_by"])
+            if not was_accepted:
+                enroll_issue_sla(issue, timezone.now())
         return instance
 
 

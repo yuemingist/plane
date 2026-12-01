@@ -12,6 +12,7 @@ import { EUserPermissions, EUserPermissionsLevel, SETTINGS_DOCS_URLS } from "@pl
 import { NotAuthorizedView } from "@/components/auth-screens/not-authorized-view";
 import { PageHead } from "@/components/core/page-title";
 import { ProjectSettingsFeatureControlItem } from "@/components/settings/project/content/feature-control-item";
+import { ParallelCyclesControlItem } from "@/components/project/settings/parallel-cycles-control";
 import { SettingsContentWrapper } from "@/components/settings/content-wrapper";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
@@ -47,7 +48,7 @@ function FeaturesCyclesSettingsPage({ params }: Route.ComponentProps) {
           description={t("project_settings.features.cycles.description")}
           docHref={SETTINGS_DOCS_URLS.cycles}
         />
-        <div className="mt-7">
+        <div className="mt-7 flex flex-col gap-4">
           <ProjectSettingsFeatureControlItem
             title={t("project_settings.features.cycles.toggle_title")}
             description={t("project_settings.features.cycles.toggle_description")}
@@ -55,6 +56,11 @@ function FeaturesCyclesSettingsPage({ params }: Route.ComponentProps) {
             projectId={projectId}
             value={!!currentProjectDetails?.cycle_view}
             workspaceSlug={workspaceSlug}
+          />
+          <ParallelCyclesControlItem
+            workspaceSlug={workspaceSlug}
+            projectId={projectId}
+            disabled={!canPerformProjectAdminActions}
           />
         </div>
       </section>

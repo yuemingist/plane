@@ -134,6 +134,31 @@
         "title": "Belum ada siklus yang diarsipkan",
         "description": "Untuk membersihkan proyek Anda, arsipkan siklus yang telah diselesaikan. Temukan di sini setelah diarsipkan."
       }
+    },
+    "lifecycle": {
+      "start": "Start cycle",
+      "starting": "Starting...",
+      "complete": "Complete cycle",
+      "completing": "Completing...",
+      "rollover_action": "Roll over items",
+      "complete_modal_title": "Complete {name}",
+      "rollover_modal_title": "Roll over incomplete work items from {name}",
+      "complete_modal_description": "End this cycle now. Planned dates will be preserved.",
+      "rollover_modal_description": "Move incomplete work items from this completed cycle once.",
+      "rollover_checkbox": "Roll over incomplete work items to next cycle",
+      "target_cycle_label": "Target cycle",
+      "target_auto_earliest": "Earliest upcoming cycle (default)",
+      "no_rollover_target": "No eligible upcoming or parallel cycle is available for rollover.",
+      "select_target_required": "Select an eligible destination cycle.",
+      "start_success": "Cycle started.",
+      "complete_success": "Cycle completed.",
+      "complete_rollover_success": "Completed cycle and moved {count} incomplete work items.",
+      "rollover_only_success": "Moved {count} incomplete work items to the target cycle.",
+      "error_not_startable": "Only upcoming cycles with start and end dates can be started.",
+      "error_not_completable": "This cycle cannot be completed in its current state.",
+      "error_rollover_target_unavailable": "No eligible target cycle was found for rollover.",
+      "error_already_rolled": "This cycle has already been rolled over.",
+      "error_date_overlap": "Cycle dates overlap with another cycle. Enable parallel cycles or adjust dates."
     }
   },
   "project_views": {

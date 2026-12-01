@@ -338,7 +338,12 @@
         "short_title": "週期",
         "description": "在靈活的時間段內安排工作，以適應該專案獨特的節奏和步調。",
         "toggle_title": "啟用週期",
-        "toggle_description": "在集中的時間段內規劃工作。"
+        "toggle_description": "在集中的時間段內規劃工作。",
+        "parallel_toggle_title": "允許並行週期",
+        "parallel_toggle_description": "允許此專案同時進行多個週期或重疊週期日期。",
+        "parallel_enable_success": "已開啟並行週期。",
+        "parallel_disable_success": "已關閉並行週期。",
+        "parallel_overlap_error": "存在日期重疊的進行中或未來週期，請先調整週期日期再關閉並行週期。"
       },
       "modules": {
         "title": "模組",
@@ -531,6 +536,29 @@
           }
         }
       }
+    },
+    "sla": {
+      "label": "SLA",
+      "heading": "Service Level Agreements (SLA)",
+      "description": "Set response and resolution hour targets per priority for newly created project work items.",
+      "enable_label": "Enable SLA tracking",
+      "enable_hint": "Only applies to newly created or formally promoted work items; existing items stay unchanged.",
+      "revision_badge": "Policy rev {revision}",
+      "priority_column": "Priority",
+      "response_hours_column": "First response (hours)",
+      "resolution_hours_column": "Resolution (hours)",
+      "hours_placeholder": "Not tracked",
+      "priorities": {
+        "urgent": "Urgent",
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "none": "None"
+      },
+      "hours_validation_error": "Enter a whole number between 1 and 8760 hours, or leave blank.",
+      "admin_only_hint": "Only project admins can modify SLA targets.",
+      "save_success": "SLA settings updated.",
+      "save_failed": "Failed to save SLA settings."
     }
   }
 }

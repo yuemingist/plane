@@ -19,7 +19,7 @@ from django.db.models import (
 )
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models.functions import Cast, Concat
-from django.utils import timezone
+from plane.utils.cycle_schedule import status_queryset
 
 # Third party imports
 from rest_framework import status
@@ -446,30 +446,13 @@ class SearchEndpoint(BaseAPIView):
                             q |= Q(**{f"{field}__icontains": query})
 
                     cycles = (
-                        Cycle.objects.filter(
-                            q,
-                            project__project_projectmember__member=self.request.user,
-                            project__project_projectmember__is_active=True,
-                            workspace__slug=slug,
-                            project_id=project_id,
-                        )
-                        .annotate(
-                            status=Case(
-                                When(
-                                    Q(start_date__lte=timezone.now()) & Q(end_date__gte=timezone.now()),
-                                    then=Value("CURRENT"),
-                                ),
-                                When(
-                                    start_date__gt=timezone.now(),
-                                    then=Value("UPCOMING"),
-                                ),
-                                When(end_date__lt=timezone.now(), then=Value("COMPLETED")),
-                                When(
-                                    Q(start_date__isnull=True) & Q(end_date__isnull=True),
-                                    then=Value("DRAFT"),
-                                ),
-                                default=Value("DRAFT"),
-                                output_field=CharField(),
+                        status_queryset(
+                            Cycle.objects.filter(
+                                q,
+                                project__project_projectmember__member=self.request.user,
+                                project__project_projectmember__is_active=True,
+                                workspace__slug=slug,
+                                project_id=project_id,
                             )
                         )
                         .order_by("-created_at")
@@ -628,29 +611,12 @@ class SearchEndpoint(BaseAPIView):
                             q |= Q(**{f"{field}__icontains": query})
 
                     cycles = (
-                        Cycle.objects.filter(
-                            q,
-                            project__project_projectmember__member=self.request.user,
-                            project__project_projectmember__is_active=True,
-                            workspace__slug=slug,
-                        )
-                        .annotate(
-                            status=Case(
-                                When(
-                                    Q(start_date__lte=timezone.now()) & Q(end_date__gte=timezone.now()),
-                                    then=Value("CURRENT"),
-                                ),
-                                When(
-                                    start_date__gt=timezone.now(),
-                                    then=Value("UPCOMING"),
-                                ),
-                                When(end_date__lt=timezone.now(), then=Value("COMPLETED")),
-                                When(
-                                    Q(start_date__isnull=True) & Q(end_date__isnull=True),
-                                    then=Value("DRAFT"),
-                                ),
-                                default=Value("DRAFT"),
-                                output_field=CharField(),
+                        status_queryset(
+                            Cycle.objects.filter(
+                                q,
+                                project__project_projectmember__member=self.request.user,
+                                project__project_projectmember__is_active=True,
+                                workspace__slug=slug,
                             )
                         )
                         .order_by("-created_at")

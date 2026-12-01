@@ -162,6 +162,7 @@ export class IssueStore implements IIssueStore {
       type_id: issue?.type_id,
       milestone: issue?.milestone ?? issue?.milestone_id ?? null,
       milestone_id: issue?.milestone_id ?? issue?.milestone ?? null,
+      sla_status: issue?.sla_status ?? null,
       created_at: issue?.created_at,
       updated_at: issue?.updated_at,
       start_date: issue?.start_date,

@@ -57,6 +57,10 @@ app.conf.beat_schedule = {
         "task": "plane.license.bgtasks.telemetry_metrics.push_instance_metrics",
         "schedule": schedule(run_every=timedelta(minutes=METRICS_PUSH_INTERVAL_MINUTES)),
     },
+    "scan-issue-sla-deadlines": {
+        "task": "plane.bgtasks.issue_sla_task.scan_issue_sla_deadlines",
+        "schedule": crontab(minute="*/5"),
+    },
     # Occurs once every day
     "check-every-day-to-delete-hard-delete": {
         "task": "plane.bgtasks.deletion_task.hard_delete",

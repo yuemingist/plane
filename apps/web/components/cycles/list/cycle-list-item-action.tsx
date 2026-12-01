@@ -21,10 +21,11 @@ import { EUserPermissions, EUserPermissionsLevel, IS_FAVORITE_MENU_OPEN } from "
 import { useLocalStorage } from "@plane/hooks";
 import { useTranslation } from "@plane/i18n";
 import { Avatar } from "@makeplane/propel/components/avatar";
+import { Button } from "@makeplane/propel/components/button";
 import { Icon } from "@makeplane/propel/components/icon";
 import { Pill } from "@makeplane/propel/components/pill";
 import { AvatarGroup } from "@makeplane/propel/components/avatar-group";
-import { setPromiseToast } from "@plane/blocks/toast";
+import { setPromiseToast, setToast } from "@plane/blocks/toast";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import type { ICycle, TCycleGroups } from "@plane/types";
 import { FavoriteStar } from "@plane/blocks/common";
@@ -41,6 +42,13 @@ import { useAppRouter } from "@/hooks/use-app-router";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 import { useTimeZoneConverter } from "@/hooks/use-timezone-converter";
 // local imports
+import {
+  canCompleteCycle,
+  canRolloverCompletedCycle,
+  canStartCycle,
+  extractAPIErrorCode,
+} from "../cycle-lifecycle-utils";
+import { CompleteCycleModal } from "../complete-cycle-modal";
 import { CycleQuickActions } from "../quick-actions";
 import { TransferIssuesModal } from "../transfer-issues-modal";
 
@@ -64,6 +72,8 @@ export const CycleListItemAction = observer(function CycleListItemAction(props: 
   const { projectId: routerProjectId } = useParams();
   //states
   const [transferIssuesModal, setTransferIssuesModal] = useState(false);
+  const [lifecycleModalMode, setLifecycleModalMode] = useState<"complete" | "rollover" | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
   // hooks
   const { isMobile } = usePlatformOS();
   const { t } = useTranslation();
@@ -74,7 +84,7 @@ export const CycleListItemAction = observer(function CycleListItemAction(props: 
   const searchParams = useSearchParams();
   const pathname = usePathname();
   // store hooks
-  const { addCycleToFavorites, removeCycleFromFavorites } = useCycle();
+  const { addCycleToFavorites, removeCycleFromFavorites, startCycle } = useCycle();
   const { allowPermissions } = useUserPermissions();
   const { data: userProfile } = useUserProfile();
 
@@ -181,6 +191,41 @@ export const CycleListItemAction = observer(function CycleListItemAction(props: 
     }
   };
 
+  const showStartCycle = canStartCycle(cycleDetails, isEditingAllowed);
+  const showCompleteCycle = canCompleteCycle(cycleDetails, isEditingAllowed);
+  const showRolloverCycle = canRolloverCompletedCycle(cycleDetails, isEditingAllowed);
+
+  const handleStartCycle = async (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!workspaceSlug || !projectId || isStarting || !startCycle) return;
+
+    setIsStarting(true);
+    try {
+      await startCycle(workspaceSlug.toString(), projectId.toString(), cycleId);
+      setToast({
+        type: "success",
+        title: t("toast.success"),
+        message: t("project_cycles.lifecycle.start_success"),
+      });
+    } catch (error) {
+      const code = extractAPIErrorCode(error);
+      let message = t("common.something_went_wrong");
+      if (code === "cycle_date_overlap") {
+        message = t("project_cycles.lifecycle.error_date_overlap");
+      } else if (code === "cycle_not_startable") {
+        message = t("project_cycles.lifecycle.error_not_startable");
+      }
+      setToast({
+        type: "error",
+        title: t("toast.error"),
+        message,
+      });
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
   return (
     <>
       <TransferIssuesModal
@@ -188,6 +233,16 @@ export const CycleListItemAction = observer(function CycleListItemAction(props: 
         isOpen={transferIssuesModal}
         cycleId={cycleId.toString()}
       />
+      {lifecycleModalMode && (
+        <CompleteCycleModal
+          isOpen
+          handleClose={() => setLifecycleModalMode(null)}
+          workspaceSlug={workspaceSlug.toString()}
+          projectId={projectId.toString()}
+          cycle={cycleDetails}
+          mode={lifecycleModalMode}
+        />
+      )}
       <button
         type="button"
         onClick={openCycleOverview}
@@ -210,6 +265,45 @@ export const CycleListItemAction = observer(function CycleListItemAction(props: 
           label={t("project_cycles.transfer_work_items", { count: transferableIssuesCount })}
           onClick={() => setTransferIssuesModal(true)}
           render={<button type="button" className="max-w-none" />}
+        />
+      )}
+      {showStartCycle && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          stretch="auto"
+          disabled={isStarting}
+          label={isStarting ? t("project_cycles.lifecycle.starting") : t("project_cycles.lifecycle.start")}
+          onClick={(e) => void handleStartCycle(e)}
+        />
+      )}
+      {showCompleteCycle && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          stretch="auto"
+          label={t("project_cycles.lifecycle.complete")}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setLifecycleModalMode("complete");
+          }}
+        />
+      )}
+      {showRolloverCycle && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          stretch="auto"
+          label={t("project_cycles.lifecycle.rollover_action")}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setLifecycleModalMode("rollover");
+          }}
         />
       )}
       {isActive ? (

@@ -3,7 +3,9 @@
 # See the LICENSE file for details.
 
 # Third party frameworks
+from django.db import transaction
 from rest_framework import serializers
+from django.utils import timezone
 
 # Module imports
 from .base import BaseSerializer
@@ -13,6 +15,7 @@ from .state import StateLiteSerializer
 from .user import UserLiteSerializer
 from plane.db.models import Intake, IntakeIssue, Issue, StateGroup, State
 from plane.utils.timezone_converter import snooze_day_start
+from plane.utils.issue_sla import enroll_issue_sla
 
 
 class IntakeSerializer(BaseSerializer):
@@ -78,22 +81,30 @@ class IntakeIssueSerializer(BaseSerializer):
 
         return attrs
 
+    @transaction.atomic
     def update(self, instance, validated_data):
-        # Update the intake issue
+        accepting = validated_data.get("status") == 1
+        was_accepted = False
+        if accepting:
+            status = IntakeIssue.objects.select_for_update().values_list("status", flat=True).get(pk=instance.pk)
+            was_accepted = status == 1
         instance = super().update(instance, validated_data)
-
-        # If status is accepted (1), transition the issue state from TRIAGE to default
-        if validated_data.get("status") == 1:
-            issue = instance.issue
-            if issue.state and issue.state.group == StateGroup.TRIAGE.value:
-                # Get the default project state
+        if accepting:
+            issue = (
+                Issue.objects.select_for_update(of=("self",))
+                .select_related("state")
+                .get(pk=instance.issue_id, project_id=instance.project_id, workspace_id=instance.workspace_id)
+            )
+            if issue.state and issue.state.group == StateGroup.TRIAGE:
                 default_state = State.objects.filter(
-                    workspace=instance.workspace, project=instance.project, default=True
+                    workspace_id=instance.workspace_id, project_id=instance.project_id, default=True
                 ).first()
-                if default_state:
-                    issue.state = default_state
-                    issue.save()
-
+                if not default_state:
+                    raise serializers.ValidationError({"status": "Cannot accept intake issue: No default state found"})
+                issue.state = default_state
+                issue.save(update_fields=["state", "updated_at", "updated_by"])
+            if not was_accepted:
+                enroll_issue_sla(issue, timezone.now())
         return instance
 
     def to_representation(self, instance):

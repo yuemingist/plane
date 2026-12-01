@@ -11,7 +11,9 @@ import type {
   ICycle,
   TIssuesResponse,
   IWorkspaceActiveCyclesResponse,
+  TCycleCompletePayload,
   TCycleDistribution,
+  TCycleLifecycleResponse,
   TProgressSnapshot,
   TCycleEstimateDistribution,
 } from "@plane/types";
@@ -181,6 +183,27 @@ export class CycleService extends APIService {
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
+      });
+  }
+
+  async startCycle(workspaceSlug: string, projectId: string, cycleId: string): Promise<TCycleLifecycleResponse> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycles/${cycleId}/start/`, {})
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data ?? error;
+      });
+  }
+
+  async completeCycle(
+    workspaceSlug: string,
+    projectId: string,
+    cycleId: string,
+    data: TCycleCompletePayload
+  ): Promise<TCycleLifecycleResponse> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycles/${cycleId}/complete/`, data)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data ?? error;
       });
   }
 

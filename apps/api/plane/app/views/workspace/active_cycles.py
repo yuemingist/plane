@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-from django.db.models import Count, Exists, F, OuterRef, Q, Sum, Value
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -11,6 +11,7 @@ from plane.app.serializers.cycle import CycleSerializer
 from plane.app.views.base import BaseAPIView
 from plane.db.models import Cycle, CycleIssue, ProjectMember, StateGroup, UserFavorite
 from plane.utils.estimate import estimate_value_as_float
+from plane.utils.cycle_schedule import CURRENT, status_queryset
 
 ACTIVE_GROUPS = (
     StateGroup.BACKLOG,
@@ -110,18 +111,20 @@ class WorkspaceActiveCyclesEndpoint(BaseAPIView):
             entity_type="cycle",
         )
         cycles = (
-            Cycle.objects.filter(
-                workspace__slug=slug,
-                project__workspace_id=F("workspace_id"),
-                project__deleted_at__isnull=True,
-                project__archived_at__isnull=True,
-                archived_at__isnull=True,
-                start_date__lte=now,
-                end_date__gte=now,
+            status_queryset(
+                Cycle.objects.filter(
+                    workspace__slug=slug,
+                    project__workspace_id=F("workspace_id"),
+                    project__deleted_at__isnull=True,
+                    project__archived_at__isnull=True,
+                    archived_at__isnull=True,
+                )
+                .filter(Exists(membership))
+                .select_related("project")
+                .annotate(is_favorite=Exists(favorite)),
+                now,
             )
-            .filter(Exists(membership))
-            .select_related("project")
-            .annotate(is_favorite=Exists(favorite), status=Value("CURRENT"))
+            .filter(status=CURRENT)
             .order_by("end_date", "project_id", "id")
         )
         return self.paginate(

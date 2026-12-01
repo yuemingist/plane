@@ -11,6 +11,9 @@ import { computedFn } from "mobx-utils";
 // types
 import type {
   ICycle,
+  TCycleCompletePayload,
+  TCycleGroups,
+  TCycleLifecycleResponse,
   TCyclePlotType,
   TProgressSnapshot,
   TCycleEstimateDistribution,
@@ -47,6 +50,7 @@ export interface ICycleStore {
   currentProjectCompletedCycleIds: string[] | null;
   currentProjectIncompleteCycleIds: string[] | null;
   currentProjectActiveCycleId: string | null;
+  currentProjectActiveCycleIds: string[];
   currentProjectArchivedCycleIds: string[] | null;
   currentProjectActiveCycle: ICycle | null;
 
@@ -99,6 +103,14 @@ export interface ICycleStore {
   // archive
   archiveCycle: (workspaceSlug: string, projectId: string, cycleId: string) => Promise<void>;
   restoreCycle: (workspaceSlug: string, projectId: string, cycleId: string) => Promise<void>;
+  // lifecycle
+  startCycle: (workspaceSlug: string, projectId: string, cycleId: string) => Promise<TCycleLifecycleResponse>;
+  completeCycle: (
+    workspaceSlug: string,
+    projectId: string,
+    cycleId: string,
+    data: TCycleCompletePayload
+  ) => Promise<TCycleLifecycleResponse>;
 }
 
 export class CycleStore implements ICycleStore {
@@ -140,6 +152,7 @@ export class CycleStore implements ICycleStore {
       currentProjectCompletedCycleIds: computed,
       currentProjectIncompleteCycleIds: computed,
       currentProjectActiveCycleId: computed,
+      currentProjectActiveCycleIds: computed,
       currentProjectArchivedCycleIds: computed,
       currentProjectActiveCycle: computed,
 
@@ -160,6 +173,8 @@ export class CycleStore implements ICycleStore {
       removeCycleFromFavorites: action,
       archiveCycle: action,
       restoreCycle: action,
+      startCycle: action,
+      completeCycle: action,
     });
 
     this.rootStore = _rootStore;
@@ -222,17 +237,22 @@ export class CycleStore implements ICycleStore {
   }
 
   /**
+   * returns active cycle ids for a project (supports parallel active cycles)
+   */
+  get currentProjectActiveCycleIds() {
+    const projectId = this.rootStore.router.projectId;
+    if (!projectId) return [];
+    const activeCycles = Object.values(this.cycleMap ?? {}).filter(
+      (cycle) => cycle?.project_id === projectId && !cycle?.archived_at && cycle?.status?.toLowerCase() === "current"
+    );
+    return sortBy(activeCycles, [(c) => c.sort_order]).map((c) => c.id);
+  }
+
+  /**
    * returns active cycle id for a project
    */
   get currentProjectActiveCycleId() {
-    const projectId = this.rootStore.router.projectId;
-    if (!projectId) return null;
-    const activeCycle = Object.keys(this.cycleMap ?? {}).find(
-      (cycleId) =>
-        this.cycleMap?.[cycleId]?.project_id === projectId &&
-        this.cycleMap?.[cycleId]?.status?.toLowerCase() === "current"
-    );
-    return activeCycle || null;
+    return this.currentProjectActiveCycleIds[0] ?? null;
   }
 
   /**
@@ -816,5 +836,51 @@ export class CycleStore implements ICycleStore {
     } catch (error) {
       console.error("Failed to restore cycle in cycle store", error);
     }
+  };
+
+  private applyLifecycleState = (workspaceSlug: string, cycleId: string, response: TCycleLifecycleResponse) => {
+    const normalizedStatus = response.status.toLowerCase() as TCycleGroups;
+    runInAction(() => {
+      if (this.cycleMap[cycleId]) {
+        set(this.cycleMap, [cycleId], {
+          ...this.cycleMap[cycleId],
+          status: normalizedStatus,
+          manual_started_at: response.manual_started_at,
+          manual_completed_at: response.manual_completed_at,
+          rollover: response.rollover,
+        });
+      }
+      if (normalizedStatus === "current") {
+        set(this.activeCycleIdMap, [cycleId], true);
+      } else {
+        delete this.activeCycleIdMap[cycleId];
+        const workspaceActiveIds = this.workspaceActiveCycleIdsMap[workspaceSlug];
+        if (workspaceActiveIds) {
+          set(
+            this.workspaceActiveCycleIdsMap,
+            [workspaceSlug],
+            workspaceActiveIds.filter((id) => id !== cycleId)
+          );
+        }
+      }
+    });
+  };
+
+  startCycle = async (workspaceSlug: string, projectId: string, cycleId: string) => {
+    const response = await this.cycleService.startCycle(workspaceSlug, projectId, cycleId);
+    this.applyLifecycleState(workspaceSlug, cycleId, response);
+    void this.fetchCycleDetails(workspaceSlug, projectId, cycleId).catch(() => {});
+    return response;
+  };
+
+  completeCycle = async (workspaceSlug: string, projectId: string, cycleId: string, data: TCycleCompletePayload) => {
+    const response = await this.cycleService.completeCycle(workspaceSlug, projectId, cycleId, data);
+    this.applyLifecycleState(workspaceSlug, cycleId, response);
+    const refreshes: Promise<unknown>[] = [this.fetchCycleDetails(workspaceSlug, projectId, cycleId)];
+    if (response.rollover?.target_cycle_id) {
+      refreshes.push(this.fetchCycleDetails(workspaceSlug, projectId, response.rollover.target_cycle_id));
+    }
+    void Promise.all(refreshes).catch(() => {});
+    return response;
   };
 }

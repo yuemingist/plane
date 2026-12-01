@@ -134,6 +134,31 @@
         "title": "尚无已归档的周期",
         "description": "为了整理您的项目，归档已完成的周期。归档后可以在这里找到它们。"
       }
+    },
+    "lifecycle": {
+      "start": "启动周期",
+      "starting": "启动中...",
+      "complete": "完成周期",
+      "completing": "完成中...",
+      "rollover_action": "补滚动未完成项",
+      "complete_modal_title": "完成周期「{name}」",
+      "rollover_modal_title": "补滚动「{name}」的未完成工作项",
+      "complete_modal_description": "提前结束当前周期，原计划日期将保留。",
+      "rollover_modal_description": "将此已完成周期的未完成工作项一次性滚动到目标周期。",
+      "rollover_checkbox": "滚动未完成项到下一周期",
+      "target_cycle_label": "目标周期",
+      "target_auto_earliest": "最早未来周期（默认）",
+      "no_rollover_target": "暂无可用的未来周期或并行周期作为滚动目标。",
+      "select_target_required": "请选择一个可用的目标周期。",
+      "start_success": "周期已启动。",
+      "complete_success": "周期已完成。",
+      "complete_rollover_success": "周期已完成，已移动 {count} 个未完成工作项。",
+      "rollover_only_success": "已将 {count} 个未完成工作项滚动至目标周期。",
+      "error_not_startable": "仅支持启动包含起止日期的即将开始周期。",
+      "error_not_completable": "当前周期状态不可完成。",
+      "error_rollover_target_unavailable": "未找到符合条件的滚动目标周期。",
+      "error_already_rolled": "该周期已完成过未完成项滚动，不可重复更改目标。",
+      "error_date_overlap": "周期日期与其他周期重叠，请调整日期或开启并行周期。"
     }
   },
   "project_views": {

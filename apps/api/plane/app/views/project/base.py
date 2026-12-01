@@ -336,6 +336,11 @@ class ProjectViewSet(BaseViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        if "is_parallel_cycles_enabled" in request.data and not is_project_admin:
+            return Response(
+                {"error": "Only a project admin can configure parallel cycles."}, status=status.HTTP_403_FORBIDDEN
+            )
+
         workspace = Workspace.objects.get(slug=slug)
 
         project = Project.objects.get(pk=pk, workspace__slug=slug)

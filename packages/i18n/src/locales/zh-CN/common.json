@@ -1007,5 +1007,20 @@
     "recent_updates_empty": "暂无近期更新记录。",
     "upcoming_title": "即将到期工作项",
     "upcoming_empty": "暂无即将到期的工作项。"
+  },
+  "issue_sla": {
+    "title": "SLA 状态",
+    "first_response": "首次响应",
+    "resolution": "解决",
+    "due_at": "截止",
+    "breached_at": "违规于",
+    "finished_at": "完成于",
+    "statuses": {
+      "pending": "计时中",
+      "met": "已达标",
+      "breached": "已违规",
+      "cancelled": "已取消",
+      "not_applicable": "不计"
+    }
   }
 }

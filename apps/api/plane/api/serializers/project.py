@@ -13,9 +13,8 @@ import re
 # Module imports
 from plane.db.models import Project, ProjectIdentifier, WorkspaceMember, State, Estimate
 
-from plane.utils.content_validator import (
-    validate_html_content,
-)
+from plane.utils.content_validator import validate_html_content
+from plane.utils.cycle_schedule import ProjectCycleFlagUpdateMixin
 from .base import BaseSerializer
 
 
@@ -163,7 +162,7 @@ class ProjectCreateSerializer(BaseSerializer):
         return project
 
 
-class ProjectUpdateSerializer(ProjectCreateSerializer):
+class ProjectUpdateSerializer(ProjectCycleFlagUpdateMixin, ProjectCreateSerializer):
     """
     Serializer for updating projects with enhanced state and estimation management.
 
@@ -237,6 +236,7 @@ class ProjectSerializer(BaseSerializer):
             "updated_by",
             "deleted_at",
             "cover_image_url",
+            "is_parallel_cycles_enabled",
         ]
 
     def validate(self, data):

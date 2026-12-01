@@ -6,19 +6,23 @@
 import json
 import logging
 from datetime import timedelta
+from itertools import batched
 
 # Third party imports
 from celery import shared_task
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 
 # Django imports
 from django.utils import timezone
 
 # Module imports
 from plane.bgtasks.issue_activities_task import issue_activity
-from plane.db.models import IntakeIssue, Issue, Project, State
+from plane.db.models import Cycle, CycleIssue, IntakeIssue, Issue, Project, State
 from plane.db.models.intake import IntakeIssueStatus
+from plane.utils.cycle_schedule import COMPLETED, status_queryset
 from plane.utils.exception_logger import log_exception
+from plane.utils.issue_sla import sync_bulk_sla_group
 
 logger = logging.getLogger("plane.worker")
 
@@ -27,6 +31,12 @@ logger = logging.getLogger("plane.worker")
 def archive_and_close_old_issues():
     archive_old_issues()
     close_old_issues()
+
+
+def has_unfinished_cycle(project):
+    scope = {"project_id": project.id, "workspace_id": project.workspace_id}
+    unfinished = status_queryset(Cycle.objects.filter(**scope)).exclude(status=COMPLETED).values("id")
+    return Exists(CycleIssue.objects.filter(**scope, issue_id=OuterRef("pk"), cycle_id__in=unfinished))
 
 
 def archive_old_issues():
@@ -46,8 +56,7 @@ def archive_old_issues():
                     updated_at__lte=(timezone.now() - timedelta(days=archive_in * 30)),
                     state__group__in=["completed", "cancelled"],
                 ),
-                Q(issue_cycle__isnull=True)
-                | (Q(issue_cycle__cycle__end_date__lt=timezone.now()) & Q(issue_cycle__isnull=False)),
+                ~has_unfinished_cycle(project),
                 Q(issue_module__isnull=True)
                 | (Q(issue_module__module__target_date__lt=timezone.now()) & Q(issue_module__isnull=False)),
             ).filter(
@@ -109,8 +118,7 @@ def close_old_issues():
                     updated_at__lte=(timezone.now() - timedelta(days=close_in * 30)),
                     state__group__in=["backlog", "unstarted", "started"],
                 ),
-                Q(issue_cycle__isnull=True)
-                | (Q(issue_cycle__cycle__end_date__lt=timezone.now()) & Q(issue_cycle__isnull=False)),
+                ~has_unfinished_cycle(project),
                 Q(issue_module__isnull=True)
                 | (Q(issue_module__module__target_date__lt=timezone.now()) & Q(issue_module__isnull=False)),
             ).filter(
@@ -120,35 +128,42 @@ def close_old_issues():
                 | Q(issue_intake__isnull=True)
             )
 
-            # Check if Issues
-            if issues:
-                if project.default_state is None:
-                    close_state = State.objects.filter(group="cancelled").first()
-                else:
-                    close_state = project.default_state
+            close_state = project.default_state
+            if close_state is None or close_state.project_id != project_id:
+                close_state = State.objects.filter(project_id=project_id, group="cancelled").first()
+            if close_state is None:
+                continue
 
-                issues_to_update = []
-                for issue in issues:
-                    issue.state = close_state
-                    issues_to_update.append(issue)
-
-                # Bulk Update the issues and log the activity
-                if issues_to_update:
-                    Issue.objects.filter(project_id=project_id).bulk_update(issues_to_update, ["state"], batch_size=100)
-                    [
-                        issue_activity.delay(
-                            type="issue.activity.updated",
-                            requested_data=json.dumps({"closed_to": str(issue.state_id)}),
-                            actor_id=str(project.created_by_id),
-                            issue_id=issue.id,
+            candidates = issues.order_by("id").values_list("id", flat=True).distinct()
+            for ids in batched(candidates.iterator(chunk_size=200), 200):
+                with transaction.atomic():
+                    locked = list(
+                        Issue.issue_objects.select_for_update(of=("self",))
+                        .filter(
+                            ~has_unfinished_cycle(project),
+                            pk__in=ids,
                             project_id=project_id,
-                            current_instance=None,
-                            subscriber=False,
-                            epoch=int(timezone.now().timestamp()),
-                            notification=True,
+                            workspace_id=project.workspace_id,
+                            state__group__in=["backlog", "unstarted", "started"],
                         )
-                        for issue in issues_to_update
-                    ]
+                        .order_by("id")
+                    )
+                    for issue in locked:
+                        issue.state = close_state
+                    Issue.objects.bulk_update(locked, ["state"], batch_size=100)
+                    sync_bulk_sla_group(project, [issue.id for issue in locked], close_state.group)
+                for issue in locked:
+                    issue_activity.delay(
+                        type="issue.activity.updated",
+                        requested_data=json.dumps({"closed_to": str(issue.state_id)}),
+                        actor_id=str(project.created_by_id),
+                        issue_id=issue.id,
+                        project_id=project_id,
+                        current_instance=None,
+                        subscriber=False,
+                        epoch=int(timezone.now().timestamp()),
+                        notification=True,
+                    )
         return
     except Exception as e:
         log_exception(e)

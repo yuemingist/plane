@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from plane.db import models as db
 from plane.db.models.issue import IssueAttachment
+from plane.utils.issue_sla import stop_transferred_issue_slas
 from plane.utils.uuid import convert_uuid_to_integer
 
 
@@ -139,6 +140,7 @@ class ProjectItemMapping:
         ids = [item.id for item in items]
         target_fields = {item.id: self.target_fields(item) for item in items}
         assets = transfer_dependencies(items, self.source)
+        stop_transferred_issue_slas(self.source, ids)
         assignees, labels = self.remapped_links(ids)
         sequence = (
             db.IssueSequence.objects.filter(project_id=self.target.id).aggregate(maximum=Max("sequence"))["maximum"]

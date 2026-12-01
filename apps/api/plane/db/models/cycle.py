@@ -62,6 +62,12 @@ class Cycle(ProjectBaseModel):
     description = models.TextField(verbose_name="Cycle Description", blank=True)
     start_date = models.DateTimeField(verbose_name="Start Date", blank=True, null=True)
     end_date = models.DateTimeField(verbose_name="End Date", blank=True, null=True)
+    manual_started_at = models.DateTimeField(null=True, editable=False)
+    manual_completed_at = models.DateTimeField(null=True, editable=False)
+    # Keep the original destination identity even if the destination is later deleted.
+    rollover_target_id = models.UUIDField(null=True, editable=False)
+    rolled_at = models.DateTimeField(null=True, editable=False)
+    rolled_count = models.PositiveIntegerField(default=0, editable=False)
     owned_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
