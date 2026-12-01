@@ -79,10 +79,19 @@ export type TFilterAndGroupNode<P extends TFilterProperty> = TBaseFilterNode & {
 };
 
 /**
+ * Container node that negates a child expression with NOT logical operator.
+ */
+export type TFilterNotGroupNode<P extends TFilterProperty> = TBaseFilterNode & {
+  type: typeof FILTER_NODE_TYPE.GROUP;
+  logicalOperator: typeof LOGICAL_OPERATOR.NOT;
+  children: TFilterExpression<P>[];
+};
+
+/**
  * Union type for all group node types - AND, OR, and NOT groups.
  * @template P - Property key type
  */
-export type TFilterGroupNode<P extends TFilterProperty> = TFilterAndGroupNode<P>;
+export type TFilterGroupNode<P extends TFilterProperty> = TFilterAndGroupNode<P> | TFilterNotGroupNode<P>;
 
 /**
  * Union type for any filter node - either a single condition or a group container.

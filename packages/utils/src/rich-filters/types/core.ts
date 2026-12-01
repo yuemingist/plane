@@ -10,6 +10,7 @@ import type {
   TFilterExpression,
   TFilterFieldType,
   TFilterGroupNode,
+  TFilterNotGroupNode,
   TFilterProperty,
   TFilterValue,
 } from "@plane/types";
@@ -40,6 +41,19 @@ export const isGroupNode = <P extends TFilterProperty>(node: TFilterExpression<P
 export const isAndGroupNode = <P extends TFilterProperty>(
   group: TFilterGroupNode<P>
 ): group is TFilterAndGroupNode<P> => group.logicalOperator === LOGICAL_OPERATOR.AND;
+
+/**
+ * Type guard to check if a group node is a NOT group.
+ */
+export const isNotGroupNode = <P extends TFilterProperty>(
+  group: TFilterGroupNode<P>
+): group is TFilterNotGroupNode<P> => group.logicalOperator === LOGICAL_OPERATOR.NOT;
+
+/**
+ * Safely gets the children array from a NOT group node.
+ */
+export const getNotGroupChildren = <P extends TFilterProperty>(group: TFilterNotGroupNode<P>): TFilterExpression<P>[] =>
+  group.children;
 
 /**
  * Type guard to check if a group node has children property

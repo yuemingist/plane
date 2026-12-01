@@ -16,6 +16,8 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from plane.utils.exception_logger import log_exception
 
+from .issue_relations import validate_relation_leaf
+
 # 自定义属性筛选键前缀（段 4 属性贯穿）：`customproperty_<属性id>__<op>`。
 # 前端 rich filters 侧 shared-state adapter 已放行该前缀。
 CUSTOM_PROPERTY_FILTER_PREFIX = "customproperty_"
@@ -30,25 +32,29 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
     """
 
     filter_param = "filters"
+    filter_alias = None
     default_max_depth = 5
 
     def filter_queryset(self, request, queryset, view, filter_data=None):
         """Normalize filter input and apply JSON-based filtering.
 
         Accepts explicit `filter_data` (dict or JSON string) or reads the
-        `filter` query parameter. Enforces JSON-only filtering.
+        `filters` query parameter. Enforces JSON-only filtering.
         """
         try:
             if filter_data is not None:
                 normalized = self._normalize_filter_data(filter_data, "filter_data")
-                return self._apply_json_filter(queryset, normalized, view)
+                return self._apply_json_filter(queryset, normalized, view, request)
 
-            filter_string = request.query_params.get(self.filter_param, None)
+            param = self.filter_param
+            if self.filter_alias and param not in request.query_params:
+                param = self.filter_alias
+            filter_string = request.query_params.get(param)
             if not filter_string:
                 return queryset
 
             normalized = self._normalize_filter_data(filter_string, "filter")
-            return self._apply_json_filter(queryset, normalized, view)
+            return self._apply_json_filter(queryset, normalized, view, request)
         except DRFValidationError:
             # Propagate validation errors unchanged
             raise
@@ -81,7 +87,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
                 }
             )
 
-    def _apply_json_filter(self, queryset, filter_data, view):
+    def _apply_json_filter(self, queryset, filter_data, view, request):
         """Process a JSON filter structure using Q object composition."""
         if not filter_data:
             return queryset
@@ -94,7 +100,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
         self._validate_fields(filter_data, view)
 
         # Build combined Q object from the filter tree
-        combined_q = self._evaluate_node(filter_data, view, queryset)
+        combined_q = self._evaluate_node(filter_data, view, queryset, request)
         if combined_q is None:
             return queryset
 
@@ -165,7 +171,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
             return fields
         return []
 
-    def _evaluate_node(self, node, view, queryset):
+    def _evaluate_node(self, node, view, queryset, request):
         """
         Recursively evaluate a JSON node into a combined Q object.
 
@@ -187,7 +193,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
                 return None
             combined_q = Q()
             for child in children:
-                child_q = self._evaluate_node(child, view, queryset)
+                child_q = self._evaluate_node(child, view, queryset, request)
                 if child_q is None:
                     continue
                 combined_q |= child_q
@@ -200,7 +206,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
                 return None
             combined_q = Q()
             for child in children:
-                child_q = self._evaluate_node(child, view, queryset)
+                child_q = self._evaluate_node(child, view, queryset, request)
                 if child_q is None:
                     continue
                 combined_q &= child_q
@@ -211,13 +217,13 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
             child = node["not"]
             if not isinstance(child, dict):
                 return None
-            child_q = self._evaluate_node(child, view, queryset)
+            child_q = self._evaluate_node(child, view, queryset, request)
             if child_q is None:
                 return None
             return ~child_q
 
         # Leaf dict: evaluate via FilterSet to get a Q object
-        return self._build_leaf_q(node, view, queryset)
+        return self._build_leaf_q(node, view, queryset, request)
 
     def _preprocess_leaf_conditions(self, leaf_conditions, view, queryset):
         """Hook: Preprocess leaf conditions before building Q object.
@@ -236,7 +242,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
         """
         return leaf_conditions
 
-    def _build_leaf_q(self, leaf_conditions, view, queryset):
+    def _build_leaf_q(self, leaf_conditions, view, queryset, request):
         """Build a Q object from leaf filter conditions using the view's FilterSet.
 
         We serialize the leaf dict into a QueryDict and let the view's
@@ -276,7 +282,7 @@ class ComplexFilterBackend(filters.BaseFilterBackend):
 
         # Instantiate the filterset with the actual queryset
         # Custom filter methods may need access to the queryset for filtering
-        fs = filterset_class(data=qd, queryset=queryset)
+        fs = filterset_class(data=qd, queryset=queryset, request=request)
 
         if not fs.is_valid():
             ve = translate_validation(fs.errors)
@@ -548,3 +554,19 @@ class IssueComplexFilterBackend(ComplexFilterBackend):
         if number_values:
             passthrough["custom_property_number_values"] = number_values
         return passthrough
+
+
+class RelationFilterValidationMixin:
+    filter_alias = "filter"
+
+    def _validate_leaf(self, leaf):
+        super()._validate_leaf(leaf)
+        validate_relation_leaf(leaf)
+
+
+class ProjectRelationFilterBackend(RelationFilterValidationMixin, IssueComplexFilterBackend):
+    """Keep the existing project custom property filters alongside relation filters."""
+
+
+class WorkspaceRelationFilterBackend(RelationFilterValidationMixin, ComplexFilterBackend):
+    """Workspace lists do not opt in to the project custom property filter backend."""

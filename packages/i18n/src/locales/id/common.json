@@ -955,10 +955,20 @@
       "less_than": "lebih kecil dari",
       "is": "adalah",
       "is_any_of": "adalah salah satu dari",
-      "between": "antara"
+      "between": "antara",
+      "is_not": "is not",
+      "is_not_any_of": "is not any of"
     },
     "properties": {
-      "subscriber": "Pelanggan"
+      "subscriber": "Pelanggan",
+      "blocking": "Blocking",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to",
+      "parent_id": "Parent work item",
+      "workflow_id": "Workflow"
+    },
+    "work_item_select": {
+      "placeholder": "Select work items..."
     }
   },
   "project_milestones": {

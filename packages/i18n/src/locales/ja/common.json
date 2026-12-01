@@ -955,10 +955,20 @@
       "less_than": "より小さい",
       "is": "が次と一致",
       "is_any_of": "が次のいずれか",
-      "between": "が次の範囲内"
+      "between": "が次の範囲内",
+      "is_not": "is not",
+      "is_not_any_of": "is not any of"
     },
     "properties": {
-      "subscriber": "購読者"
+      "subscriber": "購読者",
+      "blocking": "Blocking",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to",
+      "parent_id": "Parent work item",
+      "workflow_id": "Workflow"
+    },
+    "work_item_select": {
+      "placeholder": "Select work items..."
     }
   },
   "project_milestones": {

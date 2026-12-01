@@ -7,9 +7,12 @@
 /* oxlint-disable no-shadow -- 本文件沿用上游 project/projectId 命名，shadow 为同类误报 */
 
 import { useCallback, useMemo } from "react";
+import useSWR from "swr";
 import {
   AtOutline,
+  BlockingOutline,
   CalendarOutline,
+  CloseCircleOutline,
   CyclesOutline,
   DueDateOutline,
   EpicOutline,
@@ -19,6 +22,7 @@ import {
   ParentOutline,
   PriorityOutline,
   ProjectsOutline,
+  RelatesToOutline,
   StartDateOutline,
   StateOutline,
   UserOutline,
@@ -37,6 +41,7 @@ import type {
   IIssueLabel,
   IModule,
   IProject,
+  IWorkflow,
   TWorkItemFilterProperty,
 } from "@plane/types";
 
@@ -54,14 +59,18 @@ import {
   getParentTypeFilterConfig,
   getPriorityFilterConfig,
   getProjectFilterConfig,
+  getRelationFilterConfig,
   getStartDateFilterConfig,
   getStateFilterConfig,
   getStateGroupFilterConfig,
   getSubscriberFilterConfig,
   getTargetDateFilterConfig,
   getUpdatedAtFilterConfig,
+  getWorkflowFilterConfig,
   isLoaderReady,
 } from "@plane/utils";
+// services
+import { WorkflowService } from "@/services/workflow.service";
 // store hooks
 import { useCycle } from "@/hooks/store/use-cycle";
 import { useIssueType } from "@/hooks/store/use-issue-type";
@@ -89,6 +98,8 @@ export type TWorkItemFiltersEntityProps = {
 
 // referentially stable empty list for the pre-fetch state (see projectIssueTypes below)
 const EMPTY_PROJECT_ISSUE_TYPES: IIssueType[] = [];
+const EMPTY_WORKFLOWS: IWorkflow[] = [];
+const workflowService = new WorkflowService();
 
 export type TUseWorkItemFiltersConfigProps = {
   allowedFilters: TWorkItemFilterProperty[];
@@ -186,6 +197,11 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
     parent__type_id: `${t("common.parent")}${currentLocale?.startsWith("zh") ? "" : " "}${t(
       "work_item_types.settings.properties.list.type_column"
     )}`,
+    blocking: t("rich_filters.properties.blocking"),
+    blocked_by: t("rich_filters.properties.blocked_by"),
+    relates_to: t("rich_filters.properties.relates_to"),
+    parent_id: t("rich_filters.properties.parent_id"),
+    workflow_id: t("rich_filters.properties.workflow_id"),
   };
 
   /**
@@ -195,6 +211,29 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
    * @returns True if the filter is enabled, false otherwise.
    */
   const isFilterEnabled = useCallback((key: TWorkItemFilterProperty) => filtersToShow.has(key), [filtersToShow]);
+
+  const workflowTargetProjectIds = useMemo(
+    () => (projectId ? [projectId] : (projectIds ?? [])),
+    [projectId, projectIds]
+  );
+  const { data: fetchedWorkflows } = useSWR<IWorkflow[]>(
+    isFilterEnabled("workflow_id") && workspaceSlug && workflowTargetProjectIds.length > 0
+      ? `FILTER_WORKFLOWS_${workspaceSlug}_${workflowTargetProjectIds.join(",")}`
+      : null,
+    async () => {
+      const results = await Promise.all(
+        workflowTargetProjectIds.map((targetProjectId) =>
+          workflowService.getWorkflows(workspaceSlug, targetProjectId).catch(() => EMPTY_WORKFLOWS)
+        )
+      );
+      return results.flat();
+    },
+    { revalidateIfStale: false, revalidateOnFocus: false }
+  );
+  const activeWorkflows = useMemo(
+    () => (fetchedWorkflows ?? EMPTY_WORKFLOWS).filter((workflow) => workflow.is_active),
+    [fetchedWorkflows]
+  );
 
   // state group filter config
   const stateGroupFilterConfig = useMemo(
@@ -454,6 +493,125 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
     [isFilterEnabled, projectIssueTypes, operatorConfigs, filterLabels.parent__type_id]
   );
 
+  const relationOperatorConfigs = useMemo(
+    () => ({
+      ...operatorConfigs,
+      allowNegative: true,
+    }),
+    [operatorConfigs]
+  );
+
+  const canUseWorkItemSearch = Boolean(workspaceSlug) && (Boolean(projectId) || (projectIds?.length ?? 0) > 0);
+
+  const blockingFilterConfig = useMemo(
+    () =>
+      getRelationFilterConfig<TWorkItemFilterProperty>("blocking")({
+        defaultLabel: "Blocking",
+        label: filterLabels.blocking,
+        isEnabled: isFilterEnabled("blocking") && canUseWorkItemSearch,
+        filterIcon: CloseCircleOutline,
+        workspaceSlug,
+        projectId,
+        projectIds,
+        ...relationOperatorConfigs,
+      }),
+    [
+      isFilterEnabled,
+      canUseWorkItemSearch,
+      workspaceSlug,
+      projectId,
+      projectIds,
+      relationOperatorConfigs,
+      filterLabels.blocking,
+    ]
+  );
+
+  const blockedByFilterConfig = useMemo(
+    () =>
+      getRelationFilterConfig<TWorkItemFilterProperty>("blocked_by")({
+        defaultLabel: "Blocked by",
+        label: filterLabels.blocked_by,
+        isEnabled: isFilterEnabled("blocked_by") && canUseWorkItemSearch,
+        filterIcon: BlockingOutline,
+        workspaceSlug,
+        projectId,
+        projectIds,
+        ...relationOperatorConfigs,
+      }),
+    [
+      isFilterEnabled,
+      canUseWorkItemSearch,
+      workspaceSlug,
+      projectId,
+      projectIds,
+      relationOperatorConfigs,
+      filterLabels.blocked_by,
+    ]
+  );
+
+  const relatesToFilterConfig = useMemo(
+    () =>
+      getRelationFilterConfig<TWorkItemFilterProperty>("relates_to")({
+        defaultLabel: "Relates to",
+        label: filterLabels.relates_to,
+        isEnabled: isFilterEnabled("relates_to") && canUseWorkItemSearch,
+        filterIcon: RelatesToOutline,
+        workspaceSlug,
+        projectId,
+        projectIds,
+        ...relationOperatorConfigs,
+      }),
+    [
+      isFilterEnabled,
+      canUseWorkItemSearch,
+      workspaceSlug,
+      projectId,
+      projectIds,
+      relationOperatorConfigs,
+      filterLabels.relates_to,
+    ]
+  );
+
+  const parentIdFilterConfig = useMemo(
+    () =>
+      getRelationFilterConfig<TWorkItemFilterProperty>("parent_id")({
+        defaultLabel: "Parent work item",
+        label: filterLabels.parent_id,
+        isEnabled: isFilterEnabled("parent_id") && canUseWorkItemSearch,
+        filterIcon: ParentOutline,
+        workspaceSlug,
+        projectId,
+        projectIds,
+        ...relationOperatorConfigs,
+      }),
+    [
+      isFilterEnabled,
+      canUseWorkItemSearch,
+      workspaceSlug,
+      projectId,
+      projectIds,
+      relationOperatorConfigs,
+      filterLabels.parent_id,
+    ]
+  );
+
+  const workflowFilterConfig = useMemo(
+    () =>
+      getWorkflowFilterConfig<TWorkItemFilterProperty>("workflow_id")({
+        label: filterLabels.workflow_id,
+        isEnabled: isFilterEnabled("workflow_id") && activeWorkflows.length > 0,
+        filterIcon: StateOutline,
+        workflows: activeWorkflows,
+        getWorkflowLabel: (workflow) => {
+          if (projectId) return workflow.name;
+          const workflowProject = getProjectById(workflow.project);
+          return workflowProject?.identifier ? `${workflowProject.identifier} · ${workflow.name}` : workflow.name;
+        },
+        ...relationOperatorConfigs,
+      }),
+    [isFilterEnabled, activeWorkflows, projectId, getProjectById, relationOperatorConfigs, filterLabels.workflow_id]
+  );
+
   // 段 4 属性贯穿：项目已启用的自定义属性逐个生成动态 config（键=customproperty_<id>）。
   // 文本和数值使用输入框；其他支持的属性保留原有选择控件。
   const activeProperties = properties.filter((property) => property.is_active);
@@ -499,6 +657,11 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
       moduleFilterConfig,
       issueTypeFilterConfig,
       parentTypeFilterConfig,
+      blockingFilterConfig,
+      blockedByFilterConfig,
+      relatesToFilterConfig,
+      parentIdFilterConfig,
+      workflowFilterConfig,
       ...customPropertyFilterConfigs,
       startDateFilterConfig,
       targetDateFilterConfig,
@@ -521,6 +684,11 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
       priority: priorityFilterConfig,
       type_id: issueTypeFilterConfig,
       parent__type_id: parentTypeFilterConfig,
+      blocking: blockingFilterConfig,
+      blocked_by: blockedByFilterConfig,
+      relates_to: relatesToFilterConfig,
+      parent_id: parentIdFilterConfig,
+      workflow_id: workflowFilterConfig,
       start_date: startDateFilterConfig,
       target_date: targetDateFilterConfig,
       created_at: createdAtFilterConfig,

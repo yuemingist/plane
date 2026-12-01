@@ -4,11 +4,14 @@
  * See the LICENSE file for details.
  */
 
+import type { TFilterValue } from "../expression";
+import type { TWorkItemSelectFilterFieldConfig } from "../field-types";
+
 // ----------------------------- EXACT Operator -----------------------------
 export type TExtendedExactOperatorConfigs = never;
 
 // ----------------------------- IN Operator -----------------------------
-export type TExtendedInOperatorConfigs = never;
+export type TExtendedInOperatorConfigs = TWorkItemSelectFilterFieldConfig<TFilterValue>;
 
 // ----------------------------- RANGE Operator -----------------------------
 export type TExtendedRangeOperatorConfigs = never;

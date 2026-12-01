@@ -17,8 +17,23 @@ import type {
   TWorkItemFilterExpressionData,
   TWorkItemFilterProperty,
 } from "@plane/types";
-import { LOGICAL_OPERATOR, MULTI_VALUE_OPERATORS, WORK_ITEM_FILTER_PROPERTY_KEYS } from "@plane/types";
-import { createConditionNode, createAndGroupNode, isAndGroupNode, isConditionNode } from "@plane/utils";
+import {
+  COLLECTION_OPERATOR,
+  EQUALITY_OPERATOR,
+  LOGICAL_OPERATOR,
+  MULTI_VALUE_OPERATORS,
+  WORK_ITEM_FILTER_PROPERTY_KEYS,
+  WORK_ITEM_RELATION_FILTER_KEYS,
+} from "@plane/types";
+import {
+  createAndGroupNode,
+  createConditionNode,
+  createNotGroupNode,
+  isAndGroupNode,
+  isConditionNode,
+  isNotGroupNode,
+  toFilterArray,
+} from "@plane/utils";
 // local imports
 import { FilterAdapter } from "../rich-filters/adapter";
 
@@ -81,6 +96,17 @@ class WorkItemFiltersAdapter extends FilterAdapter<TWorkItemFilterProperty, TWor
       return createAndGroupNode(convertedConditions);
     }
 
+    if (LOGICAL_OPERATOR.NOT in expression) {
+      const notExpression = expression as { [LOGICAL_OPERATOR.NOT]: TWorkItemFilterExpressionData };
+      const notChild = notExpression[LOGICAL_OPERATOR.NOT];
+
+      if (!notChild || isEmpty(notChild)) {
+        throw new Error("NOT group must contain a child expression");
+      }
+
+      return createNotGroupNode(this._convertExpressionToInternal(notChild));
+    }
+
     throw new Error(`Invalid expression: unknown structure with keys [${expressionKeys.join(", ")}]`);
   }
 
@@ -122,6 +148,16 @@ class WorkItemFiltersAdapter extends FilterAdapter<TWorkItemFilterProperty, TWor
       } as TWorkItemFilterExpressionData;
     }
 
+    if (isNotGroupNode(expression)) {
+      const notChild = expression.children[0];
+      if (!notChild) {
+        throw new Error("NOT group must contain a child expression");
+      }
+      return {
+        [LOGICAL_OPERATOR.NOT]: this._convertExpressionToExternal(notChild),
+      } as TWorkItemFilterExpressionData;
+    }
+
     throw new Error(`Unknown group node type for expression`);
   }
 
@@ -137,12 +173,18 @@ class WorkItemFiltersAdapter extends FilterAdapter<TWorkItemFilterProperty, TWor
     if (keys.length === 0) return false;
 
     // Check if any key contains logical operators (would indicate it's a group)
-    const hasLogicalOperators = keys.some((key) => key === LOGICAL_OPERATOR.AND);
+    const hasLogicalOperators = keys.some((key) => key === LOGICAL_OPERATOR.AND || key === LOGICAL_OPERATOR.NOT);
     if (hasLogicalOperators) return false;
 
     // All keys must match the work item filter condition key pattern
     return keys.every((key) => this._isValidWorkItemFilterConditionKey(key));
   };
+
+  private _isRelationFilterKey = (property: string): boolean =>
+    (WORK_ITEM_RELATION_FILTER_KEYS as readonly string[]).includes(property);
+
+  private _normalizeRelationValue = (rawValue: unknown): string[] =>
+    Array.isArray(rawValue) ? rawValue.map(String) : rawValue ? [String(rawValue)] : [];
 
   /**
    * Validates if a key is a valid work item filter condition key
@@ -151,6 +193,9 @@ class WorkItemFiltersAdapter extends FilterAdapter<TWorkItemFilterProperty, TWor
    */
   private _isValidWorkItemFilterConditionKey = (key: string): key is TWorkItemFilterConditionKey => {
     if (typeof key !== "string" || key.length === 0) return false;
+
+    // Bare relation/workflow filter keys (e.g. `blocking`, `workflow_id`) omit `__exact`.
+    if (this._isRelationFilterKey(key)) return true;
 
     // Find the last occurrence of '__' to separate property from operator
     const lastDoubleUnderscoreIndex = key.lastIndexOf("__");
@@ -195,15 +240,29 @@ class WorkItemFiltersAdapter extends FilterAdapter<TWorkItemFilterProperty, TWor
       return null;
     }
 
+    const rawValue = data[key];
+
+    if (this._isRelationFilterKey(key)) {
+      return [key as TWorkItemFilterProperty, COLLECTION_OPERATOR.IN, this._normalizeRelationValue(rawValue)];
+    }
+
     // Find the last occurrence of '__' to separate property from operator
     const lastDoubleUnderscoreIndex = key.lastIndexOf("__");
     const property = key.substring(0, lastDoubleUnderscoreIndex);
     const operator = key.substring(lastDoubleUnderscoreIndex + 2) as TSupportedOperators;
 
-    const rawValue = data[key];
+    if (
+      this._isRelationFilterKey(property) &&
+      (operator === EQUALITY_OPERATOR.EXACT || operator === COLLECTION_OPERATOR.IN)
+    ) {
+      const parsed = this._parseFilterValue(rawValue as TFilterValue);
+      return [property as TWorkItemFilterProperty, COLLECTION_OPERATOR.IN, this._normalizeRelationValue(parsed)];
+    }
 
     // Parse comma-separated values
-    const parsedValue = MULTI_VALUE_OPERATORS.includes(operator) ? this._parseFilterValue(rawValue) : rawValue;
+    const parsedValue = MULTI_VALUE_OPERATORS.includes(operator)
+      ? this._parseFilterValue(rawValue as TFilterValue)
+      : rawValue;
 
     return [property as TWorkItemFilterProperty, operator, parsedValue];
   };
@@ -248,6 +307,18 @@ class WorkItemFiltersAdapter extends FilterAdapter<TWorkItemFilterProperty, TWor
     operator: TSupportedOperators,
     value: SingleOrArray<TFilterValue>
   ): TWorkItemFilterConditionData => {
+    if (this._isRelationFilterKey(property)) {
+      const values = toFilterArray(value).map(String).filter(Boolean);
+      if (operator === EQUALITY_OPERATOR.EXACT || (operator === COLLECTION_OPERATOR.IN && values.length === 1)) {
+        return {
+          [property]: values[0],
+        } as TWorkItemFilterConditionData;
+      }
+      return {
+        [`${property}__${operator}`]: values,
+      } as unknown as TWorkItemFilterConditionData;
+    }
+
     const conditionKey = `${property}__${operator}`;
 
     // Convert value to string format

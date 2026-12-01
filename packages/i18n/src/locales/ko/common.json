@@ -955,10 +955,20 @@
       "less_than": "보다 작음",
       "is": "같음",
       "is_any_of": "다음 중 하나",
-      "between": "사이"
+      "between": "사이",
+      "is_not": "is not",
+      "is_not_any_of": "is not any of"
     },
     "properties": {
-      "subscriber": "구독자"
+      "subscriber": "구독자",
+      "blocking": "Blocking",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to",
+      "parent_id": "Parent work item",
+      "workflow_id": "Workflow"
+    },
+    "work_item_select": {
+      "placeholder": "Select work items..."
     }
   },
   "project_milestones": {

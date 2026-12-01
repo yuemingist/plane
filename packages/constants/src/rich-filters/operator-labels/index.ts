@@ -15,6 +15,7 @@ import {
   EXTENDED_OPERATOR_LABELS_MAP,
   EXTENDED_DATE_OPERATOR_LABELS_MAP,
   NEGATED_OPERATOR_LABELS_MAP,
+  NEGATED_OPERATOR_LABEL_I18N_KEYS_MAP,
   NEGATED_DATE_OPERATOR_LABELS_MAP,
 } from "./extended";
 
@@ -46,6 +47,7 @@ export const DATE_OPERATOR_LABELS_MAP: Record<TAllAvailableDateFilterOperatorsFo
  */
 export const OPERATOR_LABEL_I18N_KEYS_MAP: Partial<Record<TAllAvailableOperatorsForDisplay, string>> = {
   ...CORE_OPERATOR_LABEL_I18N_KEYS_MAP,
+  ...NEGATED_OPERATOR_LABEL_I18N_KEYS_MAP,
 } as const;
 
 /**

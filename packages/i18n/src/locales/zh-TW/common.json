@@ -955,10 +955,20 @@
       "less_than": "小於",
       "is": "是",
       "is_any_of": "是下列任一",
-      "between": "介於"
+      "between": "介於",
+      "is_not": "不是",
+      "is_not_any_of": "不是以下任一"
     },
     "properties": {
-      "subscriber": "訂閱者"
+      "subscriber": "訂閱者",
+      "blocking": "阻塞",
+      "blocked_by": "被阻塞",
+      "relates_to": "關聯工作項",
+      "parent_id": "父工作項",
+      "workflow_id": "工作流程"
+    },
+    "work_item_select": {
+      "placeholder": "選擇工作項..."
     }
   },
   "project_milestones": {
