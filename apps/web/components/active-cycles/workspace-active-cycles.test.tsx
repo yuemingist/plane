@@ -291,6 +291,8 @@ describe("CycleStore.fetchWorkspaceActiveCycles", () => {
     const fetched = await store.fetchWorkspaceActiveCycles("demo-ws");
     expect(fetched.map((c) => c.id)).toEqual(["c-page-1", "c-page-2"]);
     expect(workspaceActiveCycles).toHaveBeenCalledTimes(2);
+    expect(workspaceActiveCycles).toHaveBeenNthCalledWith(1, "demo-ws", undefined, 100);
+    expect(workspaceActiveCycles).toHaveBeenNthCalledWith(2, "demo-ws", "100:1:0", 100);
     expect(store.getWorkspaceActiveCycleIds("demo-ws")).toEqual(["c-page-1", "c-page-2"]);
     expect(store.getWorkspaceActiveCycles("demo-ws").map((c) => c.name)).toEqual(["Cycle Page 1", "Cycle Page 2"]);
     expect(store.getCycleById("c-page-1")?.name).toBe("Cycle Page 1");

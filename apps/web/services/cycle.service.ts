@@ -63,14 +63,11 @@ export class CycleService extends APIService {
 
   async workspaceActiveCycles(
     workspaceSlug: string,
-    cursor: string,
-    per_page: number
+    cursor?: string,
+    per_page: number = 30
   ): Promise<IWorkspaceActiveCyclesResponse> {
     return this.get(`/api/workspaces/${workspaceSlug}/active-cycles/`, {
-      params: {
-        per_page,
-        cursor,
-      },
+      params: cursor ? { per_page, cursor } : { per_page },
     })
       .then((res) => res?.data)
       .catch((err) => {

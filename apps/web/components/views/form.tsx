@@ -22,7 +22,7 @@ import {
   DialogTitle,
 } from "@makeplane/propel/components/dialog";
 import { EmojiPicker, Logo } from "@plane/blocks/emoji-icon-picker";
-import { ViewsOutline } from "@makeplane/propel/icons";
+import { GlobeOutline, LockOutline, ViewsOutline } from "@makeplane/propel/icons";
 import type {
   IIssueDisplayFilterOptions,
   IIssueDisplayProperties,
@@ -290,6 +290,48 @@ export const ProjectViewForm = observer(function ProjectViewForm(props: Props) {
                     }
                   </ProjectLevelWorkItemFiltersHOC>
                 )}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-body-xs-semibold text-primary">{t("view.access_sharing.access_label")}</span>
+              <Controller
+                control={control}
+                name="access"
+                render={({ field: { value, onChange } }) => {
+                  const currentAccess = value ?? EViewAccess.PUBLIC;
+                  return (
+                    <div className="flex gap-2" role="radiogroup" aria-label={t("view.access_sharing.access_label")}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={currentAccess === EViewAccess.PUBLIC}
+                        onClick={() => onChange(EViewAccess.PUBLIC)}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-caption-sm-medium transition-colors ${
+                          currentAccess === EViewAccess.PUBLIC
+                            ? "border-accent-strong bg-accent-subtle/15 text-primary"
+                            : "border-subtle bg-surface-1 text-secondary hover:bg-layer-1"
+                        }`}
+                      >
+                        <GlobeOutline className="size-3.5" />
+                        <span>{t("view.access_sharing.public_title")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={currentAccess === EViewAccess.PRIVATE}
+                        onClick={() => onChange(EViewAccess.PRIVATE)}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-caption-sm-medium transition-colors ${
+                          currentAccess === EViewAccess.PRIVATE
+                            ? "border-accent-strong bg-accent-subtle/15 text-primary"
+                            : "border-subtle bg-surface-1 text-secondary hover:bg-layer-1"
+                        }`}
+                      >
+                        <LockOutline className="size-3.5" />
+                        <span>{t("view.access_sharing.private_title")}</span>
+                      </button>
+                    </div>
+                  );
+                }}
               />
             </div>
           </div>

@@ -455,7 +455,7 @@ export class CycleStore implements ICycleStore {
       const perPage = 100;
       const visitedCursors = new Set<string>();
 
-      const loadPage = async (cursor: string, page: number, acc: ICycle[]): Promise<ICycle[]> => {
+      const loadPage = async (cursor: string | undefined, page: number, acc: ICycle[]): Promise<ICycle[]> => {
         if (page >= 50) return acc;
 
         const response = await this.cycleService.workspaceActiveCycles(workspaceSlug, cursor, perPage);
@@ -475,7 +475,7 @@ export class CycleStore implements ICycleStore {
         return loadPage(response.next_cursor, page + 1, nextAcc);
       };
 
-      const collected = await loadPage(`${perPage}:0:0`, 0, []);
+      const collected = await loadPage(undefined, 0, []);
 
       runInAction(() => {
         const uniqueIds: string[] = [];
