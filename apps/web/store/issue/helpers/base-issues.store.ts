@@ -25,6 +25,8 @@ import type {
   TIssuePaginationData,
   TGroupedIssueCount,
   TPaginationData,
+  TBulkEditIssuesPayload,
+  TBulkEditIssuesResponse,
   TBulkOperationsPayload,
   IBlockUpdateDependencyData,
   IWorkflowTransitionError,
@@ -112,6 +114,11 @@ export interface IBaseIssuesStore {
     removeModuleIds: string[]
   ): Promise<void>;
   updateIssueDates(workspaceSlug: string, updates: IBlockUpdateDependencyData[], projectId?: string): Promise<void>;
+  bulkEditIssues(
+    workspaceSlug: string,
+    projectId: string,
+    data: TBulkEditIssuesPayload
+  ): Promise<TBulkEditIssuesResponse>;
 }
 
 // This constant maps the group by keys to the respective issue property that the key relies on
@@ -240,6 +247,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
       removeBulkIssues: action.bound,
       bulkArchiveIssues: action.bound,
       bulkUpdateProperties: action.bound,
+      bulkEditIssues: action.bound,
 
       addIssueToCycle: action.bound,
       removeIssueFromCycle: action.bound,
@@ -786,6 +794,36 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
         this.updateIssueList(issueDetails, issueBeforeUpdate);
       });
     });
+  };
+
+  /**
+   * 契约 B 批量编辑：fields 整体替换语义，跳过 failed 项并同步列表分组。
+   */
+  bulkEditIssues = async (
+    workspaceSlug: string,
+    projectId: string,
+    data: TBulkEditIssuesPayload
+  ): Promise<TBulkEditIssuesResponse> => {
+    const response = await this.issueService.bulkEditIssues(workspaceSlug, projectId, data);
+    const failedIds = new Set(response.failed.map((item) => item.issue_id));
+
+    runInAction(() => {
+      data.issue_ids.forEach((issueId) => {
+        if (failedIds.has(issueId)) return;
+        const issueBeforeUpdate = clone(this.rootIssueStore.issues.getIssueById(issueId));
+        if (!issueBeforeUpdate) return;
+        const patch: Partial<TIssue> = {};
+        if (data.fields.state_id !== undefined) patch.state_id = data.fields.state_id;
+        if (data.fields.priority !== undefined) patch.priority = data.fields.priority;
+        if (data.fields.assignee_ids !== undefined) patch.assignee_ids = [...data.fields.assignee_ids];
+        if (data.fields.label_ids !== undefined) patch.label_ids = [...data.fields.label_ids];
+        this.rootIssueStore.issues.updateIssue(issueId, patch);
+        const issueDetails = this.rootIssueStore.issues.getIssueById(issueId);
+        this.updateIssueList(issueDetails, issueBeforeUpdate);
+      });
+    });
+
+    return response;
   };
 
   async updateIssueDates(

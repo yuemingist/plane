@@ -363,6 +363,28 @@
     "upgrade_banner": {
       "message": "一次性更改多个工作项的状态、优先级等。平均每次操作可节省三分钟。",
       "cta": "升级到 One"
+    },
+    "toolbar": {
+      "selected_count": "已选 {count} 项",
+      "select_all_page": "全选当前页 ({count})",
+      "clear_selection": "清除选择",
+      "actions": {
+        "state": "改状态",
+        "priority": "改优先级",
+        "assignees": "改负责人",
+        "labels": "改标签"
+      },
+      "apply": "应用",
+      "clear_values": "清空",
+      "empty_options": "暂无可选项",
+      "success": "成功更新 {count} 项",
+      "partial_failure": "成功 {updated} 项，失败 {failed} 项：{details}",
+      "all_failed": "更新失败 {failed} 项：{details}",
+      "reasons": {
+        "not_found": "工作项不存在或已删除",
+        "forbidden": "无权修改该工作项",
+        "update_failed": "更新失败"
+      }
     }
   },
   "recurring_work_items": {

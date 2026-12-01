@@ -24,7 +24,6 @@ import { useUserPermissions } from "@/hooks/store/user";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import { useIssuesActions } from "@/hooks/use-issues-actions";
 import { useTimeLineChart } from "@/hooks/use-timeline-chart";
-import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 import { useSyncIssueRelations } from "@/hooks/use-sync-issue-relations";
 // local imports
 import { IssueLayoutHOC } from "../issue-layout-HOC";
@@ -58,8 +57,6 @@ export const BaseGanttRoot = observer(function BaseGanttRoot(props: IBaseGanttRo
   const { allowPermissions } = useUserPermissions();
 
   const appliedDisplayFilters = issuesFilter.issueFilters?.displayFilters;
-  // plane web hooks
-  const isBulkOperationsEnabled = useBulkOperationStatus();
   // derived values
   const targetDate = new Date();
   targetDate.setDate(targetDate.getDate() + 1);
@@ -143,7 +140,7 @@ export const BaseGanttRoot = observer(function BaseGanttRoot(props: IBaseGanttRo
             enableBlockMove={isAllowed}
             enableReorder={appliedDisplayFilters?.order_by === "sort_order" && isAllowed}
             enableAddBlock={isAllowed}
-            enableSelection={isBulkOperationsEnabled && isAllowed}
+            enableSelection={false}
             quickAdd={quickAdd}
             loadMoreBlocks={loadMoreIssues}
             canLoadMoreBlocks={nextPageResults}

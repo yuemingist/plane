@@ -363,6 +363,28 @@
     "upgrade_banner": {
       "message": "一次性變更多個工作事項的狀態、優先順序等。平均每次操作可節省三分鐘。",
       "cta": "升級到 One"
+    },
+    "toolbar": {
+      "selected_count": "{count} selected",
+      "select_all_page": "Select all ({count})",
+      "clear_selection": "Clear selection",
+      "actions": {
+        "state": "State",
+        "priority": "Priority",
+        "assignees": "Assignees",
+        "labels": "Labels"
+      },
+      "apply": "Apply",
+      "clear_values": "Clear",
+      "empty_options": "No options",
+      "success": "Updated {count} work items",
+      "partial_failure": "Updated {updated}, failed {failed}: {details}",
+      "all_failed": "Failed to update {failed} work items: {details}",
+      "reasons": {
+        "not_found": "Not found",
+        "forbidden": "Permission denied",
+        "update_failed": "Update failed"
+      }
     }
   },
   "recurring_work_items": {

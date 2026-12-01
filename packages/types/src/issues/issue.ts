@@ -157,6 +157,28 @@ export type TBulkOperationsPayload = {
   properties: Partial<TBulkIssueProperties>;
 };
 
+export type TBulkEditIssuesFields = {
+  state_id?: string;
+  priority?: TIssuePriorities;
+  assignee_ids?: string[];
+  label_ids?: string[];
+};
+
+export type TBulkEditIssuesPayload = {
+  issue_ids: string[];
+  fields: TBulkEditIssuesFields;
+};
+
+export type TBulkEditIssuesFailure = {
+  issue_id: string;
+  reason: string;
+};
+
+export type TBulkEditIssuesResponse = {
+  updated: number;
+  failed: TBulkEditIssuesFailure[];
+};
+
 export type TWorkItemWidgets = "sub-work-items" | "relations" | "links" | "attachments";
 
 export type TIssueServiceType = EIssueServiceType.ISSUES | EIssueServiceType.EPICS | EIssueServiceType.WORK_ITEMS;

@@ -363,6 +363,28 @@
     "upgrade_banner": {
       "message": "Thay đổi trạng thái, mức ưu tiên và nhiều thứ khác cho nhiều mục công việc cùng lúc. Tiết kiệm trung bình ba phút cho mỗi thao tác.",
       "cta": "Nâng cấp lên One"
+    },
+    "toolbar": {
+      "selected_count": "{count} selected",
+      "select_all_page": "Select all ({count})",
+      "clear_selection": "Clear selection",
+      "actions": {
+        "state": "State",
+        "priority": "Priority",
+        "assignees": "Assignees",
+        "labels": "Labels"
+      },
+      "apply": "Apply",
+      "clear_values": "Clear",
+      "empty_options": "No options",
+      "success": "Updated {count} work items",
+      "partial_failure": "Updated {updated}, failed {failed}: {details}",
+      "all_failed": "Failed to update {failed} work items: {details}",
+      "reasons": {
+        "not_found": "Not found",
+        "forbidden": "Permission denied",
+        "update_failed": "Update failed"
+      }
     }
   },
   "recurring_work_items": {
