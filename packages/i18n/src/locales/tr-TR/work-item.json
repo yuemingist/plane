@@ -72,7 +72,8 @@
         "attachment_count": "Ek sayısı",
         "created_on": "Oluşturulma tarihi",
         "sub_issue": "Alt iş öğesi",
-        "work_item_count": "İş öğesi sayısı"
+        "work_item_count": "İş öğesi sayısı",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Alt iş öğelerini göster",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# olumsuz oy} other {# olumsuz oy}}",
       "no_upvotes": "Henüz olumlu oy yok",
       "no_downvotes": "Henüz olumsuz oy yok"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

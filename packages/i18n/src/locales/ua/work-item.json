@@ -72,7 +72,8 @@
         "attachment_count": "Кількість вкладень",
         "created_on": "Створено",
         "sub_issue": "Похідна одиниця",
-        "work_item_count": "Кількість робочих одиниць"
+        "work_item_count": "Кількість робочих одиниць",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Показати похідні робочі одиниці",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# голос проти} few {# голоси проти} many {# голосів проти} other {# голосу проти}}",
       "no_upvotes": "Поки немає голосів за",
       "no_downvotes": "Поки немає голосів проти"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

@@ -72,7 +72,8 @@
         "attachment_count": "Počet příloh",
         "created_on": "Vytvořeno dne",
         "sub_issue": "Podřízená položka",
-        "work_item_count": "Počet pracovních položek"
+        "work_item_count": "Počet pracovních položek",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Zobrazit podřízené položky",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# hlas dolů} few {# hlasy dolů} many {# hlasu dolů} other {# hlasů dolů}}",
       "no_upvotes": "Zatím žádné hlasy nahoru",
       "no_downvotes": "Zatím žádné hlasy dolů"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

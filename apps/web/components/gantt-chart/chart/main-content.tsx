@@ -30,6 +30,7 @@ import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 import { DEFAULT_BLOCK_WIDTH, GANTT_SELECT_GROUP, HEADER_HEIGHT } from "../constants";
 import { getItemPositionWidth } from "../views";
 import { TimelineDragHelper } from "./timeline-drag-helper";
+import { DependencyArrowsOverlay } from "./dependency-arrows-overlay";
 
 type Props = {
   blockIds: string[];
@@ -224,6 +225,13 @@ export const GanttChartMainContent = observer(function GanttChartMainContent(pro
                       showAllBlocks={showAllBlocks}
                       updateBlockDates={updateBlockDates}
                     />
+                    {!isEpic && !!enableDependency && (
+                      <DependencyArrowsOverlay
+                        blockIds={blockIds}
+                        showAllBlocks={showAllBlocks}
+                        itemsContainerWidth={itemsContainerWidth}
+                      />
+                    )}
                   </div>
                 )}
               </div>

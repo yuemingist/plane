@@ -72,7 +72,8 @@
         "attachment_count": "Số lượng tệp đính kèm",
         "created_on": "Được tạo vào",
         "sub_issue": "Mục công việc con",
-        "work_item_count": "Số lượng mục công việc"
+        "work_item_count": "Số lượng mục công việc",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Hiển thị mục công việc con",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# phiếu chống} other {# phiếu chống}}",
       "no_upvotes": "Chưa có phiếu thuận nào",
       "no_downvotes": "Chưa có phiếu chống nào"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

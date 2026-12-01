@@ -72,7 +72,8 @@
         "attachment_count": "Număr de atașamente",
         "created_on": "Creată la",
         "sub_issue": "Sub-activitate",
-        "work_item_count": "Număr de activități"
+        "work_item_count": "Număr de activități",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Afișează sub-activitățile",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# vot negativ} few {# voturi negative} other {# de voturi negative}}",
       "no_upvotes": "Încă nu există voturi pozitive",
       "no_downvotes": "Încă nu există voturi negative"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

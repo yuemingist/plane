@@ -7,11 +7,7 @@
 import { isEmpty } from "lodash-es";
 // plane constants
 import type { EIssueFilterType } from "@plane/constants";
-import {
-  EIssueGroupByToServerOptions,
-  EServerGroupByToFilterOptions,
-  ENABLE_ISSUE_DEPENDENCIES,
-} from "@plane/constants";
+import { EIssueGroupByToServerOptions, EServerGroupByToFilterOptions } from "@plane/constants";
 import type {
   EIssuesStoreType,
   IIssueDisplayFilterOptions,
@@ -119,7 +115,7 @@ export class IssueFilterHelperStore implements IIssueFilterHelperStore {
 
     if (displayFilters?.layout) issueFiltersParams.layout = displayFilters?.layout;
 
-    if (ENABLE_ISSUE_DEPENDENCIES && displayFilters?.layout === EIssueLayoutTypes.GANTT)
+    if (displayFilters?.layout === EIssueLayoutTypes.GANTT)
       issueFiltersParams["expand"] = "issue_relation,issue_related";
 
     return issueFiltersParams;

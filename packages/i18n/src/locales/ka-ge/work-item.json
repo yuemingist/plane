@@ -72,7 +72,8 @@
         "attachment_count": "დანართების რაოდენობა",
         "created_on": "შექმნილია",
         "sub_issue": "ქვე-სამუშაო ელემენტი",
-        "work_item_count": "სამუშაო ელემენტების რაოდენობა"
+        "work_item_count": "სამუშაო ელემენტების რაოდენობა",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "ქვე-სამუშაო ელემენტების ჩვენება",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# უარყოფითი ხმა} other {# უარყოფითი ხმა}}",
       "no_upvotes": "დადებითი ხმები ჯერ არ არის",
       "no_downvotes": "უარყოფითი ხმები ჯერ არ არის"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

@@ -72,7 +72,8 @@
         "attachment_count": "Contagem de anexos",
         "created_on": "Criado em",
         "sub_issue": "Sub-item de trabalho",
-        "work_item_count": "Contagem de itens de trabalho"
+        "work_item_count": "Contagem de itens de trabalho",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Mostrar sub-itens de trabalho",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# voto contra} many {# votos contra} other {# votos contra}}",
       "no_upvotes": "Ainda não há votos a favor",
       "no_downvotes": "Ainda não há votos contra"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

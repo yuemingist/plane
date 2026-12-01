@@ -72,7 +72,8 @@
         "attachment_count": "Брой прикачени файлове",
         "created_on": "Създаден на",
         "sub_issue": "Подчинен работен елемент",
-        "work_item_count": "Брой работни елементи"
+        "work_item_count": "Брой работни елементи",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Покажи подчинените работни елементи",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# глас „против“} other {# гласа „против“}}",
       "no_upvotes": "Все още няма гласове „за“",
       "no_downvotes": "Все още няма гласове „против“"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

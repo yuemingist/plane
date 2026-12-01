@@ -72,7 +72,8 @@
         "attachment_count": "Attachment count",
         "created_on": "Created on",
         "sub_issue": "Sub-work item",
-        "work_item_count": "Work item count"
+        "work_item_count": "Work item count",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Show sub-work items",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# downvote} other {# downvotes}}",
       "no_upvotes": "No upvotes yet",
       "no_downvotes": "No downvotes yet"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

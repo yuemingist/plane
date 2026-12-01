@@ -184,6 +184,7 @@ export interface IIssueDisplayProperties {
   modules?: boolean;
   cycle?: boolean;
   issue_type?: boolean;
+  dependencies?: boolean;
   /** 自定义属性列动态键（段 4 属性贯穿）：`issue_property_<属性id>`，默认关闭 */
   [key: `issue_property_${string}`]: boolean | undefined;
 }

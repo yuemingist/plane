@@ -72,7 +72,8 @@
         "attachment_count": "Jumlah lampiran",
         "created_on": "Dibuat pada",
         "sub_issue": "Sub-item kerja",
-        "work_item_count": "Jumlah item kerja"
+        "work_item_count": "Jumlah item kerja",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Tampilkan sub-item kerja",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# suara turun} other {# suara turun}}",
       "no_upvotes": "Belum ada suara naik",
       "no_downvotes": "Belum ada suara turun"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

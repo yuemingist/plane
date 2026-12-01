@@ -72,7 +72,8 @@
         "attachment_count": "Количество вложений",
         "created_on": "Дата создания",
         "sub_issue": "Подэлемент",
-        "work_item_count": "Количество рабочих элементов"
+        "work_item_count": "Количество рабочих элементов",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Показывать подэлементы",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# голос против} few {# голоса против} many {# голосов против} other {# голоса против}}",
       "no_upvotes": "Пока нет голосов за",
       "no_downvotes": "Пока нет голосов против"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
     }
   },
   "sub_work_item": {

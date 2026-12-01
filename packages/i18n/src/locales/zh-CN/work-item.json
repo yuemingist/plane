@@ -72,7 +72,8 @@
         "attachment_count": "附件数量",
         "created_on": "创建于",
         "sub_issue": "子工作项",
-        "work_item_count": "工作项数量"
+        "work_item_count": "工作项数量",
+        "dependencies": "依赖"
       },
       "extra": {
         "show_sub_issues": "显示子工作项",
@@ -292,6 +293,12 @@
       "downvotes_count": "{count, plural, one {# 张反对票} other {# 张反对票}}",
       "no_upvotes": "暂无赞成票",
       "no_downvotes": "暂无反对票"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "被阻塞 {count}",
+      "blocking_count": "阻塞 {count}",
+      "empty": "暂无阻塞或被阻塞关联项",
+      "no_links": "0 项依赖"
     }
   },
   "sub_work_item": {
