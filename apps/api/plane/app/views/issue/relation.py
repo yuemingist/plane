@@ -6,6 +6,7 @@
 import json
 
 # Django imports
+from django.db import transaction
 from django.utils import timezone
 from django.db.models import Q, OuterRef, F, Func, UUIDField, Value, CharField, Subquery
 from django.core.serializers.json import DjangoJSONEncoder
@@ -31,6 +32,7 @@ from plane.db.models import (
 )
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.issue_relation_mapper import get_actual_relation
+from plane.utils.issue_visibility import lock_visible_relation_items, visible_issue_q
 from plane.utils.host import base_host
 
 
@@ -139,6 +141,7 @@ class IssueRelationViewSet(BaseViewSet):
 
         queryset = (
             Issue.issue_objects.filter(workspace__slug=slug)
+            .filter(visible_issue_q(request.user))
             .select_related("workspace", "project", "state", "parent")
             .prefetch_related("assignees", "labels", "issue_module__module")
             .annotate(
@@ -262,33 +265,26 @@ class IssueRelationViewSet(BaseViewSet):
         if not issue_in_project(issue_id, slug, project_id):
             return Response({"error": "Issue not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        # Scope to workspace to prevent cross-tenant IDOR
-        # Relations can cross projects so only workspace scope is enforced
-        issues = list(
-            Issue.issue_objects.filter(
-                workspace__slug=slug,
-                pk__in=issues,
-            ).values_list("id", flat=True)
-        )
-
-        issue_relation = IssueRelation.objects.bulk_create(
-            [
-                IssueRelation(
-                    issue_id=(issue if relation_type in ["blocking", "start_after", "finish_after"] else issue_id),
-                    related_issue_id=(
-                        issue_id if relation_type in ["blocking", "start_after", "finish_after"] else issue
-                    ),
-                    relation_type=(get_actual_relation(relation_type)),
-                    project_id=project_id,
-                    workspace_id=project.workspace_id,
-                    created_by=request.user,
-                    updated_by=request.user,
-                )
-                for issue in issues
-            ],
-            batch_size=10,
-            ignore_conflicts=True,
-        )
+        with transaction.atomic():
+            issues = lock_visible_relation_items(request.user, slug, issues)
+            issue_relation = IssueRelation.objects.bulk_create(
+                [
+                    IssueRelation(
+                        issue_id=(issue if relation_type in ["blocking", "start_after", "finish_after"] else issue_id),
+                        related_issue_id=(
+                            issue_id if relation_type in ["blocking", "start_after", "finish_after"] else issue
+                        ),
+                        relation_type=(get_actual_relation(relation_type)),
+                        project_id=project_id,
+                        workspace_id=project.workspace_id,
+                        created_by=request.user,
+                        updated_by=request.user,
+                    )
+                    for issue in issues
+                ],
+                batch_size=10,
+                ignore_conflicts=True,
+            )
 
         issue_activity.delay(
             type="issue_relation.activity.created",

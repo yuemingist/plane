@@ -35,6 +35,7 @@ from plane.db.models import (
 )
 from plane.settings.redis import redis_instance
 from plane.utils.exception_logger import log_exception
+from plane.utils.project_issue_lock import lock_task_project_scope
 from plane.utils.issue_relation_mapper import get_inverse_relation
 from plane.utils.uuid import is_valid_uuid
 
@@ -195,9 +196,7 @@ def track_type(
         type_ids = [str(x) for x in (current_type_id, requested_type_id) if x is not None]
         # 名称解析：跨请求查 IssueType；已删类型兜底显示 UUID 前缀（R6）。
         # 注意 in_bulk 返回的字典键是 UUID 对象，这里统一转成 str 键再查
-        types_by_id = {
-            str(pk): issue_type for pk, issue_type in IssueType.objects.in_bulk(type_ids).items()
-        }
+        types_by_id = {str(pk): issue_type for pk, issue_type in IssueType.objects.in_bulk(type_ids).items()}
 
         def _type_name(type_id):
             if type_id is None:
@@ -1607,6 +1606,7 @@ def create_intake_activity(
 
 # Receive message from room group
 @shared_task
+@lock_task_project_scope
 def issue_activity(
     type,
     requested_data,
@@ -1631,6 +1631,9 @@ def issue_activity(
         workspace_id = project.workspace_id
 
         if issue_id is not None:
+            if Issue.all_objects.filter(pk=issue_id).exclude(project_id=project_id).exists():
+                # This event belongs to the move's source project, not the current item.
+                return
             if origin:
                 ri = redis_instance()
                 # set the request origin in redis

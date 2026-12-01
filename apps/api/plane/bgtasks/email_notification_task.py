@@ -17,7 +17,8 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 # Module imports
-from plane.db.models import EmailNotificationLog, Issue, User
+from plane.db.models import EmailNotificationLog, Issue, ProjectMember, User
+from plane.app.permissions import ROLE
 from plane.license.utils.instance_value import get_email_configuration
 from plane.settings.redis import redis_instance
 from plane.utils.email import generate_plain_text_from_html
@@ -188,7 +189,20 @@ def send_email_notification(issue_id, notification_data, receiver_id, email_noti
             ) = get_email_configuration()
 
             receiver = User.objects.get(pk=receiver_id)
-            issue = Issue.objects.get(pk=issue_id)
+            issue = Issue.objects.select_related("project__workspace").get(pk=issue_id)
+            role = (
+                ProjectMember.objects.filter(
+                    project_id=issue.project_id, workspace_id=issue.workspace_id, member_id=receiver_id, is_active=True
+                )
+                .values_list("role", flat=True)
+                .first()
+            )
+            if role is None or (
+                role == ROLE.GUEST.value
+                and not issue.project.guest_view_all_features
+                and str(issue.created_by_id) != str(receiver_id)
+            ):
+                return
             template_data = []
             total_changes = 0
             comments = []

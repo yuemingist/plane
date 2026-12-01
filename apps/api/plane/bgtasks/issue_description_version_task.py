@@ -46,14 +46,13 @@ def issue_description_version_task(updated_issue, issue_id, user_id, is_creating
         # Parse updated issue data
         current_issue: Dict = json.loads(updated_issue) if updated_issue else {}
 
-        # Get current issue
-        issue = Issue.objects.get(id=issue_id)
-
-        # Check if description has changed
-        if current_issue.get("description_html") == issue.description_html and not is_creating:
-            return
-
         with transaction.atomic():
+            # Transfer moves the item and its versions together. Read the current
+            # project and write its snapshot under the same issue row lock.
+            issue = Issue.objects.select_for_update().get(id=issue_id)
+            if current_issue.get("description_html") == issue.description_html and not is_creating:
+                return
+
             # Get latest version
             latest_version = (
                 IssueDescriptionVersion.objects.filter(issue_id=issue_id).order_by("-last_saved_at").first()
