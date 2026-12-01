@@ -12,6 +12,7 @@ import {
   CyclesOutline,
   EstimateOutline,
   LabelsOutline,
+  MilestoneOutline,
   ModuleOutline,
   ParentOutline,
   UpdatedAtOutline,
@@ -30,6 +31,7 @@ import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 // local imports
 import { IssueCycleSelect } from "./cycle-select";
+import { IssueMilestoneSelect } from "./milestone-select";
 import { CustomPropertiesSection } from "./sidebar/custom-properties-section";
 import { RecurrenceSection } from "./sidebar/recurrence-section";
 import { TimeLogsSection } from "./sidebar/time-logs-section";
@@ -74,7 +76,7 @@ export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSe
   const projectDetails = getProjectById(issue.project_id);
   const createdByDetails = getUserDetails(issue.created_by);
   const createdByName = createdByDetails?.display_name?.includes("-intake") ? "Plane" : createdByDetails?.display_name;
-  const hasProjectStructureProperties = !!projectDetails?.cycle_view || !!projectDetails?.module_view;
+  const hasProjectStructureProperties = true;
 
   const auditRows = [
     createdByName ? { key: "created_by", icon: UserOutline, text: `${t("common.created_by")} ${createdByName}` } : null,
@@ -177,6 +179,16 @@ export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSe
                   />
                 </SidebarPropertyListItem>
               )}
+
+              <SidebarPropertyListItem icon={MilestoneOutline} label={t("milestones")}>
+                <IssueMilestoneSelect
+                  className="h-8 w-full grow"
+                  workspaceSlug={workspaceSlug}
+                  projectId={projectId}
+                  issueId={issueId}
+                  disabled={disabled}
+                />
+              </SidebarPropertyListItem>
             </IssueDetailSidebarGroup>
           </>
         )}

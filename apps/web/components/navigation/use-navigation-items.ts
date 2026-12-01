@@ -13,7 +13,9 @@ import {
   DocumentationOutline,
   EpicOutline,
   IntakeOutline,
+  MilestoneOutline,
   ModuleOutline,
+  OverviewOutline,
   PagesOutline,
   TimeTrackingOutline,
   ViewsOutline,
@@ -63,6 +65,16 @@ export const useNavigationItems = ({
     // oxlint-disable-next-line no-shadow
     (workspaceSlug: string, projectId: string): TNavigationItem[] => [
       {
+        i18n_key: "sidebar.overview",
+        key: "overview",
+        name: "Overview",
+        href: `/${workspaceSlug}/projects/${projectId}/overview`,
+        icon: OverviewOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: true,
+        sortOrder: 0,
+      },
+      {
         i18n_key: "sidebar.work_items",
         key: "work_items",
         name: "Work items",
@@ -94,6 +106,16 @@ export const useNavigationItems = ({
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
         shouldRender: !!project?.cycle_view,
         sortOrder: 3,
+      },
+      {
+        i18n_key: "sidebar.milestones",
+        key: "milestones",
+        name: "Milestones",
+        href: `/${workspaceSlug}/projects/${projectId}/milestones`,
+        icon: MilestoneOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: true,
+        sortOrder: 3.2,
       },
       {
         i18n_key: "sidebar.time_logs",

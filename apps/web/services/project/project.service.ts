@@ -7,6 +7,7 @@
 import { API_BASE_URL } from "@plane/constants";
 import type {
   GithubRepositoriesResponse,
+  IProjectOverviewResponse,
   IProjectUserPropertiesResponse,
   ISearchIssueResponse,
   TProjectAnalyticsCount,
@@ -195,6 +196,20 @@ export class ProjectService extends APIService {
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
+      });
+  }
+
+  async getProjectOverview(
+    workspaceSlug: string,
+    projectId: string,
+    limit: number = 10
+  ): Promise<IProjectOverviewResponse> {
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/overview/`, {
+      params: { limit },
+    })
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data ?? error;
       });
   }
 }

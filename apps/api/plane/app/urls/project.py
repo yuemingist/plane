@@ -4,6 +4,11 @@
 
 from django.urls import path
 
+from plane.app.views.issue.template import (
+    IssueTemplateApplyEndpoint,
+    IssueTemplateCollectionEndpoint,
+    IssueTemplateDetailEndpoint,
+)
 from plane.app.views.milestone import MilestoneCollectionEndpoint, MilestoneDetailEndpoint
 from plane.app.views.project.overview import ProjectOverviewEndpoint
 
@@ -25,6 +30,21 @@ from plane.app.views import (
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issue-templates/",
+        IssueTemplateCollectionEndpoint.as_view(),
+        name="project-issue-templates",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issue-templates/<uuid:template_id>/",
+        IssueTemplateDetailEndpoint.as_view(),
+        name="project-issue-template",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issue-templates/<uuid:template_id>/apply/",
+        IssueTemplateApplyEndpoint.as_view(),
+        name="project-issue-template-apply",
+    ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/overview/",
         ProjectOverviewEndpoint.as_view(),

@@ -7,6 +7,7 @@ import copy
 import json
 
 # Django imports
+from django.db import transaction
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.serializers.json import DjangoJSONEncoder
@@ -34,6 +35,7 @@ from rest_framework.response import Response
 # Module imports
 from plane.app.permissions import ROLE, allow_permission
 from plane.app.views.workflow import validate_state_allowed_for_type, validate_state_transition
+from .template import template_create_payload, write_template_property_values
 from plane.app.serializers import (
     IssueCreateSerializer,
     IssueDetailSerializer,
@@ -417,33 +419,43 @@ class IssueViewSet(BaseViewSet):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def create(self, request, slug, project_id):
-        project = Project.objects.get(pk=project_id)
+        templated = request.data.get("template_id") is not None
+        if templated:
+            project, payload, property_values = template_create_payload(request, slug, project_id)
+        else:
+            project = Project.objects.get(pk=project_id, workspace__slug=slug)
+            payload, property_values = request.data, {}
 
         # 类型可用状态校验（Step02 段 5，技术方案 §2.4）：仅当新建显式携带 type 与 state
         # 且两者组合时介入；未显式选 state（落项目默认状态）不校验（产品方案 A6）。
-        create_state_id = request.data.get("state_id") or request.data.get("state")
-        create_type_id = request.data.get("type_id") or request.data.get("type")
+        create_state_id = payload.get("state_id") or payload.get("state")
+        create_type_id = payload.get("type_id") or payload.get("type")
         if create_state_id and create_type_id:
             type_error = validate_state_allowed_for_type(project_id, create_type_id, create_state_id)
             if type_error is not None:
                 return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = IssueCreateSerializer(
-            data=request.data,
+            data=payload,
             context={
                 "project_id": project_id,
                 "workspace_id": project.workspace_id,
-                "default_assignee_id": project.default_assignee_id,
+                "default_assignee_id": None if templated and "assignee_ids" in payload else project.default_assignee_id,
             },
         )
 
         if serializer.is_valid():
-            save_issue_from_create(serializer)
+            if templated:
+                with transaction.atomic():
+                    created_issue = save_issue_from_create(serializer)
+                    write_template_property_values(created_issue, property_values, request.user.id)
+            else:
+                save_issue_from_create(serializer)
 
             # Track the issue
             issue_activity.delay(
                 type="issue.activity.created",
-                requested_data=json.dumps(self.request.data, cls=DjangoJSONEncoder),
+                requested_data=json.dumps(payload, cls=DjangoJSONEncoder),
                 actor_id=str(request.user.id),
                 issue_id=str(serializer.data.get("id", None)),
                 project_id=str(project_id),
@@ -494,11 +506,15 @@ class IssueViewSet(BaseViewSet):
             )
             datetime_fields = ["created_at", "updated_at"]
             issue = user_timezone_converter(issue, datetime_fields, request.user.user_timezone)
+            if templated and isinstance(issue, dict):
+                issue["issue_property_values"] = {
+                    key: value for key, value in property_values.items() if value is not None
+                }
             # Send the model activity
             model_activity.delay(
                 model_name="issue",
                 model_id=str(serializer.data["id"]),
-                requested_data=request.data,
+                requested_data=payload,
                 current_instance=None,
                 actor_id=request.user.id,
                 slug=slug,
@@ -506,7 +522,7 @@ class IssueViewSet(BaseViewSet):
             )
             # updated issue description version
             issue_description_version_task.delay(
-                updated_issue=json.dumps(request.data, cls=DjangoJSONEncoder),
+                updated_issue=json.dumps(payload, cls=DjangoJSONEncoder),
                 issue_id=str(serializer.data["id"]),
                 user_id=request.user.id,
                 is_creating=True,
