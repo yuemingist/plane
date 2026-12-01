@@ -151,6 +151,40 @@ class TestBulkEditHappyPath:
         assert set(IssueLabel.objects.filter(issue=issue).values_list("label_id", flat=True)) == {urgent_label.id}
 
 
+def test_bulk_edit_sets_clears_and_leaves_omitted_dates(session_client, project, backlog_state):
+    issue = make_issue(project, "Dates", backlog_state)
+    response = session_client.post(
+        bulk_url(project),
+        {"issue_ids": [str(issue.id)], "fields": {"start_date": "2028-02-29", "target_date": "2028-03-01"}},
+        format="json",
+    )
+    assert response.json() == {"updated": 1, "failed": []}
+    issue.refresh_from_db()
+    assert issue.start_date.isoformat() == "2028-02-29" and issue.target_date.isoformat() == "2028-03-01"
+    response = session_client.post(
+        bulk_url(project), {"issue_ids": [str(issue.id)], "fields": {"start_date": None}}, format="json"
+    )
+    assert response.json() == {"updated": 1, "failed": []}
+    issue.refresh_from_db()
+    assert issue.start_date is None and issue.target_date.isoformat() == "2028-03-01"
+
+
+@pytest.mark.parametrize("value", ["2027-02-29", "2028-2-09", "2028-02-09T00:00:00Z", "", 20280209])
+def test_invalid_date_rejects_entire_batch(session_client, project, backlog_state, value):
+    issue = make_issue(project, "Dates", backlog_state)
+    response = session_client.post(
+        bulk_url(project),
+        {
+            "issue_ids": [str(issue.id)],
+            "fields": {"priority": "high", "start_date": "2028-02-01", "target_date": value},
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    issue.refresh_from_db()
+    assert issue.priority == "none" and issue.start_date is None and issue.target_date is None
+
+
 class TestBulkEditPermissionAndScope:
     def test_restricted_guest_own_issue_ok_others_forbidden(self, project, backlog_state, progress_state):
         """受限 Guest：自己的工作项可改，他人的 403（issue_hidden_from_guest）"""
