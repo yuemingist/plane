@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from plane.app.permissions import ROLE
 from plane.app.serializers.issue_template import IssueTemplatePrefillSerializer, IssueTemplateSerializer
 from plane.app.views.base import BaseAPIView
-from plane.db.models import IssuePropertyValue, IssueTemplate, Project
+from plane.db.models import IssueTemplate, Project
 from plane.utils.project_issue_summary import project_membership
 
 
@@ -65,16 +65,6 @@ def template_create_payload(request, slug, project_id):
     effective.update(prefill)
     effective.pop("issue_property_values", None)
     return project, effective, property_values
-
-
-def write_template_property_values(issue, values, actor_id):
-    IssuePropertyValue.objects.bulk_create(
-        [
-            IssuePropertyValue(issue=issue, issue_property_id=property_id, value=value, created_by_id=actor_id)
-            for property_id, value in values.items()
-            if value is not None
-        ]
-    )
 
 
 class IssueTemplateCollectionEndpoint(BaseAPIView):

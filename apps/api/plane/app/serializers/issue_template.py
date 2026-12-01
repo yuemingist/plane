@@ -2,18 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-from uuid import UUID
 from collections.abc import Mapping
 
 from django.core.validators import MaxLengthValidator
 from rest_framework import serializers
 
 from plane.app.permissions import ROLE
-from plane.app.serializers.issue_property import validate_property_value
 from plane.db.models import (
     Issue,
-    IssueProperty,
-    IssuePropertyType,
     IssueTemplate,
     Label,
     ProjectIssueType,
@@ -21,46 +17,7 @@ from plane.db.models import (
     State,
 )
 from plane.utils.content_validator import validate_html_content
-
-
-def normalize_property_values(project, type_id, values):
-    if not values:
-        return {}
-    if not type_id or not project.is_issue_type_enabled:
-        raise serializers.ValidationError({"issue_property_values": "An enabled project work item type is required."})
-
-    try:
-        values = {str(UUID(key)): value for key, value in values.items()}
-    except (ValueError, AttributeError, TypeError) as exc:
-        raise serializers.ValidationError({"issue_property_values": "Property IDs must be UUIDs."}) from exc
-
-    allowed = IssueProperty.objects.filter(
-        project_id=project.id,
-        workspace_id=project.workspace_id,
-        id__in=values.keys(),
-        is_active=True,
-        issue_type_bindings__issue_type_id=type_id,
-        issue_type_bindings__deleted_at__isnull=True,
-    )
-    properties = {str(prop.id): prop for prop in allowed}
-    if set(properties) != set(values):
-        raise serializers.ValidationError(
-            {"issue_property_values": "All properties must be active and bound to the type."}
-        )
-
-    normalized = {}
-    for key, value in values.items():
-        try:
-            prop = properties[key]
-            value = validate_property_value(prop, value, project.id)
-            if value and prop.property_type == IssuePropertyType.RICH_TEXT:
-                value = normalize_html(value)
-            normalized[key] = value
-        except (serializers.ValidationError, TypeError, ValueError) as exc:
-            raise serializers.ValidationError(
-                {"issue_property_values": {key: getattr(exc, "detail", "Invalid value.")}}
-            ) from exc
-    return normalized
+from plane.utils.issue_property_write import normalize_property_values
 
 
 def normalize_html(html):

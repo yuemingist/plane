@@ -17,7 +17,11 @@
 
 import re
 from datetime import date as date_cls
+from html import unescape
+from math import isfinite
 from uuid import uuid4
+
+from django.utils.html import strip_tags
 
 # Third Party imports
 from rest_framework import serializers
@@ -25,6 +29,10 @@ from rest_framework import serializers
 # Module imports
 from .base import BaseSerializer
 from plane.db.models import Issue, IssueProperty, IssuePropertyType, IssueTypeIssueProperty, IssuePropertyValue
+from plane.utils.content_validator import validate_html_content
+
+MAX_RICH_TEXT_LENGTH = 10_000
+RICH_TEXT_MEDIA = re.compile(r"<(?:img|audio|video)\b", re.IGNORECASE)
 
 NUMBER_FORMATS = {"standard", "percent", "currency"}
 TEXT_DISPLAY_FORMATS = {"single-line", "multi-line", "readonly"}
@@ -261,7 +269,11 @@ def validate_property_value(issue_property: IssueProperty, value, project_id):
         return value
 
     if property_type == IssuePropertyType.DECIMAL:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or (isinstance(value, float) and not isfinite(value))
+        ):
             raise serializers.ValidationError({"value": ["Number value must be numeric"]})
         return value
 
@@ -301,7 +313,17 @@ def validate_property_value(issue_property: IssueProperty, value, project_id):
     if property_type == IssuePropertyType.RICH_TEXT:
         if not isinstance(value, str):
             raise serializers.ValidationError({"value": ["Rich text value must be a string"]})
-        return value
+        if len(value) > MAX_RICH_TEXT_LENGTH:
+            raise serializers.ValidationError({"value": ["Rich text must not exceed 10000 characters"]})
+        ok, _, cleaned = validate_html_content(value)
+        if not ok or cleaned is None:
+            raise serializers.ValidationError({"value": ["Invalid rich text HTML"]})
+        if len(cleaned) > MAX_RICH_TEXT_LENGTH:
+            raise serializers.ValidationError({"value": ["Sanitized rich text must not exceed 10000 characters"]})
+        # Editors represent an empty field as markup such as <p><br></p>.
+        if not unescape(strip_tags(cleaned)).replace("\u200b", "").strip() and not RICH_TEXT_MEDIA.search(cleaned):
+            return None
+        return cleaned
 
     if property_type == IssuePropertyType.URL:
         if not isinstance(value, str) or not URL_PATTERN.match(value.strip()):

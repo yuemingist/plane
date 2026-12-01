@@ -9,13 +9,115 @@
 与导出动态属性列（65 号 §1.5 云端 33 列实测含自定义属性动态列）。
 """
 
+from uuid import UUID
+
 # Django imports
-from django.db.models import QuerySet
+from django.db.models import (
+    Case,
+    CharField,
+    DateField,
+    DecimalField,
+    F,
+    Func,
+    OuterRef,
+    QuerySet,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Concat, Lower, Substr
 from django.utils.html import strip_tags
 
 # Module imports
 from plane.db.models import IssueProperty, IssuePropertyType, IssuePropertyValue, User
 from plane.utils.exception_logger import log_exception
+from plane.utils.order_queryset import order_issue_queryset
+
+CUSTOM_PROPERTY_ORDER_PREFIX = "customproperty_"
+CUSTOM_PROPERTY_SORT_ALIAS = "custom_property_sort"
+SORTABLE_PROPERTY_TYPES = {IssuePropertyType.TEXT, IssuePropertyType.DECIMAL, IssuePropertyType.DATE}
+
+
+def order_project_issues(queryset, request, slug, project_id):
+    """Resolve a project-owned sortable property before it can reach ORM ordering."""
+    order = request.query_params.get("orderby", request.query_params.get("order_by", "-created_at"))
+    descending = order.startswith("-")
+    bare = order.removeprefix("-")
+    if not bare.startswith(CUSTOM_PROPERTY_ORDER_PREFIX):
+        return order_issue_queryset(queryset, order)
+    try:
+        property_id = UUID(bare.removeprefix(CUSTOM_PROPERTY_ORDER_PREFIX))
+    except ValueError:
+        return order_issue_queryset(queryset)
+    prop = (
+        IssueProperty.objects.filter(
+            pk=property_id,
+            project_id=project_id,
+            workspace__slug=slug,
+            project__is_issue_type_enabled=True,
+            is_active=True,
+            property_type__in=SORTABLE_PROPERTY_TYPES,
+        )
+        .values_list("property_type", flat=True)
+        .first()
+    )
+    if prop is None:
+        return order_issue_queryset(queryset)
+
+    values = (
+        IssuePropertyValue.objects.filter(
+            issue_id=OuterRef("pk"),
+            issue_property_id=property_id,
+            issue_property__issue_type_bindings__issue_type_id=OuterRef("type_id"),
+            issue_property__issue_type_bindings__deleted_at__isnull=True,
+        )
+        .order_by()
+        .alias(json_kind=Func("value", function="jsonb_typeof", output_field=CharField()))
+    )
+    if prop == IssuePropertyType.DECIMAL:
+        values = values.filter(json_kind="number")
+        sort_value = Func("value", template="(%(expressions)s)::numeric", output_field=DecimalField())
+    else:
+        values = values.filter(json_kind="string").alias(
+            raw=Func("value", template="(%(expressions)s #>> '{}')", output_field=CharField()),
+        )
+        if prop == IssuePropertyType.TEXT:
+            values = values.filter(raw__regex=r"\S")
+            sort_value = Lower("raw")
+        else:
+            # ISO calendar dates compare lexically. Also handle compact and week dates accepted by
+            # date.fromisoformat() in existing CE writes, without casting arbitrary legacy JSON.
+            sort_value = Case(
+                When(raw__regex=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}", then=Substr("raw", 1, 10)),
+                When(
+                    raw__regex=r"^[0-9]{8}$",
+                    then=Concat(
+                        Substr("raw", 1, 4),
+                        Value("-"),
+                        Substr("raw", 5, 2),
+                        Value("-"),
+                        Substr("raw", 7, 2),
+                    ),
+                ),
+                When(
+                    raw__regex=r"^(?!0000)[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])(-[1-7])?$",
+                    then=Func(
+                        Func("raw", Value('IYYY-"W"IW-ID'), function="to_date", output_field=DateField()),
+                        Value("YYYY-MM-DD"),
+                        function="to_char",
+                        output_field=CharField(),
+                    ),
+                ),
+                output_field=CharField(),
+            )
+    queryset = queryset.annotate(
+        **{
+            CUSTOM_PROPERTY_SORT_ALIAS: Subquery(values.annotate(sort_value=sort_value).values("sort_value")[:1]),
+        }
+    )
+    key = F(CUSTOM_PROPERTY_SORT_ALIAS)
+    ordering = key.desc(nulls_last=True) if descending else key.asc(nulls_last=True)
+    return queryset.order_by(ordering, "-created_at", "id"), ("-" if descending else "") + CUSTOM_PROPERTY_SORT_ALIAS
 
 
 def _fetch_active_property_values(issue_ids: list[str]):
