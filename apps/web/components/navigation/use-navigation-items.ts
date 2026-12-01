@@ -10,6 +10,7 @@ import useSWR from "swr";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import {
   CyclesOutline,
+  DocumentationOutline,
   EpicOutline,
   IntakeOutline,
   ModuleOutline,
@@ -123,6 +124,16 @@ export const useNavigationItems = ({
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
         shouldRender: !!project?.issue_views_view,
         sortOrder: 5,
+      },
+      {
+        i18n_key: "sidebar.wiki",
+        key: "wiki",
+        name: "Wiki",
+        href: `/${workspaceSlug}/projects/${projectId}/wiki`,
+        icon: DocumentationOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: !!project?.page_view,
+        sortOrder: 5.8,
       },
       {
         i18n_key: "sidebar.pages",

@@ -71,6 +71,7 @@ export const getTabUrl = (workspaceSlug: string, projectId: string, tabKey: stri
     time_logs: `${baseUrl}/time-logs`,
     modules: `${baseUrl}/modules`,
     views: `${baseUrl}/views`,
+    wiki: `${baseUrl}/wiki`,
     pages: `${baseUrl}/pages`,
     intake: `${baseUrl}/intake`,
     overview: `${baseUrl}/overview`,

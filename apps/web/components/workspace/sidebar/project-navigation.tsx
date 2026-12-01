@@ -14,6 +14,7 @@ import { EUserPermissionsLevel, EUserPermissions } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import {
   CyclesOutline,
+  DocumentationOutline,
   EpicOutline,
   IntakeOutline,
   ModuleOutline,
@@ -161,6 +162,16 @@ export const ProjectNavigation = observer(function ProjectNavigation(props: TPro
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
         shouldRender: project?.issue_views_view ?? false,
         sortOrder: 5,
+      },
+      {
+        i18n_key: "sidebar.wiki",
+        key: "wiki",
+        name: "Wiki",
+        href: `/${workspaceSlug}/projects/${projectId}/wiki`,
+        icon: DocumentationOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
+        shouldRender: project?.page_view ?? false,
+        sortOrder: 5.8,
       },
       {
         i18n_key: "sidebar.pages",
