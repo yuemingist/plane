@@ -11,9 +11,11 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from plane.bgtasks.issue_recurrence_task import clone_template
 from plane.bgtasks.project_automation_task import execute_automation_run, recover_pending_automation_runs
 from plane.db.models import (
     AutomationRun,
+    AutomationTrigger,
     Issue,
     IssueAssignee,
     IssueLabel,
@@ -30,7 +32,7 @@ from plane.db.models import (
     State,
     User,
 )
-from plane.utils.automation_events import StateChange, queue_state_changes
+from plane.utils.automation_events import AutomationEvent, StateChange, queue_automation_events, queue_state_changes
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 
@@ -88,6 +90,7 @@ def stub_activity(monkeypatch):
     for path in (
         "plane.app.views.issue.base.issue_activity.delay",
         "plane.app.views.issue.base.model_activity.delay",
+        "plane.app.views.issue.base.issue_description_version_task.delay",
     ):
         monkeypatch.setattr(path, lambda *args, **kwargs: None)
 
@@ -128,7 +131,8 @@ def test_rule_crud_and_frozen_shapes(session_client, project, states, issue_type
     response = session_client.post(url(project), payload, format="json")
     assert response.status_code == 201, response.data
     rule = response.json()
-    assert {key: rule[key] for key in payload} == payload
+    expected = {**payload, "trigger": {"type": "state_changed", "state_id": str(states[1].pk)}}
+    assert {key: rule[key] for key in expected} == expected
     assert set(rule) == {*payload, "created_at", "id"}
     detail = url(project, "project-automation", rule_id=rule["id"])
     assert session_client.get(url(project)).json() == [rule]
@@ -375,3 +379,197 @@ def test_runs_limits_to_fifty_latest(session_client, project, states, work_item)
     runs = session_client.get(url(project, "project-automation-runs", rule_id=rule.pk)).json()
     assert len(runs) == 50
     assert [run["issue_name"] for run in runs] == [str(number) for number in range(50, 0, -1)]
+
+
+def create_v2_rule(client, project, kind, *, condition=None, actions=None):
+    response = client.post(
+        url(project),
+        {
+            "name": "V2 rule",
+            "enabled": True,
+            "trigger": {"type": kind},
+            "condition": condition or {},
+            "actions": actions or [{"type": "notify_assignees"}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    assert response.json()["trigger"] == {"type": kind}
+    return ProjectAutomationRule.objects.get(pk=response.json()["id"])
+
+
+def create_item(client, project, **fields):
+    response = client.post(url(project, "project-issue"), {"name": "New item", **fields}, format="json")
+    assert response.status_code == 201, response.data
+    return Issue.objects.get(pk=response.json()["id"])
+
+
+def test_legacy_rule_row_and_state_run_still_work(
+    session_client, project, states, work_item, publish, django_capture_on_commit_callbacks
+):
+    rule = ProjectAutomationRule.objects.create(
+        project=project,
+        trigger_state=states[1],
+        condition_issue_type=work_item.type,
+        name="Old rule",
+        actions=[{"type": "notify_assignees"}],
+    )
+    config = session_client.get(url(project, "project-automation", rule_id=rule.pk)).json()
+    assert config["trigger"] == {"type": "state_changed", "state_id": str(states[1].pk)}
+    assert config["condition"] == {"issue_type_id": str(work_item.type_id)}
+    with django_capture_on_commit_callbacks(execute=True):
+        assert move(session_client, work_item, states[1]).status_code == 204
+    execute_automation_run(publish[0])
+    assert rule.runs.get().status == "succeeded"
+
+
+def test_v2_trigger_and_condition_validation(session_client, project, states, issue_type):
+    for trigger in (
+        {"type": "state_changed"},
+        {"type": "unexpected"},
+        {"type": "issue_created", "state_id": str(states[1].pk)},
+    ):
+        response = session_client.post(url(project), {**config(states[1]), "trigger": trigger}, format="json")
+        assert response.status_code == 400
+    response = session_client.post(
+        url(project), {**config(states[1]), "condition": {"priority": "important"}}, format="json"
+    )
+    assert response.status_code == 400
+    rule = create_v2_rule(
+        session_client, project, "assignee_changed", condition={"issue_type_id": str(issue_type.pk), "priority": "high"}
+    )
+    assert rule.trigger_state_id is None
+    detail = url(project, "project-automation", rule_id=rule.pk)
+    response = session_client.patch(detail, {"condition": {}}, format="json")
+    assert response.json()["condition"] == {"issue_type_id": None}
+    response = session_client.patch(
+        detail, {"trigger": {"type": "state_changed", "state_id": str(states[1].pk)}}, format="json"
+    )
+    assert response.json()["trigger"] == {"type": "state_changed", "state_id": str(states[1].pk)}
+    response = session_client.patch(detail, {"trigger": {"type": "issue_created"}}, format="json")
+    assert response.json()["trigger"] == {"type": "issue_created"}
+    rule.refresh_from_db()
+    assert rule.trigger_state_id is None
+
+
+def test_issue_created_combines_priority_and_type_and_only_runs_once(
+    session_client, project, states, issue_type, label, publish, django_capture_on_commit_callbacks
+):
+    rule = create_v2_rule(
+        session_client,
+        project,
+        "issue_created",
+        condition={"issue_type_id": str(issue_type.pk), "priority": "high"},
+        actions=[{"type": "add_label", "label_id": str(label.pk)}],
+    )
+    state = {"state_id": str(states[0].pk)}
+    with django_capture_on_commit_callbacks(execute=True):
+        create_item(session_client, project, **state, priority="high")  # wrong type
+        create_item(session_client, project, **state, type_id=str(issue_type.pk), priority="low")
+        item = create_item(session_client, project, **state, type_id=str(issue_type.pk), priority="high")
+        assert publish == []
+    run = rule.runs.get()
+    assert run.issue_id == item.pk and publish == [str(run.pk)]
+    execute_automation_run(run.pk)
+    assert IssueLabel.objects.filter(issue=item, label=label).exists()
+    with django_capture_on_commit_callbacks(execute=True):
+        with transaction.atomic():
+            queue_automation_events([AutomationEvent(item, AutomationTrigger.ISSUE_CREATED)])
+        clone_template(item)
+        assert move(session_client, item, states[1]).status_code == 204
+    assert rule.runs.count() == 1 and publish == [str(run.pk)]
+
+
+def test_issue_created_notify_without_assignees_is_skipped(
+    session_client, create_user, project, states, publish, django_capture_on_commit_callbacks
+):
+    rule = create_v2_rule(session_client, project, "issue_created")
+    with django_capture_on_commit_callbacks(execute=True):
+        item = create_item(session_client, project, state_id=str(states[0].pk))
+    # Attaching an assignee after creation must not retroactively send the creation notification.
+    IssueAssignee.objects.create(issue=item, project=project, assignee=create_user)
+    execute_automation_run(publish[0])
+    run = rule.runs.get()
+    assert run.status == "skipped" and run.actions_applied == []
+    assert not Notification.objects.filter(sender=f"in_app:automation:{rule.pk}").exists()
+
+
+def test_public_issue_created_notifies_original_assignee_only(
+    session_client, api_key_client, create_user, project, states, publish, django_capture_on_commit_callbacks
+):
+    rule = create_v2_rule(session_client, project, "issue_created")
+    other = User.objects.create(email="assigned-later@plane.so", username="assigned-later")
+    ProjectMember.objects.create(project=project, member=other, role=15)
+    with django_capture_on_commit_callbacks(execute=True):
+        response = api_key_client.post(
+            url(project, "issue"),
+            {"name": "From API", "state": str(states[0].pk), "assignees": [str(create_user.pk)]},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+    item = Issue.objects.get(pk=response.json()["id"])
+    IssueAssignee.objects.create(issue=item, project=project, assignee=other)
+    execute_automation_run(publish[0])
+    assert rule.runs.get().status == "succeeded"
+    assert Notification.objects.get(sender=f"in_app:automation:{rule.pk}").receiver_id == create_user.pk
+
+
+def test_assignee_changed_is_a_set_comparison_and_empty_set_counts(
+    session_client, create_user, project, work_item, label, publish, django_capture_on_commit_callbacks
+):
+    peer = User.objects.create(email="peer@plane.so", username="peer")
+    ProjectMember.objects.create(project=project, member=peer, role=15)
+    rule = create_v2_rule(
+        session_client, project, "assignee_changed", actions=[{"type": "add_label", "label_id": str(label.pk)}]
+    )
+    endpoint = url(project, "project-issue", pk=work_item.pk)
+    assigned = [str(create_user.pk), str(peer.pk)]
+    with django_capture_on_commit_callbacks(execute=True):
+        assert session_client.patch(endpoint, {"assignee_ids": assigned}, format="json").status_code == 204
+    assert len(publish) == 1
+    execute_automation_run(publish[0])
+    assert rule.runs.get().status == "succeeded"
+    with django_capture_on_commit_callbacks(execute=True):
+        assert session_client.patch(endpoint, {"assignee_ids": assigned[::-1]}, format="json").status_code == 204
+        assert session_client.patch(endpoint, {"name": "Rename only"}, format="json").status_code == 204
+        assert rule.runs.count() == 1
+        assert session_client.patch(endpoint, {"assignee_ids": []}, format="json").status_code == 204
+    assert len(publish) == rule.runs.count() == 2
+    execute_automation_run(publish[1])
+    assert IssueLabel.objects.filter(issue=work_item, label=label).count() == 1
+
+
+def test_simultaneous_state_and_public_assignee_patch_emit_independent_runs(
+    session_client, api_key_client, create_user, project, states, work_item, publish, django_capture_on_commit_callbacks
+):
+    state_rule = make_rule(session_client, project, states[1])
+    assignee_rule = create_v2_rule(session_client, project, "assignee_changed")
+    endpoint = url(project, "issue", pk=work_item.pk)
+    with django_capture_on_commit_callbacks(execute=True):
+        response = api_key_client.patch(
+            endpoint, {"state": str(states[1].pk), "assignees": [str(create_user.pk)]}, format="json"
+        )
+        assert response.status_code == 200, response.data
+    assert len(publish) == 2
+    assert state_rule.runs.get().trigger_type == AutomationTrigger.STATE_CHANGED
+    assert assignee_rule.runs.get().trigger_type == AutomationTrigger.ASSIGNEE_CHANGED
+
+
+def test_user_bulk_edit_does_not_emit_v2_events(
+    session_client, create_user, project, states, work_item, publish, django_capture_on_commit_callbacks
+):
+    make_rule(session_client, project, states[1])
+    create_v2_rule(session_client, project, "assignee_changed")
+    with django_capture_on_commit_callbacks(execute=True):
+        response = session_client.post(
+            url(project, "project-issues-bulk-edit"),
+            {
+                "issue_ids": [str(work_item.pk)],
+                "fields": {"state_id": str(states[1].pk), "assignee_ids": [str(create_user.pk)]},
+            },
+            format="json",
+        )
+        assert response.json() == {"updated": 1, "failed": []}
+    work_item.refresh_from_db()
+    assert work_item.state_id == states[1].pk and list(work_item.assignees.all()) == [create_user]
+    assert AutomationRun.objects.count() == 0 and publish == []

@@ -157,6 +157,60 @@ export type TBulkOperationsPayload = {
   properties: Partial<TBulkIssueProperties>;
 };
 
+export type TBulkEditIssuesFields = {
+  state_id?: string;
+  priority?: TIssuePriorities;
+  assignee_ids?: string[];
+  label_ids?: string[];
+};
+
+export type TBulkEditIssuesPayload = {
+  issue_ids: string[];
+  fields: TBulkEditIssuesFields;
+};
+
+export type TBulkEditIssuesFailure = {
+  issue_id: string;
+  reason: string;
+};
+
+export type TBulkEditIssuesResponse = {
+  updated: number;
+  failed: TBulkEditIssuesFailure[];
+};
+
+export type TRecurrenceFrequency = "daily" | "weekly" | "monthly";
+
+export interface IIssueRecurrence {
+  id: string;
+  enabled: boolean;
+  paused: boolean;
+  frequency: TRecurrenceFrequency;
+  interval: number;
+  weekly_by_days?: number[];
+  monthly_by_date?: number | null;
+  end_date?: string | null;
+  next_run_date?: string | null;
+  generated_count?: number;
+}
+
+export type TIssueRecurrencePayload = {
+  enabled: true;
+  paused?: boolean;
+  frequency: TRecurrenceFrequency;
+  interval: number;
+  weekly_by_days?: number[];
+  monthly_by_date?: number | null;
+  end_date?: string | null;
+};
+
+export interface IGeneratedRecurrenceIssue {
+  issue_id: string;
+  name: string;
+  sequence_id: number;
+  scheduled_date: string;
+}
+
 export type TWorkItemWidgets = "sub-work-items" | "relations" | "links" | "attachments";
 
 export type TIssueServiceType = EIssueServiceType.ISSUES | EIssueServiceType.EPICS | EIssueServiceType.WORK_ITEMS;

@@ -28,12 +28,30 @@ export type TSelectionSnapshot = {
 
 export type TSelectionHelper = {
   handleClearSelection: () => void;
+  handleSelectAllCurrentPage: () => void;
   handleEntityClick: (event: React.MouseEvent, entityID: string, groupId: string) => void;
   getIsEntitySelected: (entityID: string) => boolean;
   getIsEntityActive: (entityID: string) => boolean;
   handleGroupClick: (groupID: string) => void;
   isGroupSelected: (groupID: string) => "empty" | "partial" | "complete";
   isSelectionDisabled: boolean;
+  totalEntitiesCount: number;
+};
+
+/**
+ * 计算 Shift 区间多选的闭区间实体列表（仅作用于当前传入的实体列表）。
+ */
+export const computeShiftSelectionRange = (
+  entitiesList: TEntityDetails[],
+  lastEntityID: string,
+  targetEntityID: string
+): TEntityDetails[] => {
+  const lastIndex = entitiesList.findIndex((entity) => entity?.entityID === lastEntityID);
+  const currentIndex = entitiesList.findIndex((entity) => entity?.entityID === targetEntityID);
+  if (lastIndex < 0 || currentIndex < 0) return [];
+  const start = Math.min(lastIndex, currentIndex);
+  const end = Math.max(lastIndex, currentIndex);
+  return entitiesList.slice(start, end + 1).filter((entity): entity is TEntityDetails => !!entity);
 };
 
 export const useMultipleSelect = (props: Props) => {
@@ -216,42 +234,22 @@ export const useMultipleSelect = (props: Props) => {
       if (disabled) return;
       const lastSelectedEntityDetails = getLastSelectedEntityDetails();
       if (e.shiftKey && lastSelectedEntityDetails) {
-        const currentEntityIndex = entitiesList.findIndex((entity) => entity?.entityID === entityID);
-
-        const lastEntityIndex = entitiesList.findIndex(
-          (entity) => entity?.entityID === lastSelectedEntityDetails.entityID
-        );
-        if (lastEntityIndex < currentEntityIndex) {
-          for (let i = lastEntityIndex + 1; i <= currentEntityIndex; i++) {
-            const entityDetails = entitiesList[i];
-            if (entityDetails) {
-              handleEntitySelection(entityDetails, false);
-            }
-          }
-        } else if (lastEntityIndex > currentEntityIndex) {
-          for (let i = currentEntityIndex; i <= lastEntityIndex - 1; i++) {
-            const entityDetails = entitiesList[i];
-            if (entityDetails) {
-              handleEntitySelection(entityDetails, false);
-            }
-          }
-        } else {
-          const startIndex = lastEntityIndex + 1;
-          const endIndex = currentEntityIndex;
-          for (let i = startIndex; i <= endIndex; i++) {
-            const entityDetails = entitiesList[i];
-            if (entityDetails) {
-              handleEntitySelection(entityDetails, false);
-            }
-          }
+        const rangeEntities = computeShiftSelectionRange(entitiesList, lastSelectedEntityDetails.entityID, entityID);
+        if (rangeEntities.length > 0) {
+          handleEntitySelection(rangeEntities, false, "force-add");
+          return;
         }
-        return;
       }
 
       handleEntitySelection({ entityID, groupID }, false);
     },
     [disabled, entitiesList, handleEntitySelection, getLastSelectedEntityDetails]
   );
+
+  const handleSelectAllCurrentPage = useCallback(() => {
+    if (disabled || entitiesList.length === 0) return;
+    handleEntitySelection(entitiesList, false, "force-add");
+  }, [disabled, entitiesList, handleEntitySelection]);
 
   /**
    * @description check if any entity of the group is selected
@@ -369,12 +367,12 @@ export const useMultipleSelect = (props: Props) => {
   // when entities list change, remove entityIds from the selected entities array, which are not present in the new list
   useEffect(() => {
     if (disabled) return;
-    selectedEntityIds.map((entityID) => {
+    selectedEntityIds.forEach((entityID) => {
       const isEntityPresent = entitiesList.find((en) => en?.entityID === entityID);
       if (!isEntityPresent) {
         const entityDetails = getEntityDetailsFromEntityID(entityID);
         if (entityDetails) {
-          handleEntitySelection(entityDetails);
+          handleEntitySelection(entityDetails, false, "force-remove");
         }
       }
     });
@@ -386,16 +384,20 @@ export const useMultipleSelect = (props: Props) => {
   const helpers: TSelectionHelper = useMemo(
     () => ({
       handleClearSelection: clearSelection,
+      handleSelectAllCurrentPage,
       handleEntityClick,
       getIsEntitySelected,
       getIsEntityActive,
       handleGroupClick,
       isGroupSelected,
       isSelectionDisabled: disabled,
+      totalEntitiesCount: entitiesList.length,
     }),
     [
       clearSelection,
+      handleSelectAllCurrentPage,
       disabled,
+      entitiesList.length,
       getIsEntityActive,
       getIsEntitySelected,
       handleEntityClick,

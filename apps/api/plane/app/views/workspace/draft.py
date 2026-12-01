@@ -41,6 +41,7 @@ from plane.db.models import (
 )
 from .. import BaseViewSet
 from plane.bgtasks.issue_activities_task import issue_activity
+from plane.utils.automation_events import save_issue_from_create
 from plane.utils.issue_filters import issue_filters
 from plane.utils.host import base_host
 
@@ -282,7 +283,7 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
-            serializer.save()
+            save_issue_from_create(serializer)
 
             issue_activity.delay(
                 type="issue.activity.created",

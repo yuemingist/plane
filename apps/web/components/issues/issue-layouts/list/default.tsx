@@ -8,8 +8,9 @@ import { useEffect, useRef } from "react";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { observer } from "mobx-react";
+import { useParams } from "next/navigation";
 // plane constants
-import { ALL_ISSUES } from "@plane/constants";
+import { ALL_ISSUES, EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 // types
 import type {
   GroupByColumnTypes,
@@ -25,6 +26,7 @@ import type {
 // components
 import { MultipleSelectGroup } from "@/components/core/multiple-select";
 // hooks
+import { useUserPermissions } from "@/hooks/store/user";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // plane web components
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
@@ -82,8 +84,12 @@ export const List = observer(function List(props: IList) {
   } = props;
 
   const storeType = useIssueStoreType();
+  const { projectId } = useParams();
+  const { allowPermissions } = useUserPermissions();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
+  const canBulkEdit =
+    !!projectId && allowPermissions([EUserPermissions.ADMIN, EUserPermissions.MEMBER], EUserPermissionsLevel.PROJECT);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -111,7 +117,7 @@ export const List = observer(function List(props: IList) {
 
   const getGroupIndex = (groupId: string | undefined) => groups.findIndex(({ id }) => id === groupId);
 
-  const is_list = group_by === null ? true : false;
+  const is_list = group_by === null;
 
   // create groupIds array and entities object for bulk ops
   const groupIds = groups.map((g) => g.id);
@@ -134,7 +140,7 @@ export const List = observer(function List(props: IList) {
         <MultipleSelectGroup
           containerRef={containerRef}
           entities={entities}
-          disabled={!isBulkOperationsEnabled || isEpic}
+          disabled={!isBulkOperationsEnabled || isEpic || !canBulkEdit}
         >
           {(helpers) => (
             <>

@@ -20,6 +20,7 @@ import { useUserPermissions } from "@/hooks/store/user";
 import { useGroupIssuesDragNDrop } from "@/hooks/use-group-dragndrop";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import { useIssuesActions } from "@/hooks/use-issues-actions";
+import { collectIssueIdsFromGrouped, useSyncIssueRelations } from "@/hooks/use-sync-issue-relations";
 // store
 // ui
 // types
@@ -105,6 +106,11 @@ export const BaseKanBanRoot = observer(function BaseKanBanRoot(props: IBaseKanBa
   );
 
   const groupedIssueIds = issues?.groupedIssueIds;
+  useSyncIssueRelations(
+    workspaceSlug?.toString(),
+    collectIssueIdsFromGrouped(groupedIssueIds),
+    !!displayProperties?.dependencies && !isEpic
+  );
 
   const userDisplayFilters = displayFilters || null;
 

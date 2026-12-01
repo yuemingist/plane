@@ -72,7 +72,8 @@
         "attachment_count": "附件數量",
         "created_on": "建立於",
         "sub_issue": "子工作事項",
-        "work_item_count": "工作事項數量"
+        "work_item_count": "工作事項數量",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "顯示子工作事項",
@@ -292,6 +293,63 @@
       "downvotes_count": "{count, plural, one {# 張反對票} other {# 張反對票}}",
       "no_upvotes": "尚無贊成票",
       "no_downvotes": "尚無反對票"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
+    },
+    "recurrence": {
+      "title": "Repeat",
+      "empty": "No repeat rule configured",
+      "setup": "Set repeat",
+      "edit": "Edit",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel repeat",
+      "cancel_hint": "Previously generated copies will be preserved",
+      "status_active": "Active",
+      "status_paused": "Paused",
+      "next_run": "Next run: {date}",
+      "end_date_label": "Ends on: {date}",
+      "view_generated": "View generated ({count})",
+      "frequency_label": "Frequency",
+      "frequency": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly"
+      },
+      "interval_label": "Interval",
+      "interval_every": "Every {interval} {unit}",
+      "units": {
+        "daily": "day(s)",
+        "weekly": "week(s)",
+        "monthly": "month(s)"
+      },
+      "weekdays_label": "Repeat on",
+      "weekdays": {
+        "0": "Mon",
+        "1": "Tue",
+        "2": "Wed",
+        "3": "Thu",
+        "4": "Fri",
+        "5": "Sat",
+        "6": "Sun"
+      },
+      "monthly_day_label": "Day of month",
+      "monthly_day_unit": "Day {day}",
+      "end_date_optional": "End date (optional)",
+      "clear_end_date": "Clear",
+      "modal_title": "Repeat rule",
+      "generated_title": "Recently generated copies",
+      "generated_empty": "No copies generated yet",
+      "generated_date": "Scheduled: {date}",
+      "save_success": "Repeat rule saved",
+      "pause_success": "Repeat rule paused",
+      "resume_success": "Repeat rule resumed",
+      "cancel_success": "Repeat canceled; existing copies preserved",
+      "error": "Failed to update repeat rule"
     }
   },
   "sub_work_item": {
@@ -356,6 +414,28 @@
     "upgrade_banner": {
       "message": "一次性變更多個工作事項的狀態、優先順序等。平均每次操作可節省三分鐘。",
       "cta": "升級到 One"
+    },
+    "toolbar": {
+      "selected_count": "{count} selected",
+      "select_all_page": "Select all ({count})",
+      "clear_selection": "Clear selection",
+      "actions": {
+        "state": "State",
+        "priority": "Priority",
+        "assignees": "Assignees",
+        "labels": "Labels"
+      },
+      "apply": "Apply",
+      "clear_values": "Clear",
+      "empty_options": "No options",
+      "success": "Updated {count} work items",
+      "partial_failure": "Updated {updated}, failed {failed}: {details}",
+      "all_failed": "Failed to update {failed} work items: {details}",
+      "reasons": {
+        "not_found": "Not found",
+        "forbidden": "Permission denied",
+        "update_failed": "Update failed"
+      }
     }
   },
   "recurring_work_items": {

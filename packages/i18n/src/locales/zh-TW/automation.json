@@ -8,7 +8,15 @@
       "notify_assignees": "通知負責人",
       "option": "選項",
       "run_history": "執行記錄",
-      "no_runs": "此自動化規則尚未執行。"
+      "no_runs": "此自動化規則尚未執行。",
+      "trigger_type": "觸發時機",
+      "trigger_types": {
+        "state_changed": "狀態變更",
+        "issue_created": "工作項目建立",
+        "assignee_changed": "負責人變更"
+      },
+      "condition_section": "觸發條件",
+      "any_condition": "不限"
     },
     "settings": {
       "title": "自訂自動化",

@@ -8,6 +8,8 @@ from rest_framework import serializers
 from plane.db.models import (
     AutomationAction,
     AutomationRun,
+    AutomationTrigger,
+    Issue,
     IssueProperty,
     IssuePropertyType,
     Label,
@@ -18,11 +20,41 @@ from plane.db.models import (
 
 
 class TriggerSerializer(serializers.Serializer):
-    state_id = serializers.UUIDField(source="trigger_state_id")
+    type = serializers.ChoiceField(source="trigger_type", choices=AutomationTrigger.choices, required=False)
+    state_id = serializers.UUIDField(source="trigger_state_id", required=False)
+
+    def validate(self, attrs):
+        trigger_type = attrs.get("trigger_type", AutomationTrigger.STATE_CHANGED)
+        state_id = attrs.get("trigger_state_id")
+        if (trigger_type == AutomationTrigger.STATE_CHANGED) != (state_id is not None):
+            raise serializers.ValidationError({"state_id": "Only state_changed requires a state_id."})
+        return {"trigger_type": trigger_type, "trigger_state_id": state_id}
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        if result["type"] != AutomationTrigger.STATE_CHANGED:
+            result.pop("state_id", None)
+        return result
 
 
 class ConditionSerializer(serializers.Serializer):
-    issue_type_id = serializers.UUIDField(source="condition_issue_type_id", allow_null=True)
+    issue_type_id = serializers.UUIDField(source="condition_issue_type_id", allow_null=True, required=False)
+    priority = serializers.ChoiceField(
+        source="condition_priority", choices=Issue.PRIORITY_CHOICES, allow_null=True, required=False
+    )
+
+    def validate(self, attrs):
+        # A supplied condition replaces the previous AND expression; {} clears it.
+        return {
+            "condition_issue_type_id": attrs.get("condition_issue_type_id"),
+            "condition_priority": attrs.get("condition_priority"),
+        }
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        if result.get("priority") is None:
+            result.pop("priority", None)
+        return result
 
 
 class ActionSerializer(serializers.Serializer):
@@ -57,20 +89,15 @@ class ProjectAutomationRuleSerializer(serializers.ModelSerializer):
 
     def to_internal_value(self, data):
         attrs = super().to_internal_value(data)
-        # A partial request may omit whole fields, not create an invalid empty trigger/condition/action.
-        for field, key in [("trigger", "trigger_state_id"), ("condition", "condition_issue_type_id")]:
-            if field in data and key not in attrs:
-                raise serializers.ValidationError({field: "Provide the configured identifier."})
         if "actions" in attrs:
             attrs["actions"] = [self.fields["actions"].child.to_representation(action) for action in attrs["actions"]]
         return attrs
 
     def validate(self, attrs):
         project = self.context["project"]
-        if (
-            "trigger_state_id" in attrs
-            and not State.objects.filter(pk=attrs["trigger_state_id"], project=project).exists()
-        ):
+        if (state_id := attrs.get("trigger_state_id")) and not State.objects.filter(
+            pk=state_id, project=project
+        ).exists():
             raise serializers.ValidationError({"trigger": "State must belong to this project."})
 
         if (issue_type_id := attrs.get("condition_issue_type_id")) and not ProjectIssueType.objects.filter(

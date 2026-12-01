@@ -62,7 +62,7 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
-from plane.utils.automation_events import save_issue_from_patch
+from plane.utils.automation_events import save_issue_from_create, save_issue_from_patch
 from plane.utils.filters import ComplexFilterBackend, IssueComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
@@ -437,7 +437,7 @@ class IssueViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
-            serializer.save()
+            save_issue_from_create(serializer)
 
             # Track the issue
             issue_activity.delay(

@@ -10,6 +10,8 @@ import { EIssueServiceType } from "@plane/types";
 import type {
   TIssueParams,
   IIssueDisplayProperties,
+  TBulkEditIssuesPayload,
+  TBulkEditIssuesResponse,
   TBulkOperationsPayload,
   TIssue,
   TIssueActivity,
@@ -339,6 +341,18 @@ export class IssueService extends APIService {
   async bulkOperations(workspaceSlug: string, projectId: string, data: TBulkOperationsPayload): Promise<any> {
     return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/bulk-operation-issues/`, data)
       .then(async (response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async bulkEditIssues(
+    workspaceSlug: string,
+    projectId: string,
+    data: TBulkEditIssuesPayload
+  ): Promise<TBulkEditIssuesResponse> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/bulk-edit-issues/`, data)
+      .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
       });

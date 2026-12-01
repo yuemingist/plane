@@ -6,8 +6,14 @@
 
 import React, { useRef } from "react";
 import { observer } from "mobx-react";
+import { useParams } from "next/navigation";
 // plane constants
-import { SPREADSHEET_SELECT_GROUP, SPREADSHEET_PROPERTY_LIST } from "@plane/constants";
+import {
+  EUserPermissions,
+  EUserPermissionsLevel,
+  SPREADSHEET_PROPERTY_LIST,
+  SPREADSHEET_SELECT_GROUP,
+} from "@plane/constants";
 // types
 import type { TIssue, IIssueDisplayFilterOptions, IIssueDisplayProperties } from "@plane/types";
 import { EIssueLayoutTypes } from "@plane/types";
@@ -16,6 +22,7 @@ import { MultipleSelectGroup } from "@/components/core/multiple-select";
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
+import { useUserPermissions } from "@/hooks/store/user";
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // local imports
 import type { TRenderQuickActions } from "../list/list-view-types";
@@ -63,9 +70,13 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
   const containerRef = useRef<HTMLTableElement | null>(null);
   const portalRef = useRef<HTMLDivElement | null>(null);
   // store hooks
+  const { projectId } = useParams();
   const { currentProjectDetails } = useProject();
+  const { allowPermissions } = useUserPermissions();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
+  const canBulkEdit =
+    !!projectId && allowPermissions([EUserPermissions.ADMIN, EUserPermissions.MEMBER], EUserPermissionsLevel.PROJECT);
 
   const isEstimateEnabled: boolean = currentProjectDetails?.estimate !== null;
 
@@ -86,7 +97,7 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
         entities={{
           [SPREADSHEET_SELECT_GROUP]: issueIds,
         }}
-        disabled={!isBulkOperationsEnabled || isEpic}
+        disabled={!isBulkOperationsEnabled || isEpic || !canBulkEdit}
       >
         {(helpers) => (
           <>

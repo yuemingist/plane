@@ -13,6 +13,7 @@ import { useParams } from "next/navigation";
 import {
   AssigneeOutline,
   AttachOutline,
+  BlockingOutline,
   CyclesOutline,
   DueDateOutline,
   EstimateOutline,
@@ -37,6 +38,7 @@ import {
 } from "@plane/blocks/work-item-properties";
 import { ISSUE_PRIORITIES } from "@plane/constants";
 import type { TIssue, IIssueDisplayProperties, TIssuePriorities } from "@plane/types";
+import { EIssueServiceType } from "@plane/types";
 // ui
 import {
   getDate,
@@ -52,11 +54,13 @@ import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { ModuleSelect } from "@/components/dropdowns/module/module-select";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
+import { IssueDependenciesBadge } from "@/components/issues/issue-dependencies-badge";
 import { CustomPropertyChip, getCustomPropertyDisplayText } from "./custom-property-chip";
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
 import { useEstimate } from "@/hooks/store/estimates/use-estimate";
 import { useCycle } from "@/hooks/store/use-cycle";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useIssueProperty } from "@/hooks/store/use-issue-property";
 import { useLabel } from "@/hooks/store/use-label";
@@ -127,6 +131,9 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   const { data: userProfile } = useUserProfile();
   const { isMobile } = usePlatformOS();
   const { getActiveBoundPropertiesByTypeId } = useIssueProperty();
+  const {
+    relation: { getRelationByIssueIdRelationType },
+  } = useIssueDetail(isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
   const {
     project: { getProjectMemberDetails },
   } = useMember();
@@ -628,6 +635,26 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
         icon: <Icon icon={LinkOutline} />,
         label: t("common.links"),
         preview: `${issue.link_count}`,
+        onSelect: () => router.push(workItemLink),
+      },
+    });
+  }
+
+  // dependencies (blocked_by / blocking)
+  if (!isEpic && isShown("dependencies")) {
+    const blockedByCount = getRelationByIssueIdRelationType(issue.id, "blocked_by")?.length ?? 0;
+    const blockingCount = getRelationByIssueIdRelationType(issue.id, "blocking")?.length ?? 0;
+    const totalDependencies = blockedByCount + blockingCount;
+    const dependencyPreview = totalDependencies > 0 ? `${blockedByCount}/${blockingCount}` : "0";
+    entries.push({
+      key: "dependencies",
+      hidePriority: getWorkItemPropertyHidePriority("dependencies"),
+      measureKey: `${blockedByCount}-${blockingCount}`,
+      chip: <IssueDependenciesBadge issue={issue} isEpic={isEpic} />,
+      menuRow: {
+        icon: <Icon icon={BlockingOutline} />,
+        label: t("issue.display.properties.dependencies"),
+        preview: dependencyPreview,
         onSelect: () => router.push(workItemLink),
       },
     });

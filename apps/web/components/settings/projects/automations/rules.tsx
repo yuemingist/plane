@@ -19,6 +19,7 @@ import {
 } from "@makeplane/propel/components/dialog";
 import { Switch } from "@makeplane/propel/components/switch";
 import { setToast } from "@plane/blocks/toast";
+import { ISSUE_PRIORITIES } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { useIssueProperty } from "@/hooks/store/use-issue-property";
 import { useIssueType } from "@/hooks/store/use-issue-type";
@@ -30,7 +31,7 @@ import type {
   TAutomationRule,
   TAutomationRuleInput,
 } from "@/services/project/scenario-automation.service";
-import { ACTION_LABELS, AutomationRuleForm } from "./rule-form";
+import { ACTION_LABELS, AutomationRuleForm, TRIGGER_TYPE_LABELS } from "./rule-form";
 import type { TAutomationOptions } from "./rule-form";
 import { AutomationRunsDrawer } from "./runs-drawer";
 
@@ -104,6 +105,30 @@ export function ProjectAutomationRules({ workspaceSlug, projectId, isIssueTypeEn
     }
   };
 
+  const summarizeTrigger = (rule: TAutomationRule) => {
+    const triggerType = rule.trigger.type ?? "state_changed";
+    if (triggerType === "state_changed") {
+      const triggerStateId =
+        rule.trigger.type === undefined || rule.trigger.type === "state_changed" ? rule.trigger.state_id : "";
+      const state = options?.states.find((item) => item.id === triggerStateId);
+      return `${t("automations.project_rules.trigger_state")}: ${state?.name ?? (options ? t("common.none") : "…")}`;
+    }
+    return `${t("automations.project_rules.trigger_type")}: ${t(TRIGGER_TYPE_LABELS[triggerType])}`;
+  };
+
+  const summarizeCondition = (rule: TAutomationRule) => {
+    const parts: string[] = [];
+    if (rule.condition.issue_type_id) {
+      const issueType = options?.types.find((item) => item.id === rule.condition.issue_type_id);
+      parts.push(`${t("work_item_types.label_lowercase")}: ${issueType?.name ?? (options ? t("common.none") : "…")}`);
+    }
+    if (rule.condition.priority) {
+      const priorityItem = ISSUE_PRIORITIES.find((item) => item.key === rule.condition.priority);
+      parts.push(`${t("priority")}: ${priorityItem ? t(priorityItem.key) : rule.condition.priority}`);
+    }
+    return parts.join(" · ");
+  };
+
   const summarize = (action: TAutomationAction) => {
     const title = t(ACTION_LABELS[action.type]);
     if (action.type === "set_property") {
@@ -166,16 +191,14 @@ export function ProjectAutomationRules({ workspaceSlug, projectId, isIssueTypeEn
       ) : (
         <ul className="divide-y divide-subtle rounded-lg border border-subtle">
           {rules.map((rule) => {
-            const state = options?.states.find((item) => item.id === rule.trigger.state_id);
+            const conditionSummary = summarizeCondition(rule);
             return (
               <li key={rule.id} className="flex flex-col gap-3 p-4 text-body-sm-regular">
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="font-semibold break-words">{rule.name}</h3>
-                    <p className="mt-1 break-words text-tertiary">
-                      {t("automations.project_rules.trigger_state")}:{" "}
-                      {state?.name ?? (options ? t("common.none") : "…")}
-                    </p>
+                    <p className="mt-1 break-words text-tertiary">{summarizeTrigger(rule)}</p>
+                    {conditionSummary && <p className="break-words text-tertiary">{conditionSummary}</p>}
                     <p className="break-words text-secondary">{rule.actions.map(summarize).join(" · ")}</p>
                   </div>
                   <Switch

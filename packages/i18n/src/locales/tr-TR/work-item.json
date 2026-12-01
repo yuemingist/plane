@@ -72,7 +72,8 @@
         "attachment_count": "Ek sayısı",
         "created_on": "Oluşturulma tarihi",
         "sub_issue": "Alt iş öğesi",
-        "work_item_count": "İş öğesi sayısı"
+        "work_item_count": "İş öğesi sayısı",
+        "dependencies": "Dependencies"
       },
       "extra": {
         "show_sub_issues": "Alt iş öğelerini göster",
@@ -292,6 +293,63 @@
       "downvotes_count": "{count, plural, one {# olumsuz oy} other {# olumsuz oy}}",
       "no_upvotes": "Henüz olumlu oy yok",
       "no_downvotes": "Henüz olumsuz oy yok"
+    },
+    "dependencies_column": {
+      "blocked_by_count": "Blocked by {count}",
+      "blocking_count": "Blocking {count}",
+      "empty": "No blocking dependencies",
+      "no_links": "0 dependencies"
+    },
+    "recurrence": {
+      "title": "Repeat",
+      "empty": "No repeat rule configured",
+      "setup": "Set repeat",
+      "edit": "Edit",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel repeat",
+      "cancel_hint": "Previously generated copies will be preserved",
+      "status_active": "Active",
+      "status_paused": "Paused",
+      "next_run": "Next run: {date}",
+      "end_date_label": "Ends on: {date}",
+      "view_generated": "View generated ({count})",
+      "frequency_label": "Frequency",
+      "frequency": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly"
+      },
+      "interval_label": "Interval",
+      "interval_every": "Every {interval} {unit}",
+      "units": {
+        "daily": "day(s)",
+        "weekly": "week(s)",
+        "monthly": "month(s)"
+      },
+      "weekdays_label": "Repeat on",
+      "weekdays": {
+        "0": "Mon",
+        "1": "Tue",
+        "2": "Wed",
+        "3": "Thu",
+        "4": "Fri",
+        "5": "Sat",
+        "6": "Sun"
+      },
+      "monthly_day_label": "Day of month",
+      "monthly_day_unit": "Day {day}",
+      "end_date_optional": "End date (optional)",
+      "clear_end_date": "Clear",
+      "modal_title": "Repeat rule",
+      "generated_title": "Recently generated copies",
+      "generated_empty": "No copies generated yet",
+      "generated_date": "Scheduled: {date}",
+      "save_success": "Repeat rule saved",
+      "pause_success": "Repeat rule paused",
+      "resume_success": "Repeat rule resumed",
+      "cancel_success": "Repeat canceled; existing copies preserved",
+      "error": "Failed to update repeat rule"
     }
   },
   "sub_work_item": {
@@ -356,6 +414,28 @@
     "upgrade_banner": {
       "message": "Birden fazla iş öğesinin durumunu, önceliğini ve daha fazlasını tek seferde değiştirin. İşlem başına ortalama üç dakika kazanın.",
       "cta": "One'a yükseltin"
+    },
+    "toolbar": {
+      "selected_count": "{count} selected",
+      "select_all_page": "Select all ({count})",
+      "clear_selection": "Clear selection",
+      "actions": {
+        "state": "State",
+        "priority": "Priority",
+        "assignees": "Assignees",
+        "labels": "Labels"
+      },
+      "apply": "Apply",
+      "clear_values": "Clear",
+      "empty_options": "No options",
+      "success": "Updated {count} work items",
+      "partial_failure": "Updated {updated}, failed {failed}: {details}",
+      "all_failed": "Failed to update {failed} work items: {details}",
+      "reasons": {
+        "not_found": "Not found",
+        "forbidden": "Permission denied",
+        "update_failed": "Update failed"
+      }
     }
   },
   "recurring_work_items": {

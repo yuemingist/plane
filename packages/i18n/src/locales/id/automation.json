@@ -8,7 +8,15 @@
       "notify_assignees": "Beri tahu penerima tugas",
       "option": "Opsi",
       "run_history": "Riwayat eksekusi",
-      "no_runs": "Otomatisasi ini belum pernah dijalankan."
+      "no_runs": "Otomatisasi ini belum pernah dijalankan.",
+      "trigger_type": "Trigger type",
+      "trigger_types": {
+        "state_changed": "State changed",
+        "issue_created": "Work item created",
+        "assignee_changed": "Assignee changed"
+      },
+      "condition_section": "Conditions",
+      "any_condition": "Any"
     },
     "settings": {
       "title": "Otomatisasi kustom",

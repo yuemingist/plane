@@ -8,7 +8,15 @@
       "notify_assignees": "პასუხისმგებელი პირების შეტყობინება",
       "option": "ვარიანტი",
       "run_history": "გაშვების ისტორია",
-      "no_runs": "ეს ავტომატიზაცია ჯერ არ გაშვებულა."
+      "no_runs": "ეს ავტომატიზაცია ჯერ არ გაშვებულა.",
+      "trigger_type": "Trigger type",
+      "trigger_types": {
+        "state_changed": "State changed",
+        "issue_created": "Work item created",
+        "assignee_changed": "Assignee changed"
+      },
+      "condition_section": "Conditions",
+      "any_condition": "Any"
     },
     "settings": {
       "title": "Custom automations",

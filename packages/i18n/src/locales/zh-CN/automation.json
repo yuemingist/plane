@@ -8,7 +8,15 @@
       "notify_assignees": "通知负责人",
       "option": "选项",
       "run_history": "运行记录",
-      "no_runs": "此自动化规则尚未运行。"
+      "no_runs": "此自动化规则尚未运行。",
+      "trigger_type": "触发时机",
+      "trigger_types": {
+        "state_changed": "状态变更",
+        "issue_created": "工作项创建",
+        "assignee_changed": "负责人变更"
+      },
+      "condition_section": "触发条件",
+      "any_condition": "不限"
     },
     "settings": {
       "title": "自定义自动化",

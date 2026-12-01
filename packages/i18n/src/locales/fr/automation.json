@@ -8,7 +8,15 @@
       "notify_assignees": "Notifier les personnes assignées",
       "option": "Option",
       "run_history": "Historique des exécutions",
-      "no_runs": "Cette automatisation n’a pas encore été exécutée."
+      "no_runs": "Cette automatisation n’a pas encore été exécutée.",
+      "trigger_type": "Trigger type",
+      "trigger_types": {
+        "state_changed": "State changed",
+        "issue_created": "Work item created",
+        "assignee_changed": "Assignee changed"
+      },
+      "condition_section": "Conditions",
+      "any_condition": "Any"
     },
     "settings": {
       "title": "Automatisations personnalisées",

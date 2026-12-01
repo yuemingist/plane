@@ -8,7 +8,15 @@
       "notify_assignees": "Powiadom osoby przypisane",
       "option": "Opcja",
       "run_history": "Historia uruchomień",
-      "no_runs": "Ta automatyzacja nie została jeszcze uruchomiona."
+      "no_runs": "Ta automatyzacja nie została jeszcze uruchomiona.",
+      "trigger_type": "Trigger type",
+      "trigger_types": {
+        "state_changed": "State changed",
+        "issue_created": "Work item created",
+        "assignee_changed": "Assignee changed"
+      },
+      "condition_section": "Conditions",
+      "any_condition": "Any"
     },
     "settings": {
       "title": "Niestandardowe automatyzacje",

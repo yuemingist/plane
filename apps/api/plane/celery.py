@@ -98,6 +98,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.exporter_expired_task.delete_old_s3_link",
         "schedule": crontab(hour=3, minute=45),  # UTC 03:45
     },
+    "generate-recurring-work-items": {
+        "task": "plane.bgtasks.issue_recurrence_task.generate_due_recurrences",
+        "schedule": crontab(hour=4, minute=15),  # UTC 04:15
+    },
     "recover-pending-project-automation-runs": {
         "task": "plane.bgtasks.project_automation_task.recover_pending_automation_runs",
         "schedule": 300.0,
