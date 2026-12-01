@@ -65,7 +65,13 @@ from plane.db.models import (
     UserRecentVisit,
 )
 from plane.utils.automation_events import save_issue_from_create, save_issue_from_patch
-from plane.utils.filters import ComplexFilterBackend, IssueComplexFilterBackend, IssueFilterSet
+from plane.utils.filters import (
+    ComplexFilterBackend,
+    IssueComplexFilterBackend,
+    IssueFilterSet,
+    IssueRelationFilterSet,
+    ProjectRelationFilterBackend,
+)
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
     issue_group_values,
@@ -224,8 +230,8 @@ class IssueViewSet(BaseViewSet):
     model = Issue
     webhook_event = "issue"
     search_fields = ["name"]
-    filter_backends = (IssueComplexFilterBackend,)
-    filterset_class = IssueFilterSet
+    filter_backends = (ProjectRelationFilterBackend,)
+    filterset_class = IssueRelationFilterSet
 
     def get_serializer_class(self):
         return IssueCreateSerializer if self.action in ["create", "update", "partial_update"] else IssueSerializer

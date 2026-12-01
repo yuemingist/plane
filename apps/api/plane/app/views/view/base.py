@@ -50,8 +50,7 @@ from plane.utils.order_queryset import VIEW_ORDER_BY_ALLOWLIST, order_issue_quer
 from plane.bgtasks.recent_visited_task import recent_visited_task
 from .. import BaseViewSet
 from plane.db.models import UserFavorite
-from plane.utils.filters import ComplexFilterBackend
-from plane.utils.filters import IssueFilterSet
+from plane.utils.filters import IssueRelationFilterSet, WorkspaceRelationFilterBackend
 
 
 class WorkspaceViewViewSet(BaseViewSet):
@@ -177,8 +176,8 @@ class WorkspaceViewViewSet(BaseViewSet):
 
 
 class WorkspaceViewIssuesViewSet(BaseViewSet):
-    filter_backends = (ComplexFilterBackend,)
-    filterset_class = IssueFilterSet
+    filter_backends = (WorkspaceRelationFilterBackend,)
+    filterset_class = IssueRelationFilterSet
 
     def _get_project_permission_filters(self):
         """
