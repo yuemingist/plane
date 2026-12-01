@@ -124,13 +124,116 @@ describe("project automations", () => {
       expect(post).toHaveBeenCalledWith(path, {
         name: "Mark ready",
         enabled: true,
-        trigger: { state_id: "done" },
-        condition: { issue_type_id: "bug" },
+        trigger: { type: "state_changed", state_id: "done" },
+        condition: { issue_type_id: "bug", priority: null },
         actions: [
           { type: "set_property", property_id: "impact", option_id: "high" },
           { type: "add_label", label_id: "review" },
           { type: "notify_assignees" },
         ],
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("supports issue_created and assignee_changed triggers with AND conditions, and renders v2 rule summaries", async () => {
+    const createdRule: TAutomationRule = {
+      id: "rule-2",
+      name: "Triage urgent bugs",
+      enabled: true,
+      trigger: { type: "issue_created" },
+      condition: { issue_type_id: "bug", priority: "urgent" },
+      actions: [{ type: "add_label", label_id: "review" }],
+      created_at: "2026-05-02T00:00:00Z",
+    };
+    const assigneeRule: TAutomationRule = {
+      id: "rule-3",
+      name: "Ping owner",
+      enabled: true,
+      trigger: { type: "assignee_changed" },
+      condition: { issue_type_id: null, priority: "high" },
+      actions: [{ type: "notify_assignees" }],
+      created_at: "2026-05-03T00:00:00Z",
+    };
+
+    vi.spyOn(scenarioAutomationService, "get").mockResolvedValue(response([createdRule, assigneeRule]));
+    const post = vi.spyOn(scenarioAutomationService, "post").mockResolvedValue(response(createdRule));
+    mount();
+
+    expect(
+      await screen.findByText(
+        "automations.project_rules.trigger_type: automations.project_rules.trigger_types.issue_created"
+      )
+    ).toBeTruthy();
+    expect(screen.getByText("work_item_types.label_lowercase: Bug · priority: urgent")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "automations.project_rules.trigger_type: automations.project_rules.trigger_types.assignee_changed"
+      )
+    ).toBeTruthy();
+    expect(screen.getByText("priority: high")).toBeTruthy();
+
+    const create = screen.getByRole<HTMLButtonElement>("button", { name: "automations.settings.create_automation" });
+    await waitFor(() => expect(create.disabled).toBe(false));
+    fireEvent.click(create);
+
+    const scope = within(screen.getByRole("dialog"));
+    fireEvent.change(scope.getByLabelText("common.name"), { target: { value: "Escalation" } });
+    fireEvent.change(scope.getByLabelText("automations.project_rules.trigger_type"), {
+      target: { value: "issue_created" },
+    });
+    expect(scope.queryByLabelText("automations.project_rules.trigger_state")).toBeNull();
+    fireEvent.change(scope.getByLabelText("work_item_types.label_lowercase"), { target: { value: "bug" } });
+    fireEvent.change(scope.getByLabelText("priority"), { target: { value: "urgent" } });
+    fireEvent.click(scope.getByRole("button", { name: "common.save" }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(path, {
+        name: "Escalation",
+        enabled: true,
+        trigger: { type: "issue_created" },
+        condition: { issue_type_id: "bug", priority: "urgent" },
+        actions: [{ type: "notify_assignees" }],
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("preserves state_changed values when editing a legacy rule and switches cleanly to assignee_changed", async () => {
+    vi.spyOn(scenarioAutomationService, "get").mockResolvedValue(response([rule]));
+    const patch = vi.spyOn(scenarioAutomationService, "patch").mockResolvedValue(
+      response({
+        ...rule,
+        trigger: { type: "assignee_changed" },
+        condition: { issue_type_id: null, priority: "medium" },
+      })
+    );
+    mount();
+
+    const editButton = await screen.findByRole("button", { name: "common.edit" });
+    await waitFor(() => expect((editButton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(editButton);
+
+    const scope = within(screen.getByRole("dialog"));
+    expect((scope.getByLabelText("automations.project_rules.trigger_type") as HTMLSelectElement).value).toBe(
+      "state_changed"
+    );
+    expect((scope.getByLabelText("automations.project_rules.trigger_state") as HTMLSelectElement).value).toBe("done");
+
+    fireEvent.change(scope.getByLabelText("automations.project_rules.trigger_type"), {
+      target: { value: "assignee_changed" },
+    });
+    expect(scope.queryByLabelText("automations.project_rules.trigger_state")).toBeNull();
+    fireEvent.change(scope.getByLabelText("priority"), { target: { value: "medium" } });
+    fireEvent.click(scope.getByRole("button", { name: "common.save" }));
+
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(`${path}rule-1/`, {
+        name: "Review done",
+        enabled: true,
+        trigger: { type: "assignee_changed" },
+        condition: { issue_type_id: null, priority: "medium" },
+        actions: [{ type: "add_label", label_id: "review" }],
       })
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

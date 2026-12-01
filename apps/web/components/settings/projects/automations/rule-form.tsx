@@ -17,11 +17,15 @@ import {
   DialogMain,
   DialogTitle,
 } from "@makeplane/propel/components/dialog";
+import { ISSUE_PRIORITIES } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
+import type { TIssuePriorities } from "@plane/types";
 import type {
   TAutomationAction,
   TAutomationRule,
   TAutomationRuleInput,
+  TAutomationTrigger,
+  TAutomationTriggerType,
 } from "@/services/project/scenario-automation.service";
 
 export type TAutomationOption = { id: string; name: string };
@@ -31,6 +35,26 @@ export type TAutomationOptions = {
   labels: TAutomationOption[];
   properties: (TAutomationOption & { options: TAutomationOption[] })[];
 };
+
+export const TRIGGER_TYPES: TAutomationTriggerType[] = ["state_changed", "issue_created", "assignee_changed"];
+
+export const TRIGGER_TYPE_LABELS: Record<TAutomationTriggerType, string> = {
+  state_changed: "automations.project_rules.trigger_types.state_changed",
+  issue_created: "automations.project_rules.trigger_types.issue_created",
+  assignee_changed: "automations.project_rules.trigger_types.assignee_changed",
+};
+
+const getInitialTriggerType = (trigger?: TAutomationTrigger): TAutomationTriggerType =>
+  trigger?.type ?? "state_changed";
+
+const getInitialTriggerStateId = (trigger?: TAutomationTrigger): string => {
+  if (!trigger) return "";
+  if (trigger.type === undefined || trigger.type === "state_changed") return trigger.state_id;
+  return "";
+};
+
+const resolvePriority = (value: string): TIssuePriorities | null =>
+  ISSUE_PRIORITIES.find((item) => item.key === value)?.key ?? null;
 
 export const ACTION_LABELS: Record<TAutomationAction["type"], string> = {
   set_property: "automations.action.handler_name.change_property",
@@ -98,8 +122,10 @@ type Props = {
 export function AutomationRuleForm({ rule, options, onClose, onSave }: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState(rule?.name ?? "");
-  const [stateId, setStateId] = useState(rule?.trigger.state_id ?? "");
+  const [triggerType, setTriggerType] = useState<TAutomationTriggerType>(() => getInitialTriggerType(rule?.trigger));
+  const [stateId, setStateId] = useState(() => getInitialTriggerStateId(rule?.trigger));
   const [issueTypeId, setIssueTypeId] = useState(rule?.condition.issue_type_id ?? "");
+  const [priority, setPriority] = useState<string>(rule?.condition.priority ?? "");
   const [rows, setRows] = useState(() =>
     (rule?.actions ?? [initialAction("notify_assignees")]).map((action, key) => ({ key, action }))
   );
@@ -108,13 +134,18 @@ export function AutomationRuleForm({ rule, options, onClose, onSave }: Props) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const placeholder = t("common.select");
+  const anyPlaceholder = t("automations.project_rules.any_condition");
   const change = (key: number, action: TAutomationAction) =>
     setRows((previous) => previous.map((row) => (row.key === key ? { key, action } : row)));
+  const triggerTypeOptions = TRIGGER_TYPES.map((type) => ({ id: type, name: t(TRIGGER_TYPE_LABELS[type]) }));
+  const priorityOptions = ISSUE_PRIORITIES.map((item) => ({ id: item.key, name: t(item.key) }));
   const actionOptions = ACTION_TYPES.map((type) => ({ id: type, name: t(ACTION_LABELS[type]) }));
+  const selectedPriority = resolvePriority(priority);
   const valid =
     !!name.trim() &&
-    options.states.some((state) => state.id === stateId) &&
+    (triggerType !== "state_changed" || options.states.some((state) => state.id === stateId)) &&
     (!issueTypeId || options.types.some((type) => type.id === issueTypeId)) &&
+    (!priority || selectedPriority !== null) &&
     rows.length > 0 &&
     rows.every(({ action }) => {
       switch (action.type) {
@@ -136,12 +167,17 @@ export function AutomationRuleForm({ rule, options, onClose, onSave }: Props) {
     submitting.current = true;
     setBusy(true);
     setFailed(false);
+    const trigger: TAutomationTrigger =
+      triggerType === "state_changed" ? { type: "state_changed", state_id: stateId } : { type: triggerType };
     try {
       await onSave({
         name: name.trim(),
         enabled: rule?.enabled ?? true,
-        trigger: { state_id: stateId },
-        condition: { issue_type_id: issueTypeId || null },
+        trigger,
+        condition: {
+          issue_type_id: issueTypeId || null,
+          priority: selectedPriority,
+        },
         actions: rows.map(({ action }) => action),
       });
       onClose();
@@ -178,22 +214,47 @@ export function AutomationRuleForm({ rule, options, onClose, onSave }: Props) {
                   <input className={fieldClass} value={name} required onChange={(e) => setName(e.target.value)} />
                 </label>
                 <SelectField
-                  label={t("automations.project_rules.trigger_state")}
-                  value={stateId}
-                  options={options.states}
-                  onChange={setStateId}
-                  placeholder={placeholder}
-                  required
+                  label={t("automations.project_rules.trigger_type")}
+                  value={triggerType}
+                  options={triggerTypeOptions}
+                  onChange={(value) => {
+                    const next = TRIGGER_TYPES.find((candidate) => candidate === value);
+                    if (!next) return;
+                    setTriggerType(next);
+                    if (next !== "state_changed") setStateId("");
+                  }}
                 />
-                {(options.types.length > 0 || issueTypeId) && (
+                {triggerType === "state_changed" && (
                   <SelectField
-                    label={t("work_item_types.label_lowercase")}
-                    value={issueTypeId}
-                    options={options.types}
-                    onChange={setIssueTypeId}
-                    placeholder={t("common.all")}
+                    label={t("automations.project_rules.trigger_state")}
+                    value={stateId}
+                    options={options.states}
+                    onChange={setStateId}
+                    placeholder={placeholder}
+                    required
                   />
                 )}
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-body-sm-semibold">{t("automations.project_rules.condition_section")}</h3>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(options.types.length > 0 || issueTypeId) && (
+                      <SelectField
+                        label={t("work_item_types.label_lowercase")}
+                        value={issueTypeId}
+                        options={options.types}
+                        onChange={setIssueTypeId}
+                        placeholder={anyPlaceholder}
+                      />
+                    )}
+                    <SelectField
+                      label={t("priority")}
+                      value={priority}
+                      options={priorityOptions}
+                      onChange={setPriority}
+                      placeholder={anyPlaceholder}
+                    />
+                  </div>
+                </div>
                 <div className="flex flex-col gap-2">
                   <h3 className="text-body-sm-semibold">{t("automations.action.sidebar_header")}</h3>
                   {rows.map(({ key, action }) => (

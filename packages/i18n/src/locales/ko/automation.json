@@ -8,7 +8,15 @@
       "notify_assignees": "담당자에게 알림",
       "option": "옵션",
       "run_history": "실행 기록",
-      "no_runs": "이 자동화는 아직 실행되지 않았습니다."
+      "no_runs": "이 자동화는 아직 실행되지 않았습니다.",
+      "trigger_type": "Trigger type",
+      "trigger_types": {
+        "state_changed": "State changed",
+        "issue_created": "Work item created",
+        "assignee_changed": "Assignee changed"
+      },
+      "condition_section": "Conditions",
+      "any_condition": "Any"
     },
     "settings": {
       "title": "커스텀 자동화",

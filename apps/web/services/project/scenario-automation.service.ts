@@ -5,7 +5,20 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
+import type { TIssuePriorities } from "@plane/types";
 import { APIService } from "@/services/api.service";
+
+export type TAutomationTriggerType = "state_changed" | "issue_created" | "assignee_changed";
+
+export type TAutomationTrigger =
+  | { type?: "state_changed"; state_id: string }
+  | { type: "issue_created" }
+  | { type: "assignee_changed" };
+
+export type TAutomationCondition = {
+  issue_type_id?: string | null;
+  priority?: TIssuePriorities | null;
+};
 
 export type TAutomationAction =
   | { type: "set_property"; property_id: string; option_id: string }
@@ -15,8 +28,8 @@ export type TAutomationAction =
 export type TAutomationRuleInput = {
   name: string;
   enabled: boolean;
-  trigger: { state_id: string };
-  condition: { issue_type_id: string | null };
+  trigger: TAutomationTrigger;
+  condition: TAutomationCondition;
   actions: TAutomationAction[];
 };
 
