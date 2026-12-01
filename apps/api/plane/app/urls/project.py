@@ -5,6 +5,7 @@
 from django.urls import path
 
 from plane.app.views.milestone import MilestoneCollectionEndpoint, MilestoneDetailEndpoint
+from plane.app.views.project.overview import ProjectOverviewEndpoint
 
 from plane.app.views import (
     ProjectViewSet,
@@ -24,6 +25,11 @@ from plane.app.views import (
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/overview/",
+        ProjectOverviewEndpoint.as_view(),
+        name="project-overview",
+    ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/milestones/",
         MilestoneCollectionEndpoint.as_view(),
