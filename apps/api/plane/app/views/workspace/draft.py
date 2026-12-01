@@ -42,6 +42,7 @@ from plane.db.models import (
 from .. import BaseViewSet
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.automation_events import save_issue_from_create
+from plane.utils.project_issue_lock import shared_project_issue_scope
 from plane.utils.issue_filters import issue_filters
 from plane.utils.host import base_host
 
@@ -259,6 +260,13 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # This workspace-scoped URL does not carry project_id, so take the write
+        # lock of the draft's destination before validating its parent and links.
+        with shared_project_issue_scope(draft_issue.project_id):
+            return self.publish_draft(request, slug, draft_issue)
+
+    def publish_draft(self, request, slug, draft_issue):
+        draft_id = draft_issue.id
         if not can_write_project(request.user, slug, draft_issue.project_id):
             return Response(
                 {"error": "You don't have the required permissions."},

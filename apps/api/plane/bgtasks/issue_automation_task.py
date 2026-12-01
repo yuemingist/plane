@@ -69,7 +69,9 @@ def archive_old_issues():
 
                 # Bulk Update the issues and log the activity
                 if issues_to_update:
-                    Issue.objects.bulk_update(issues_to_update, ["archived_at"], batch_size=100)
+                    Issue.objects.filter(project_id=project_id).bulk_update(
+                        issues_to_update, ["archived_at"], batch_size=100
+                    )
                     _ = [
                         issue_activity.delay(
                             type="issue.activity.updated",
@@ -132,7 +134,7 @@ def close_old_issues():
 
                 # Bulk Update the issues and log the activity
                 if issues_to_update:
-                    Issue.objects.bulk_update(issues_to_update, ["state"], batch_size=100)
+                    Issue.objects.filter(project_id=project_id).bulk_update(issues_to_update, ["state"], batch_size=100)
                     [
                         issue_activity.delay(
                             type="issue.activity.updated",

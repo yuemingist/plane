@@ -26,6 +26,7 @@ from rest_framework.viewsets import ModelViewSet
 # Module imports
 from plane.db.models import DeployBoard
 from plane.utils.exception_logger import log_exception
+from plane.utils.project_issue_lock import ProjectIssueWriteScopeMixin
 from plane.utils.paginator import BasePaginator
 from plane.authentication.session import BaseSessionAuthentication
 
@@ -44,8 +45,14 @@ class TimezoneMixin:
             timezone.deactivate()
 
 
-class DeployBoardAnchorMixin:
+class DeployBoardAnchorMixin(ProjectIssueWriteScopeMixin):
     """A project board only serves the project it belongs to."""
+
+    def write_scope_project_id(self, kwargs):
+        anchor = kwargs.get("anchor")
+        if anchor:
+            return DeployBoard.objects.filter(anchor=anchor).values_list("project_id", flat=True).first()
+        return super().write_scope_project_id(kwargs)
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)

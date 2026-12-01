@@ -10,6 +10,7 @@ from uuid import UUID
 
 # Module imports
 from plane.utils.exception_logger import log_exception
+from plane.utils.project_issue_lock import lock_task_project_scope
 from plane.db.models import (
     IssueMention,
     IssueSubscriber,
@@ -189,6 +190,7 @@ def create_mention_notification(project, notification_comment, issue, actor_id, 
 
 
 @shared_task
+@lock_task_project_scope
 def notifications(
     type,
     issue_id,
@@ -200,6 +202,8 @@ def notifications(
     current_instance,
 ):
     try:
+        if Issue.all_objects.filter(pk=issue_id).exclude(project_id=project_id).exists():
+            return
         issue_activities_created = (
             json.loads(issue_activities_created) if issue_activities_created is not None else None
         )
@@ -288,7 +292,7 @@ def notifications(
                 .values_list("subscriber", flat=True)
             )
 
-            issue = Issue.objects.filter(pk=issue_id).first()
+            issue = Issue.objects.filter(pk=issue_id, project_id=project_id).first()
 
             if subscriber:
                 # add the user to issue subscriber
