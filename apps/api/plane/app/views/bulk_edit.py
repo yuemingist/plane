@@ -12,6 +12,9 @@
 （批量触发端点另行设计）、不支持归档/删除（沿用既有 bulk-delete/archive 端点）。
 """
 
+import re
+from datetime import date
+
 from django.db import transaction
 
 # Third party imports
@@ -24,7 +27,8 @@ from plane.app.views.base import BaseAPIView
 from plane.db.models import Issue, IssueAssignee, IssueLabel, Label, ProjectMember, State
 from plane.utils.exception_logger import log_exception
 
-ALLOWED_FIELDS = ("state_id", "priority", "assignee_ids", "label_ids")
+DATE_FIELDS = ("start_date", "target_date")
+ALLOWED_FIELDS = ("state_id", "priority", "assignee_ids", "label_ids", *DATE_FIELDS)
 MAX_BULK_ISSUES = 200
 
 
@@ -45,6 +49,22 @@ class BulkEditIssuesEndpoint(BaseAPIView):
         unknown = [key for key in fields if key not in ALLOWED_FIELDS]
         if unknown:
             return Response({"error": f"Unknown fields: {', '.join(unknown)}"}, status=status.HTTP_400_BAD_REQUEST)
+
+        dates = {}
+        for key in DATE_FIELDS:
+            if key not in fields:
+                continue
+            value = fields[key]
+            try:
+                if value is not None and (
+                    not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
+                ):
+                    raise ValueError
+                dates[key] = None if value is None else date.fromisoformat(value)
+            except ValueError:
+                return Response(
+                    {"error": f"Invalid {key}: expected YYYY-MM-DD or null"}, status=status.HTTP_400_BAD_REQUEST
+                )
 
         # ---- 引用实体项目归属校验（一次失败整批 400，避免半改半错） ----
         state_id = fields.get("state_id")
@@ -105,7 +125,18 @@ class BulkEditIssuesEndpoint(BaseAPIView):
                 continue
             try:
                 with transaction.atomic():
-                    update_fields = []
+                    # A concurrent transfer may have moved this item since the batch was fetched.
+                    issue = (
+                        Issue.issue_objects.select_for_update(of=("self",))
+                        .filter(pk=issue.id, project_id=project_id, workspace__slug=slug)
+                        .first()
+                    )
+                    if issue is None:
+                        failed.append({"issue_id": issue_id, "reason": "not_found"})
+                        continue
+                    update_fields = list(dates)
+                    for key, value in dates.items():
+                        setattr(issue, key, value)
                     if state_id is not None:
                         issue.state_id = state_id
                         update_fields.append("state_id")
@@ -113,8 +144,10 @@ class BulkEditIssuesEndpoint(BaseAPIView):
                         issue.priority = priority
                         update_fields.append("priority")
                     if update_fields:
-                        # save() 会经 crum 自动写 updated_by，保留审计线索
-                        issue.save(update_fields=update_fields)
+                        issue.updated_by = request.user
+                        issue.save(
+                            update_fields=[*update_fields, "updated_at", "updated_by"], disable_auto_set_user=True
+                        )
                     if assignee_ids is not None:
                         IssueAssignee.objects.filter(issue=issue).delete()
                         IssueAssignee.objects.bulk_create(

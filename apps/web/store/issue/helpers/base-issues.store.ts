@@ -25,11 +25,15 @@ import type {
   TIssuePaginationData,
   TGroupedIssueCount,
   TPaginationData,
+  TBulkCopyIssuesPayload,
+  TBulkCopyIssuesResponse,
   TBulkEditIssuesPayload,
   TBulkEditIssuesResponse,
   TBulkOperationsPayload,
   IBlockUpdateDependencyData,
   IWorkflowTransitionError,
+  TTransferIssuesPayload,
+  TTransferIssuesResponse,
 } from "@plane/types";
 import { EIssueServiceType, EIssueLayoutTypes } from "@plane/types";
 // helpers
@@ -119,6 +123,16 @@ export interface IBaseIssuesStore {
     projectId: string,
     data: TBulkEditIssuesPayload
   ): Promise<TBulkEditIssuesResponse>;
+  bulkCopyIssues(
+    workspaceSlug: string,
+    projectId: string,
+    data: TBulkCopyIssuesPayload
+  ): Promise<TBulkCopyIssuesResponse>;
+  transferIssues(
+    workspaceSlug: string,
+    projectId: string,
+    data: TTransferIssuesPayload
+  ): Promise<TTransferIssuesResponse>;
 }
 
 // This constant maps the group by keys to the respective issue property that the key relies on
@@ -248,6 +262,8 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
       bulkArchiveIssues: action.bound,
       bulkUpdateProperties: action.bound,
       bulkEditIssues: action.bound,
+      bulkCopyIssues: action.bound,
+      transferIssues: action.bound,
 
       addIssueToCycle: action.bound,
       removeIssueFromCycle: action.bound,
@@ -817,12 +833,45 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
         if (data.fields.priority !== undefined) patch.priority = data.fields.priority;
         if (data.fields.assignee_ids !== undefined) patch.assignee_ids = [...data.fields.assignee_ids];
         if (data.fields.label_ids !== undefined) patch.label_ids = [...data.fields.label_ids];
+        if (data.fields.start_date !== undefined) patch.start_date = data.fields.start_date;
+        if (data.fields.target_date !== undefined) patch.target_date = data.fields.target_date;
         this.rootIssueStore.issues.updateIssue(issueId, patch);
         const issueDetails = this.rootIssueStore.issues.getIssueById(issueId);
         this.updateIssueList(issueDetails, issueBeforeUpdate);
       });
     });
 
+    return response;
+  };
+
+  bulkCopyIssues = async (
+    workspaceSlug: string,
+    projectId: string,
+    data: TBulkCopyIssuesPayload
+  ): Promise<TBulkCopyIssuesResponse> => {
+    const response = await this.issueService.bulkCopyIssues(workspaceSlug, projectId, data);
+    if (response.created.length > 0 && (!data.target_project_id || data.target_project_id === projectId)) {
+      await this.rootIssueStore.projectIssues
+        ?.fetchIssuesWithExistingPagination?.(workspaceSlug, projectId, "mutation")
+        .catch(() => undefined);
+    }
+    return response;
+  };
+
+  transferIssues = async (
+    workspaceSlug: string,
+    projectId: string,
+    data: TTransferIssuesPayload
+  ): Promise<TTransferIssuesResponse> => {
+    const response = await this.issueService.transferIssues(workspaceSlug, projectId, data);
+    if (response.transferred > 0) {
+      const failedIds = new Set(response.failed.map((item) => item.issue_id));
+      data.issue_ids.forEach((issueId) => {
+        if (!failedIds.has(issueId)) {
+          this.removeIssueFromList(issueId);
+        }
+      });
+    }
     return response;
   };
 

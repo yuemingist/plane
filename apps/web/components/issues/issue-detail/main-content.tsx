@@ -35,6 +35,7 @@ import { IssueTitleInput } from "../title-input";
 import { DescriptionOverflow } from "./description-overflow";
 import { IssueDetailMetaRow } from "./detail-meta-row";
 import { IssueActivity } from "./issue-activity";
+import { IssueVote } from "./issue-vote";
 import { IssueParentDetail } from "./parent";
 import { IssueReaction } from "./reactions";
 import type { TIssueOperations } from "./root";
@@ -133,6 +134,7 @@ export const IssueMainContent = observer(function IssueMainContent(props: Props)
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <NameDescriptionUpdateStatus isSubmitting={isSubmitting} />
+              <IssueVote workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} disabled={isArchived} />
             </div>
           </div>
 

@@ -651,19 +651,33 @@ class CommentReaction(ProjectBaseModel):
         return f"{self.issue.name} {self.actor.email}"
 
 
+class IssueVoteScope(models.TextChoices):
+    SPACE = "space", "Space"
+    PROJECT = "project", "Project"
+
+
 class IssueVote(ProjectBaseModel):
+    Scope = IssueVoteScope
     issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name="votes")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="votes")
     vote = models.IntegerField(choices=((-1, "DOWNVOTE"), (1, "UPVOTE")), default=1)
+    scope = models.CharField(
+        max_length=8, choices=IssueVoteScope.choices, default=IssueVoteScope.SPACE, db_default=IssueVoteScope.SPACE
+    )
 
     class Meta:
-        unique_together = ["issue", "actor", "deleted_at"]
+        unique_together = ["issue", "actor", "scope", "deleted_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["issue", "actor"],
+                fields=["issue", "actor", "scope"],
                 condition=models.Q(deleted_at__isnull=True),
-                name="issue_vote_unique_issue_actor_when_deleted_at_null",
-            )
+                name="issue_vote_one_active_per_scope",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(scope=IssueVoteScope.SPACE)
+                | models.Q(scope=IssueVoteScope.PROJECT, vote__in=(-1, 1)),
+                name="issue_vote_scope_valid_choice",
+            ),
         ]
         verbose_name = "Issue Vote"
         verbose_name_plural = "Issue Votes"

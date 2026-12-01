@@ -11,16 +11,19 @@ import {
   CopyOutline,
   DeleteOutline,
   EditOutline,
+  GitBranchOutline,
   LinkOutline,
   NewTabOutline,
   RestoreOutline,
+  TransferWorkItemOutline,
 } from "@makeplane/propel/icons";
 // plane imports
 import { useTranslation } from "@plane/i18n";
 import { setToast } from "@plane/blocks/toast";
 import type { EIssuesStoreType, TIssue } from "@plane/types";
 import type { TContextMenuItem } from "@plane/blocks/context-menu";
-import { copyUrlToClipboard, generateWorkItemLink } from "@plane/utils";
+import { copyTextToClipboard, copyUrlToClipboard, generateWorkItemLink } from "@plane/utils";
+import { buildWorkItemBranchName } from "./branch-name.utils";
 import { createCopyMenuWithDuplication } from "./copy-menu-helper";
 
 /**
@@ -104,6 +107,8 @@ export interface MenuItemFactoryProps {
   setDeleteIssueModal: (open: boolean) => void;
   setArchiveIssueModal?: (open: boolean) => void;
   setDuplicateWorkItemModal?: (open: boolean) => void;
+  setCopyToProjectModal?: (open: boolean) => void;
+  setTransferToProjectModal?: (open: boolean) => void;
   handleRemoveFromView?: () => void;
   handleRestore?: () => Promise<void>;
   // External handlers
@@ -119,6 +124,7 @@ export interface MenuItemFactoryProps {
 // Common action handlers hook
 export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
   const { issue, workspaceSlug, projectIdentifier, handleRestore } = props;
+  const { t } = useTranslation();
 
   const workItemLink = useMemo(
     () =>
@@ -140,6 +146,25 @@ export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
         message: "Work item link copied to clipboard",
       })
     );
+
+  const handleCopyBranchName = async () => {
+    const branchName = buildWorkItemBranchName(issue?.sequence_id, issue?.name ?? "");
+    if (!branchName) return;
+    try {
+      await copyTextToClipboard(branchName);
+      setToast({
+        type: "success",
+        title: t("common.copied"),
+        message: t("common.branch_name_copied_to_clipboard"),
+      });
+    } catch {
+      setToast({
+        type: "error",
+        title: t("error"),
+        message: t("common.clipboard_copy_failed"),
+      });
+    }
+  };
 
   const handleOpenInNewTab = () => window.open(workItemLink, "_blank");
 
@@ -169,6 +194,7 @@ export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
   return {
     workItemLink,
     handleCopyIssueLink,
+    handleCopyBranchName,
     handleOpenInNewTab,
     handleIssueRestore,
   };
@@ -192,6 +218,8 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     setDeleteIssueModal,
     setArchiveIssueModal,
     setDuplicateWorkItemModal,
+    setCopyToProjectModal,
+    setTransferToProjectModal,
     handleRemoveFromView,
   } = props;
 
@@ -242,6 +270,14 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     action: actionHandlers.handleCopyIssueLink,
   });
 
+  const createCopyBranchNameMenuItem = (): TContextMenuItem => ({
+    key: "copy-branch-name",
+    title: t("common.actions.copy_branch_name"),
+    icon: GitBranchOutline,
+    action: actionHandlers.handleCopyBranchName,
+    shouldRender: !!buildWorkItemBranchName(issue?.sequence_id, issue?.name ?? ""),
+  });
+
   const createRemoveFromCycleMenuItem = (): TContextMenuItem => ({
     key: "remove-from-cycle",
     title: "Remove from cycle",
@@ -286,12 +322,35 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     shouldRender: isDeletingAllowed,
   });
 
+  const createCopyToProjectMenuItem = (): TContextMenuItem => ({
+    key: "copy-to-project",
+    title: t("bulk_operations.toolbar.actions.copy_to_project"),
+    icon: CopyOutline,
+    action: () => {
+      setCopyToProjectModal?.(true);
+    },
+    shouldRender: isEditingAllowed && !!setCopyToProjectModal,
+  });
+
+  const createTransferToProjectMenuItem = (): TContextMenuItem => ({
+    key: "transfer-to-project",
+    title: t("bulk_operations.toolbar.actions.transfer_to_project"),
+    icon: TransferWorkItemOutline,
+    action: () => {
+      setTransferToProjectModal?.(true);
+    },
+    shouldRender: isEditingAllowed && !!setTransferToProjectModal,
+  });
+
   return {
     ...actionHandlers,
     createEditMenuItem,
     createCopyMenuItem,
     createOpenInNewTabMenuItem,
     createCopyLinkMenuItem,
+    createCopyBranchNameMenuItem,
+    createCopyToProjectMenuItem,
+    createTransferToProjectMenuItem,
     createRemoveFromCycleMenuItem,
     createRemoveFromModuleMenuItem,
     createArchiveMenuItem,
@@ -308,6 +367,8 @@ export const useProjectIssueMenuItems = (props: MenuItemFactoryProps): TContextM
     () => [
       factory.createEditMenuItem(),
       factory.createCopyMenuItem(),
+      factory.createCopyToProjectMenuItem(),
+      factory.createTransferToProjectMenuItem(),
       factory.createOpenInNewTabMenuItem(),
       factory.createCopyLinkMenuItem(),
       factory.createArchiveMenuItem(),
@@ -323,7 +384,10 @@ export const useWorkItemDetailMenuItems = (props: MenuItemFactoryProps): TContex
   return useMemo(
     () => [
       factory.createCopyMenuItem(props.workspaceSlug),
+      factory.createCopyToProjectMenuItem(),
+      factory.createTransferToProjectMenuItem(),
       factory.createOpenInNewTabMenuItem(),
+      factory.createCopyBranchNameMenuItem(),
       factory.createArchiveMenuItem(),
       factory.createRestoreMenuItem(),
       factory.createDeleteMenuItem(),

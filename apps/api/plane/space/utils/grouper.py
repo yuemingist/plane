@@ -15,6 +15,7 @@ from typing import List, Optional, Dict, Any, Union
 from plane.db.models import (
     Cycle,
     Issue,
+    IssueVote,
     Label,
     Module,
     Project,
@@ -113,6 +114,7 @@ def issue_on_results(
                 When(
                     votes__isnull=False,
                     votes__deleted_at__isnull=True,
+                    votes__scope=IssueVote.Scope.SPACE,
                     then=JSONObject(
                         vote=F("votes__vote"),
                         actor_details=JSONObject(
@@ -139,7 +141,7 @@ def issue_on_results(
                 default=None,
                 output_field=JSONField(),
             ),
-            filter=Q(votes__isnull=False, votes__deleted_at__isnull=True),
+            filter=Q(votes__isnull=False, votes__deleted_at__isnull=True, votes__scope=IssueVote.Scope.SPACE),
             distinct=True,
         ),
         reaction_items=ArrayAgg(

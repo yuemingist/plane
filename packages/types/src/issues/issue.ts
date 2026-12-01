@@ -162,6 +162,8 @@ export type TBulkEditIssuesFields = {
   priority?: TIssuePriorities;
   assignee_ids?: string[];
   label_ids?: string[];
+  start_date?: string | null;
+  target_date?: string | null;
 };
 
 export type TBulkEditIssuesPayload = {
@@ -176,6 +178,32 @@ export type TBulkEditIssuesFailure = {
 
 export type TBulkEditIssuesResponse = {
   updated: number;
+  failed: TBulkEditIssuesFailure[];
+};
+
+export type TBulkCopyIssuesPayload = {
+  issue_ids: string[];
+  target_project_id?: string;
+};
+
+export type TBulkCopyCreatedItem = {
+  source_id: string;
+  new_issue_id: string;
+  sequence_id: number;
+};
+
+export type TBulkCopyIssuesResponse = {
+  created: TBulkCopyCreatedItem[];
+  failed: TBulkEditIssuesFailure[];
+};
+
+export type TTransferIssuesPayload = {
+  issue_ids: string[];
+  target_project_id: string;
+};
+
+export type TTransferIssuesResponse = {
+  transferred: number;
   failed: TBulkEditIssuesFailure[];
 };
 

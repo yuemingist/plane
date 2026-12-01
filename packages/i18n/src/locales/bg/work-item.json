@@ -350,6 +350,12 @@
       "resume_success": "Repeat rule resumed",
       "cancel_success": "Repeat canceled; existing copies preserved",
       "error": "Failed to update repeat rule"
+    },
+    "votes": {
+      "upvote": "Upvote",
+      "downvote": "Downvote",
+      "forbidden": "You do not have permission to vote",
+      "error": "Failed to update vote"
     }
   },
   "sub_work_item": {
@@ -423,7 +429,10 @@
         "state": "State",
         "priority": "Priority",
         "assignees": "Assignees",
-        "labels": "Labels"
+        "labels": "Labels",
+        "dates": "Dates",
+        "copy_to_project": "Copy to project...",
+        "transfer_to_project": "Transfer to project..."
       },
       "apply": "Apply",
       "clear_values": "Clear",
@@ -435,6 +444,24 @@
         "not_found": "Not found",
         "forbidden": "Permission denied",
         "update_failed": "Update failed"
+      },
+      "target_project": "Target project",
+      "copy_modal": {
+        "title": "Copy to project",
+        "description": "Copies will include a title suffix. Labels and assignees will be remapped in the target project; attachments, comments, and sub-work items will not be copied.",
+        "submit": "Copy",
+        "success": "Copied {count} work items",
+        "partial_failure": "Copied {updated} items, {failed} failed: {details}",
+        "all_failed": "Copy failed ({failed}): {details}"
+      },
+      "transfer_modal": {
+        "title": "Transfer to project",
+        "description": "States will be remapped by state group in the target project. Cycles and modules will not be transferred; sub-work items will move with their parent.",
+        "submit": "Transfer",
+        "no_targets": "No other projects available for transfer",
+        "success": "Transferred {count} work items",
+        "partial_failure": "Transferred {updated} items, {failed} failed: {details}",
+        "all_failed": "Transfer failed ({failed}): {details}"
       }
     }
   },

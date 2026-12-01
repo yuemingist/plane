@@ -10,6 +10,8 @@ import { EIssueServiceType } from "@plane/types";
 import type {
   TIssueParams,
   IIssueDisplayProperties,
+  TBulkCopyIssuesPayload,
+  TBulkCopyIssuesResponse,
   TBulkEditIssuesPayload,
   TBulkEditIssuesResponse,
   TBulkOperationsPayload,
@@ -19,6 +21,8 @@ import type {
   TIssueServiceType,
   TIssuesResponse,
   TIssueSubIssues,
+  TTransferIssuesPayload,
+  TTransferIssuesResponse,
 } from "@plane/types";
 // services
 import { APIService } from "@/services/api.service";
@@ -352,6 +356,30 @@ export class IssueService extends APIService {
     data: TBulkEditIssuesPayload
   ): Promise<TBulkEditIssuesResponse> {
     return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/bulk-edit-issues/`, data)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async bulkCopyIssues(
+    workspaceSlug: string,
+    projectId: string,
+    data: TBulkCopyIssuesPayload
+  ): Promise<TBulkCopyIssuesResponse> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/bulk-copy-issues/`, data)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async transferIssues(
+    workspaceSlug: string,
+    projectId: string,
+    data: TTransferIssuesPayload
+  ): Promise<TTransferIssuesResponse> {
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/transfer-issues/`, data)
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;

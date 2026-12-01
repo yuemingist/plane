@@ -11,12 +11,29 @@ import { Avatar } from "@makeplane/propel/components/avatar";
 import { Button } from "@makeplane/propel/components/button";
 import { Checkbox } from "@makeplane/propel/components/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
-import { CloseOutline, LabelsOutline, MembersOutline, PriorityOutline, StateOutline } from "@makeplane/propel/icons";
+import {
+  CalendarOutline,
+  CloseOutline,
+  CopyOutline,
+  LabelsOutline,
+  MembersOutline,
+  PriorityOutline,
+  StateOutline,
+  TransferWorkItemOutline,
+} from "@makeplane/propel/icons";
 import { PriorityIcon, StateGroupIcon } from "@plane/blocks/icons";
 import { setToast } from "@plane/blocks/toast";
 import { EUserPermissions, EUserPermissionsLevel, ISSUE_PRIORITIES } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
-import type { TBulkEditIssuesFields, TBulkEditIssuesResponse, TIssuePriorities } from "@plane/types";
+import type {
+  TBulkCopyIssuesPayload,
+  TBulkCopyIssuesResponse,
+  TBulkEditIssuesFields,
+  TBulkEditIssuesResponse,
+  TIssuePriorities,
+  TTransferIssuesPayload,
+  TTransferIssuesResponse,
+} from "@plane/types";
 import { cn, getFileURL } from "@plane/utils";
 // hooks
 import { useLabel } from "@/hooks/store/use-label";
@@ -30,13 +47,15 @@ import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 // local
 import { buildBulkEditPayload, formatBulkEditFailureDetails } from "./bulk-edit.utils";
+import type { TBulkCopyTransferMode } from "./copy-transfer-modal";
+import { BulkCopyTransferModal } from "./copy-transfer-modal";
 
 type Props = {
   className?: string;
   selectionHelpers: TSelectionHelper;
 };
 
-type TActivePopover = "state" | "priority" | "assignees" | "labels" | null;
+type TActivePopover = "state" | "priority" | "assignees" | "labels" | "dates" | null;
 
 const toggleDraftId = (list: string[], id: string): string[] =>
   list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
@@ -49,9 +68,12 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
   const projectId = rawProjectId?.toString();
 
   const [activePopover, setActivePopover] = useState<TActivePopover>(null);
+  const [copyTransferMode, setCopyTransferMode] = useState<TBulkCopyTransferMode | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftAssigneeIds, setDraftAssigneeIds] = useState<string[]>([]);
   const [draftLabelIds, setDraftLabelIds] = useState<string[]>([]);
+  const [draftStartDate, setDraftStartDate] = useState("");
+  const [draftTargetDate, setDraftTargetDate] = useState("");
 
   const { isSelectionActive, selectedEntityIds } = useMultipleSelectStore();
   const storeType = useIssueStoreType();
@@ -84,6 +106,24 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
       : null;
 
   if (!bulkEditAction) return null;
+
+  const bulkCopyAction =
+    "bulkCopyIssues" in issues && typeof issues.bulkCopyIssues === "function"
+      ? (issues.bulkCopyIssues as (
+          slug: string,
+          projId: string,
+          data: TBulkCopyIssuesPayload
+        ) => Promise<TBulkCopyIssuesResponse>)
+      : undefined;
+
+  const bulkTransferAction =
+    "transferIssues" in issues && typeof issues.transferIssues === "function"
+      ? (issues.transferIssues as (
+          slug: string,
+          projId: string,
+          data: TTransferIssuesPayload
+        ) => Promise<TTransferIssuesResponse>)
+      : undefined;
 
   const projectStates = getProjectStates(projectId) ?? [];
   const projectMemberIds = getProjectMemberIds(projectId, false) ?? [];
@@ -417,6 +457,104 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
         </PopoverContent>
       </Popover>
 
+      {/* 改日期 */}
+      <Popover
+        open={activePopover === "dates"}
+        onOpenChange={(open) => {
+          if (open) {
+            setDraftStartDate("");
+            setDraftTargetDate("");
+          }
+          setActivePopover(open ? "dates" : null);
+        }}
+      >
+        <PopoverTrigger
+          render={
+            <Button
+              variant="secondary"
+              size="sm"
+              stretch="auto"
+              disabled={isSubmitting}
+              icon={<CalendarOutline className="size-3.5" />}
+              label={t("bulk_operations.toolbar.actions.dates")}
+            />
+          }
+        />
+        <PopoverContent side="top" align="start" sideOffset={8}>
+          <div className="flex w-64 flex-col gap-3 p-3 text-body-xs-regular">
+            <label className="flex flex-col gap-1">
+              <span className="text-secondary">{t("common.start_date")}</span>
+              <input
+                type="date"
+                className="w-full rounded-md border border-subtle bg-surface-1 px-2 py-1 text-primary"
+                value={draftStartDate}
+                disabled={isSubmitting}
+                onChange={(event) => setDraftStartDate(event.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-secondary">{t("common.due_date")}</span>
+              <input
+                type="date"
+                className="w-full rounded-md border border-subtle bg-surface-1 px-2 py-1 text-primary"
+                value={draftTargetDate}
+                disabled={isSubmitting}
+                onChange={(event) => setDraftTargetDate(event.target.value)}
+              />
+            </label>
+            <div className="flex items-center justify-between border-t border-subtle pt-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                stretch="auto"
+                disabled={isSubmitting}
+                onClick={() => void handleBulkEditSubmit({ start_date: null, target_date: null })}
+                label={t("bulk_operations.toolbar.clear_values")}
+              />
+              <Button
+                variant="primary"
+                size="sm"
+                stretch="auto"
+                disabled={isSubmitting || (!draftStartDate && !draftTargetDate)}
+                onClick={() => {
+                  const dateFields: TBulkEditIssuesFields = {};
+                  if (draftStartDate) dateFields.start_date = draftStartDate;
+                  if (draftTargetDate) dateFields.target_date = draftTargetDate;
+                  void handleBulkEditSubmit(dateFields);
+                }}
+                label={t("bulk_operations.toolbar.apply")}
+              />
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      <Button
+        variant="secondary"
+        size="sm"
+        stretch="auto"
+        disabled={isSubmitting}
+        icon={<CopyOutline className="size-3.5" />}
+        onClick={() => {
+          setActivePopover(null);
+          setCopyTransferMode("copy");
+        }}
+        label={t("bulk_operations.toolbar.actions.copy_to_project")}
+      />
+
+      <Button
+        variant="secondary"
+        size="sm"
+        stretch="auto"
+        disabled={isSubmitting}
+        icon={<TransferWorkItemOutline className="size-3.5" />}
+        onClick={() => {
+          setActivePopover(null);
+          setCopyTransferMode("transfer");
+        }}
+        label={t("bulk_operations.toolbar.actions.transfer_to_project")}
+      />
+
       <div className="bg-subtle h-4 w-px" />
 
       <Button
@@ -428,6 +566,21 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
         onClick={selectionHelpers.handleClearSelection}
         label={t("bulk_operations.toolbar.clear_selection")}
       />
+
+      {copyTransferMode && (
+        <BulkCopyTransferModal
+          isOpen
+          mode={copyTransferMode}
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          issueIds={selectedEntityIds}
+          getIssueDisplayLabel={getIssueDisplayLabel}
+          onCopyIssues={bulkCopyAction}
+          onTransferIssues={bulkTransferAction}
+          onClose={() => setCopyTransferMode(null)}
+          onSuccess={selectionHelpers.handleClearSelection}
+        />
+      )}
     </div>
   );
 });
