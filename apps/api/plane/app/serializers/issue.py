@@ -215,11 +215,14 @@ class IssueCreateSerializer(BaseSerializer):
         # Check work item type is bound to the project only else raise validation error
         # (项目桥绑定校验：类型必须已挂到该项目，防止跨项目赋类型)
         requested_type = attrs.get("type") or attrs.get("type_id")
-        if requested_type and not ProjectIssueType.objects.filter(
-            project_id=self.context.get("project_id"),
-            issue_type_id=requested_type.id,
-            deleted_at__isnull=True,
-        ).exists():
+        if (
+            requested_type
+            and not ProjectIssueType.objects.filter(
+                project_id=self.context.get("project_id"),
+                issue_type_id=requested_type.id,
+                deleted_at__isnull=True,
+            ).exists()
+        ):
             raise serializers.ValidationError(
                 "Work item type is not valid please pass a valid type_id bound to the project"
             )
@@ -993,7 +996,13 @@ class IssuePublicSerializer(BaseSerializer):
     project_detail = ProjectLiteSerializer(read_only=True, source="project")
     state_detail = StateLiteSerializer(read_only=True, source="state")
     reactions = IssueReactionSerializer(read_only=True, many=True, source="issue_reactions")
-    votes = IssueVoteSerializer(read_only=True, many=True)
+    votes = serializers.SerializerMethodField()
+
+    def get_votes(self, issue):
+        rows = getattr(issue, "space_votes", None)
+        if rows is None:
+            rows = issue.votes.filter(scope=IssueVote.Scope.SPACE).select_related("actor")
+        return IssueVoteSerializer(rows, many=True).data
 
     class Meta:
         model = Issue

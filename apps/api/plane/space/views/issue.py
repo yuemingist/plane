@@ -127,7 +127,13 @@ class ProjectIssuesPublicEndpoint(BaseAPIView):
                     queryset=IssueReaction.objects.select_related("actor"),
                 )
             )
-            .prefetch_related(Prefetch("votes", queryset=IssueVote.objects.select_related("actor")))
+            .prefetch_related(
+                Prefetch(
+                    "votes",
+                    queryset=IssueVote.objects.filter(scope=IssueVote.Scope.SPACE).select_related("actor"),
+                    to_attr="space_votes",
+                )
+            )
             .annotate(
                 cycle_id=Subquery(
                     CycleIssue.objects.filter(issue=OuterRef("id"), deleted_at__isnull=True).values("cycle_id")[:1]
@@ -613,7 +619,7 @@ class IssueVotePublicViewSet(BaseViewSet):
                 return (
                     super()
                     .get_queryset()
-                    .filter(issue_id=self.kwargs.get("issue_id"))
+                    .filter(issue_id=self.kwargs.get("issue_id"), scope=IssueVote.Scope.SPACE)
                     .filter(workspace_id=project_deploy_board.workspace_id)
                     .filter(project_id=project_deploy_board.project_id)
                 )
@@ -638,6 +644,7 @@ class IssueVotePublicViewSet(BaseViewSet):
             actor_id=request.user.id,
             project_id=project_deploy_board.project_id,
             issue_id=issue_id,
+            scope=IssueVote.Scope.SPACE,
         )
         # Add the user for workspace tracking
         if not ProjectMember.objects.filter(
@@ -669,6 +676,7 @@ class IssueVotePublicViewSet(BaseViewSet):
             actor_id=request.user.id,
             project_id=project_deploy_board.project_id,
             workspace_id=project_deploy_board.workspace_id,
+            scope=IssueVote.Scope.SPACE,
         )
         issue_activity.delay(
             type="issue_vote.activity.deleted",
@@ -740,13 +748,20 @@ class IssueRetrievePublicEndpoint(BaseAPIView):
                     queryset=IssueReaction.objects.select_related("issue", "actor"),
                 )
             )
-            .prefetch_related(Prefetch("votes", queryset=IssueVote.objects.select_related("actor")))
+            .prefetch_related(
+                Prefetch(
+                    "votes",
+                    queryset=IssueVote.objects.filter(scope=IssueVote.Scope.SPACE).select_related("actor"),
+                    to_attr="space_votes",
+                )
+            )
             .annotate(
                 vote_items=ArrayAgg(
                     Case(
                         When(
                             votes__isnull=False,
                             votes__deleted_at__isnull=True,
+                            votes__scope=IssueVote.Scope.SPACE,
                             then=JSONObject(
                                 vote=F("votes__vote"),
                                 actor_details=JSONObject(
@@ -781,6 +796,7 @@ class IssueRetrievePublicEndpoint(BaseAPIView):
                         When(
                             votes__isnull=False,
                             votes__deleted_at__isnull=True,
+                            votes__scope=IssueVote.Scope.SPACE,
                             then=True,
                         ),
                         default=False,
@@ -802,16 +818,16 @@ class IssueRetrievePublicEndpoint(BaseAPIView):
                                     avatar=F("issue_reactions__actor__avatar"),
                                     avatar_url=Case(
                                         When(
-                                            votes__actor__avatar_asset__isnull=False,
+                                            issue_reactions__actor__avatar_asset__isnull=False,
                                             then=Concat(
                                                 Value("/api/assets/v2/static/"),
-                                                Cast("votes__actor__avatar_asset", CharField()),
+                                                Cast("issue_reactions__actor__avatar_asset", CharField()),
                                                 Value("/"),
                                             ),
                                         ),
                                         When(
-                                            votes__actor__avatar_asset__isnull=True,
-                                            then=F("votes__actor__avatar"),
+                                            issue_reactions__actor__avatar_asset__isnull=True,
+                                            then=F("issue_reactions__actor__avatar"),
                                         ),
                                         default=Value(None),
                                         output_field=CharField(),

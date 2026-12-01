@@ -34,6 +34,8 @@ from plane.app.views import (
     IssueDetailIdentifierEndpoint,
 )
 
+from plane.app.views.issue.vote import IssueVoteEndpoint
+
 urlpatterns = [
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/list/",
@@ -105,6 +107,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/bulk-edit-issues/",
         BulkEditIssuesEndpoint.as_view(),
         name="project-issues-bulk-edit",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/vote/",
+        IssueVoteEndpoint.as_view(),
+        name="project-issue-vote",
     ),
     ##
     path(

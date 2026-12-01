@@ -424,7 +424,14 @@ class IssueVoteSerializer(BaseSerializer):
 
 class IssuePublicSerializer(BaseSerializer):
     reactions = IssueReactionSerializer(read_only=True, many=True, source="issue_reactions")
-    votes = IssueVoteSerializer(read_only=True, many=True)
+    votes = serializers.SerializerMethodField()
+
+    def get_votes(self, issue):
+        rows = getattr(issue, "space_votes", None)
+        if rows is None:
+            rows = issue.votes.filter(scope=IssueVote.Scope.SPACE).select_related("actor")
+        return IssueVoteSerializer(rows, many=True).data
+
     module_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     label_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     assignee_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
