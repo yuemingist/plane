@@ -299,6 +299,57 @@
       "blocking_count": "阻塞 {count}",
       "empty": "暂无阻塞或被阻塞关联项",
       "no_links": "0 项依赖"
+    },
+    "recurrence": {
+      "title": "重复",
+      "empty": "未配置重复规则",
+      "setup": "设置重复",
+      "edit": "编辑",
+      "pause": "暂停",
+      "resume": "恢复",
+      "cancel": "取消重复",
+      "cancel_hint": "已生成的副本将被保留",
+      "status_active": "运行中",
+      "status_paused": "已暂停",
+      "next_run": "下次生成：{date}",
+      "end_date_label": "截止日期：{date}",
+      "view_generated": "查看已生成 ({count})",
+      "frequency_label": "重复频率",
+      "frequency": {
+        "daily": "每天",
+        "weekly": "每周",
+        "monthly": "每月"
+      },
+      "interval_label": "间隔",
+      "interval_every": "每 {interval} {unit}",
+      "units": {
+        "daily": "天",
+        "weekly": "周",
+        "monthly": "个月"
+      },
+      "weekdays_label": "每周重复日",
+      "weekdays": {
+        "0": "周一",
+        "1": "周二",
+        "2": "周三",
+        "3": "周四",
+        "4": "周五",
+        "5": "周六",
+        "6": "周日"
+      },
+      "monthly_day_label": "每月几号",
+      "monthly_day_unit": "{day} 号",
+      "end_date_optional": "结束日期（可选）",
+      "clear_end_date": "清除",
+      "modal_title": "重复规则设置",
+      "generated_title": "最近生成的副本",
+      "generated_empty": "暂无已生成的副本",
+      "generated_date": "计划日期：{date}",
+      "save_success": "重复规则已保存",
+      "pause_success": "重复规则已暂停",
+      "resume_success": "重复规则已恢复",
+      "cancel_success": "已取消重复，既有副本已保留",
+      "error": "重复规则操作失败，请重试"
     }
   },
   "sub_work_item": {

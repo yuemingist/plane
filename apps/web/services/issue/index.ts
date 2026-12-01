@@ -13,5 +13,6 @@ export * from "./issue_activity.service";
 export * from "./issue_comment.service";
 export * from "./issue_relation.service";
 export * from "./issue-type.service";
+export * from "./issue-recurrence.service";
 export * from "./work_item_version.service";
 export * from "./workspace_draft.service";
