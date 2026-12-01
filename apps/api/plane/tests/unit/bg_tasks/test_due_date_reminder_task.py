@@ -14,6 +14,7 @@ import pytest
 from django.utils import timezone
 
 from plane.bgtasks.due_date_reminder_task import (
+    SENDER_DUE_SOON,
     SENDER_DUE_TODAY,
     SENDER_OVERDUE,
     due_date_reminder,
@@ -26,7 +27,6 @@ from plane.db.models import (
     ProjectMember,
     State,
     User,
-    Workspace,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
@@ -108,9 +108,20 @@ class TestDueDateReminder:
         assert len(notifications_for(other, SENDER_OVERDUE)) == 1
         assert notifications_for(other, SENDER_DUE_TODAY) == []
 
+    def test_due_tomorrow_notifies_due_soon(self, create_user, project, backlog_state):
+        """提前量：明日截止 → due_soon 档"""
+        issue = make_issue(project, "明日截止", backlog_state, target_date=timezone.localdate() + timedelta(days=1))
+        receiver = make_user("assignee7@rmd.test")
+        assign(issue, receiver)
+
+        assert due_date_reminder() == 1
+        notes = notifications_for(receiver, SENDER_DUE_SOON)
+        assert len(notes) == 1
+        assert notes[0].data["reminder"]["kind"] == "due_soon"
+
     def test_future_and_completed_ignored(self, create_user, project, backlog_state, completed_state):
-        """未来截止不通知；完成组即使过期也不通知"""
-        make_issue(project, "未来", backlog_state, target_date=timezone.localdate() + timedelta(days=10))
+        """后天及以后不通知；完成组即使过期也不通知"""
+        make_issue(project, "未来", backlog_state, target_date=timezone.localdate() + timedelta(days=2))
         done = make_issue(project, "已完成", completed_state, target_date=timezone.localdate() - timedelta(days=1))
         receiver = make_user("assignee3@rmd.test")
         assign(done, receiver)
