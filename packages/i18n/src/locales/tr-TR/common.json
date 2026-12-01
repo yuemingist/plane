@@ -527,7 +527,8 @@
       "due_date": "Son tarih",
       "asc": "Artan",
       "desc": "Azalan",
-      "updated_on": "Güncellenme tarihi"
+      "updated_on": "Güncellenme tarihi",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sırala",
@@ -566,7 +567,8 @@
       },
       "required": "Bu alan gereklidir",
       "entity_required": "{entity} gereklidir",
-      "restricted_entity": "{entity} kısıtlanmıştır"
+      "restricted_entity": "{entity} kısıtlanmıştır",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Bağlantıyı güncelle",
     "attach": "Ekle",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

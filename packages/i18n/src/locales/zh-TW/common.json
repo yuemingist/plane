@@ -527,7 +527,8 @@
       "due_date": "截止日期",
       "asc": "遞增",
       "desc": "遞減",
-      "updated_on": "更新於"
+      "updated_on": "更新於",
+      "custom_properties": "自訂屬性"
     },
     "sort": {
       "label": "排序",
@@ -566,7 +567,8 @@
       },
       "required": "此欄位為必填",
       "entity_required": "{entity} 為必填",
-      "restricted_entity": "{entity}已被限制"
+      "restricted_entity": "{entity}已被限制",
+      "required_properties_missing": "缺少必填屬性"
     },
     "update_link": "更新連結",
     "attach": "附加",
@@ -1029,5 +1031,9 @@
     "applying": "正在套用範本...",
     "stale_error": "範本引用的狀態、標籤或成員已失效，請至專案設定更新範本。",
     "prefill_applied": "已套用範本預填：{name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "內容不能超過 {max} 個字元"
+  },
+  "character_limit_hint": "最多 {max} 個字元"
 }

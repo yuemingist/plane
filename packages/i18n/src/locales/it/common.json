@@ -527,7 +527,8 @@
       "due_date": "Scadenza",
       "asc": "Ascendente",
       "desc": "Discendente",
-      "updated_on": "Aggiornato il"
+      "updated_on": "Aggiornato il",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Ordina",
@@ -566,7 +567,8 @@
       },
       "required": "Questo campo è obbligatorio",
       "entity_required": "{entity} è obbligatorio",
-      "restricted_entity": "{entity} è limitato"
+      "restricted_entity": "{entity} è limitato",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Aggiorna link",
     "attach": "Allega",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

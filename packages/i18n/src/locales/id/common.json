@@ -527,7 +527,8 @@
       "due_date": "Tanggal jatuh tempo",
       "asc": "Menaik",
       "desc": "Menurun",
-      "updated_on": "Diperbarui pada"
+      "updated_on": "Diperbarui pada",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Urutkan",
@@ -566,7 +567,8 @@
       },
       "required": "Bidang ini diperlukan",
       "entity_required": "{entity} diperlukan",
-      "restricted_entity": "{entity} dibatasi"
+      "restricted_entity": "{entity} dibatasi",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Perbarui tautan",
     "attach": "Lampirkan",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

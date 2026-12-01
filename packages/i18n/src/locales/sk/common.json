@@ -527,7 +527,8 @@
       "due_date": "Termín",
       "asc": "Vzostupne",
       "desc": "Zostupne",
-      "updated_on": "Aktualizované dňa"
+      "updated_on": "Aktualizované dňa",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Zoradiť",
@@ -566,7 +567,8 @@
       },
       "required": "Toto pole je povinné",
       "entity_required": "{entity} je povinná",
-      "restricted_entity": "{entity} je obmedzený"
+      "restricted_entity": "{entity} je obmedzený",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Aktualizovať odkaz",
     "attach": "Pripojiť",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

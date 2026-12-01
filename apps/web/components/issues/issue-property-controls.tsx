@@ -9,6 +9,8 @@ import { observer } from "mobx-react";
 import { Switch } from "@makeplane/propel/components/switch";
 import { useTranslation } from "@plane/i18n";
 import type { IIssueProperty } from "@plane/types";
+// components
+import { RichTextPropertyControl } from "@/components/issues/rich-text-property-control";
 // hooks
 import { useMember } from "@/hooks/store/use-member";
 
@@ -16,6 +18,7 @@ type TIssuePropertyControlProps = {
   property: IIssueProperty;
   value: unknown;
   projectId: string;
+  workspaceSlug?: string;
   disabled?: boolean;
   /** 外部回滚版本号，递增时强制将草稿重置为已提交值 */
   resetKey?: number;
@@ -167,10 +170,9 @@ function BlurSaveTextArea(props: {
 
 /**
  * 8 类属性的值编辑控件（段 2 产品方案 §5）。
- * 富文本值以多行文本域承载（产品方案 A5 折衷，段 4 换 editor 不动 schema）。
  */
 export const IssuePropertyControl = observer(function IssuePropertyControl(props: TIssuePropertyControlProps) {
-  const { property, value, projectId, disabled = false, resetKey = 0, onChange } = props;
+  const { property, value, projectId, workspaceSlug, disabled = false, resetKey = 0, onChange } = props;
   // hooks
   const { t } = useTranslation();
   const {
@@ -348,11 +350,13 @@ export const IssuePropertyControl = observer(function IssuePropertyControl(props
 
     case "rich_text":
       return (
-        <BlurSaveTextArea
+        <RichTextPropertyControl
+          propertyId={property.id}
+          projectId={projectId}
+          workspaceSlug={workspaceSlug}
           value={value}
           disabled={disabled}
           resetKey={resetKey}
-          className={controlClass}
           placeholder={t("common.none")}
           ariaLabel={property.name}
           onChange={onChange}

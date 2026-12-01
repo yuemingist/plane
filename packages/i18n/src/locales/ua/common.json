@@ -527,7 +527,8 @@
       "due_date": "Крайній термін",
       "asc": "За зростанням",
       "desc": "За спаданням",
-      "updated_on": "Оновлено"
+      "updated_on": "Оновлено",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Сортування",
@@ -566,7 +567,8 @@
       },
       "required": "Це поле є обов'язковим",
       "entity_required": "{entity} є обов'язковим",
-      "restricted_entity": "{entity} обмежено"
+      "restricted_entity": "{entity} обмежено",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Оновити посилання",
     "attach": "Прикріпити",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

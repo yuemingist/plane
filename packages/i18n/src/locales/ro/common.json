@@ -527,7 +527,8 @@
       "due_date": "Data limită",
       "asc": "Crescător",
       "desc": "Descrescător",
-      "updated_on": "Actualizat la"
+      "updated_on": "Actualizat la",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sortează",
@@ -566,7 +567,8 @@
       },
       "required": "Acest câmp este obligatoriu",
       "entity_required": "{entity} este obligatoriu",
-      "restricted_entity": "{entity} este restricționat"
+      "restricted_entity": "{entity} este restricționat",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Actualizează link-ul",
     "attach": "Atașează",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

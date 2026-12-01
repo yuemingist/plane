@@ -9,8 +9,15 @@ import { observer } from "mobx-react";
 import useSWR from "swr";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
+import { cn } from "@plane/utils";
 // components
 import { IssuePropertyControl } from "@/components/issues/issue-property-controls";
+import {
+  buildPropertyErrorMap,
+  formatRequiredPropertiesAlert,
+  isPropertyRequired,
+  parseRequiredPropertiesError,
+} from "@/components/issues/issue-property-errors";
 import { IssueDetailSidebarGroup } from "@/components/issues/issue-detail/sidebar-group";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -34,6 +41,7 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
   // states
   const [localValues, setLocalValues] = useState<Record<string, unknown>>({});
   const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
+  const [missingSummary, setMissingSummary] = useState<string | null>(null);
   const [rollbackVersions, setRollbackVersions] = useState<Record<string, number>>({});
   // refs
   const saveSeqRef = useRef<Record<string, number>>({});
@@ -90,6 +98,7 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
     saveSeqRef.current = {};
     setLocalValues({});
     setSaveErrors({});
+    setMissingSummary(null);
     setRollbackVersions({});
   }, [issueId]);
 
@@ -122,6 +131,7 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
     try {
       await saveIssuePropertyValues(workspaceSlug, projectId, targetIssueId, { [propertyId]: nextValue });
       if (activeIssueIdRef.current !== targetIssueId || saveSeqRef.current[propertyId] !== seq) return;
+      setMissingSummary(null);
       setLocalValues((previous) => {
         if (!(propertyId in previous)) return previous;
         const next = { ...previous };
@@ -130,8 +140,9 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
       });
     } catch (errorData) {
       if (activeIssueIdRef.current !== targetIssueId || saveSeqRef.current[propertyId] !== seq) return;
+      const requiredError = parseRequiredPropertiesError(errorData);
       const errorResponse = errorData as { error?: string };
-      const errorMessage = errorResponse?.error ?? t("common.something_went_wrong");
+      const fallbackMessage = errorResponse?.error ?? t("common.something_went_wrong");
       setLocalValues((previous) => {
         if (!(propertyId in previous)) return previous;
         const next = { ...previous };
@@ -142,8 +153,25 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
         ...previous,
         [propertyId]: (previous[propertyId] ?? 0) + 1,
       }));
-      setSaveErrors((previous) => ({ ...previous, [propertyId]: errorMessage }));
-      setToast({ type: "error", title: t("error"), message: errorMessage });
+      if (requiredError) {
+        const affectedIds = requiredError.propertyIds.length > 0 ? requiredError.propertyIds : [propertyId];
+        const summary = formatRequiredPropertiesAlert(
+          affectedIds,
+          boundProperties,
+          requiredError.propertyNames,
+          t("common.errors.required_properties_missing")
+        );
+        setSaveErrors((previous) => ({
+          ...previous,
+          ...buildPropertyErrorMap(affectedIds, requiredError.message),
+        }));
+        setMissingSummary(summary);
+        setToast({ type: "error", title: t("error"), message: summary });
+      } else {
+        setMissingSummary(null);
+        setSaveErrors((previous) => ({ ...previous, [propertyId]: fallbackMessage }));
+        setToast({ type: "error", title: t("error"), message: fallbackMessage });
+      }
     }
   };
 
@@ -155,19 +183,42 @@ export const CustomPropertiesSection = observer(function CustomPropertiesSection
             {t("common.something_went_wrong")}
           </span>
         )}
+        {missingSummary && (
+          <div
+            role="alert"
+            data-testid="required-properties-alert"
+            className="border-danger-primary rounded-md border bg-danger-subtle px-2.5 py-2 text-caption-sm-medium text-danger-primary"
+          >
+            {missingSummary}
+          </div>
+        )}
         {boundProperties.map((property) => {
           const currentValue = valueOf(property.id);
           const fieldError = saveErrors[property.id];
           return (
-            <div key={property.id} className="flex min-w-0 flex-col gap-1">
+            <div
+              key={property.id}
+              data-property-id={property.id}
+              data-invalid={fieldError ? "true" : undefined}
+              className={cn(
+                "flex min-w-0 flex-col gap-1",
+                fieldError && "border-danger-primary ring-danger-primary/30 rounded-md border p-1.5 ring-1"
+              )}
+            >
               <span className="text-caption-md-medium text-tertiary">
                 {property.name}
-                {property.is_required && " *"}
+                {isPropertyRequired(property) && (
+                  <span className="text-danger-primary" aria-label={t("required")}>
+                    {" "}
+                    *
+                  </span>
+                )}
               </span>
               <IssuePropertyControl
                 property={property}
                 value={currentValue}
                 projectId={projectId}
+                workspaceSlug={workspaceSlug}
                 disabled={disabled || !isValuesReady}
                 resetKey={rollbackVersions[property.id] ?? 0}
                 onChange={(value) => {

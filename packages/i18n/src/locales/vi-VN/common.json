@@ -527,7 +527,8 @@
       "due_date": "Ngày hết hạn",
       "asc": "Tăng dần",
       "desc": "Giảm dần",
-      "updated_on": "Cập nhật vào"
+      "updated_on": "Cập nhật vào",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Sắp xếp",
@@ -566,7 +567,8 @@
       },
       "required": "Trường này là bắt buộc",
       "entity_required": "{entity} là bắt buộc",
-      "restricted_entity": "{entity} bị hạn chế"
+      "restricted_entity": "{entity} bị hạn chế",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Cập nhật liên kết",
     "attach": "Đính kèm",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

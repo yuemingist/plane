@@ -527,7 +527,8 @@
       "due_date": "마감일",
       "asc": "오름차순",
       "desc": "내림차순",
-      "updated_on": "업데이트일"
+      "updated_on": "업데이트일",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "정렬",
@@ -566,7 +567,8 @@
       },
       "required": "이 필드는 필수입니다",
       "entity_required": "{entity}가 필요합니다",
-      "restricted_entity": "{entity}은(는) 제한되어 있습니다"
+      "restricted_entity": "{entity}은(는) 제한되어 있습니다",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "링크 업데이트",
     "attach": "첨부",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

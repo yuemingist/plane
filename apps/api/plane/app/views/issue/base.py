@@ -35,7 +35,7 @@ from rest_framework.response import Response
 # Module imports
 from plane.app.permissions import ROLE, allow_permission
 from plane.app.views.workflow import validate_state_allowed_for_type, validate_state_transition
-from .template import template_create_payload, write_template_property_values
+from .template import template_create_payload
 from plane.app.serializers import (
     IssueCreateSerializer,
     IssueDetailSerializer,
@@ -75,8 +75,12 @@ from plane.utils.grouper import (
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.issue_filters import issue_filters
-from plane.utils.order_queryset import order_issue_queryset
-from plane.utils.property_values import attach_issue_property_values
+from plane.utils.issue_property_write import (
+    normalize_property_values,
+    validate_required_properties,
+    write_issue_property_values,
+)
+from plane.utils.property_values import attach_issue_property_values, order_project_issues
 from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPaginator
 from plane.utils.timezone_converter import user_timezone_converter
 
@@ -156,9 +160,7 @@ class IssueListEndpoint(BaseAPIView):
             .distinct()
         )
 
-        order_by_param = request.GET.get("order_by", "-created_at")
-        # Issue queryset
-        issue_queryset, _ = order_issue_queryset(issue_queryset=issue_queryset, order_by_param=order_by_param)
+        issue_queryset, _ = order_project_issues(issue_queryset, request, slug, project_id)
 
         # Group by
         group_by = request.GET.get("group_by", False)
@@ -285,7 +287,6 @@ class IssueViewSet(BaseViewSet):
         query_params = request.query_params.copy()
 
         filters = issue_filters(query_params, "GET")
-        order_by_param = request.GET.get("order_by", "-created_at")
 
         issue_queryset = self.get_queryset()
 
@@ -302,9 +303,7 @@ class IssueViewSet(BaseViewSet):
         issue_queryset = self.apply_annotations(issue_queryset)
 
         # Issue queryset
-        issue_queryset, order_by_param = order_issue_queryset(
-            issue_queryset=issue_queryset, order_by_param=order_by_param
-        )
+        issue_queryset, order_by_param = order_project_issues(issue_queryset, request, slug, project_id)
 
         # Group by
         group_by = request.GET.get("group_by", False)
@@ -424,7 +423,8 @@ class IssueViewSet(BaseViewSet):
             project, payload, property_values = template_create_payload(request, slug, project_id)
         else:
             project = Project.objects.get(pk=project_id, workspace__slug=slug)
-            payload, property_values = request.data, {}
+            payload = request.data.copy()
+            property_values = payload.pop("issue_property_values", {})
 
         # 类型可用状态校验（Step02 段 5，技术方案 §2.4）：仅当新建显式携带 type 与 state
         # 且两者组合时介入；未显式选 state（落项目默认状态）不校验（产品方案 A6）。
@@ -445,12 +445,14 @@ class IssueViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
-            if templated:
-                with transaction.atomic():
-                    created_issue = save_issue_from_create(serializer)
-                    write_template_property_values(created_issue, property_values, request.user.id)
-            else:
-                save_issue_from_create(serializer)
+            issue_type = serializer.validated_data.get("type")
+            type_id = issue_type.id if issue_type else None
+            with transaction.atomic():
+                if not templated:
+                    property_values = normalize_property_values(project, type_id, property_values)
+                validate_required_properties(project, type_id, property_values)
+                created_issue = save_issue_from_create(serializer)
+                write_issue_property_values(created_issue, property_values, request.user.id)
 
             # Track the issue
             issue_activity.delay(
@@ -506,7 +508,7 @@ class IssueViewSet(BaseViewSet):
             )
             datetime_fields = ["created_at", "updated_at"]
             issue = user_timezone_converter(issue, datetime_fields, request.user.user_timezone)
-            if templated and isinstance(issue, dict):
+            if (templated or "issue_property_values" in request.data) and isinstance(issue, dict):
                 issue["issue_property_values"] = {
                     key: value for key, value in property_values.items() if value is not None
                 }
@@ -667,12 +669,63 @@ class IssueViewSet(BaseViewSet):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER], creator=True, model=Issue)
     def partial_update(self, request, slug, project_id, pk=None):
-        queryset = self.get_queryset()
-        queryset = self.apply_annotations(queryset)
+        payload = request.data.copy()
+        skip_activity = payload.pop("skip_activity", False)
+        property_values = payload.pop("issue_property_values", {})
+        is_description_update = payload.get("description_html") is not None
+        result = self._patch_issue(payload, property_values, request.user.id, project_id, pk)
+        if isinstance(result, Response):
+            return result
+        serializer, current_instance = result
+        # Keep property values out of general activity/webhook payloads, as with template create.
+        accepted_data = writable_data(serializer, payload)
+        # Check if the update is a migration description update
+        is_migration_description_update = skip_activity and is_description_update
+        # Log all the updates
+        if not is_migration_description_update:
+            issue_activity.delay(
+                type="issue.activity.updated",
+                requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
+                actor_id=str(request.user.id),
+                issue_id=str(pk),
+                project_id=str(project_id),
+                current_instance=current_instance,
+                epoch=int(timezone.now().timestamp()),
+                notification=True,
+                origin=base_host(request=request, is_app=True),
+            )
+            model_activity.delay(
+                model_name="issue",
+                model_id=str(serializer.data.get("id", None)),
+                requested_data=accepted_data,
+                current_instance=current_instance,
+                actor_id=request.user.id,
+                slug=slug,
+                origin=base_host(request=request, is_app=True),
+            )
+            # updated issue description version
+            issue_description_version_task.delay(
+                updated_issue=current_instance,
+                issue_id=str(serializer.data.get("id", None)),
+                user_id=request.user.id,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-        skip_activity = request.data.pop("skip_activity", False)
-        is_description_update = request.data.get("description_html") is not None
-
+    @transaction.atomic
+    def _patch_issue(self, payload, property_values, actor_id, project_id, pk):
+        # Serialize type changes and inline/standalone property writes on the same issue row.
+        if (
+            not Issue.issue_objects.filter(
+                pk=pk,
+                project_id=project_id,
+                workspace__slug=self.kwargs["slug"],
+            )
+            .select_for_update(of=("self",))
+            .values_list("id", flat=True)
+            .first()
+        ):
+            return Response({"error": "Issue not found"}, status=status.HTTP_404_NOT_FOUND)
+        queryset = self.apply_annotations(self.get_queryset().select_related("project"))
         issue = (
             queryset.annotate(
                 label_ids=Coalesce(
@@ -717,8 +770,8 @@ class IssueViewSet(BaseViewSet):
 
         # 流转规则校验（Step02 段 3，技术方案 §2.1）：仅当请求试图变更 state 时介入；
         # 被拒直接 400，不进 serializer.save、不触发 issue_activity（既有留痕行为不变）。
-        requested_state_id = request.data.get("state_id") or request.data.get("state")
-        requested_type_id = request.data.get("type_id") or request.data.get("type")
+        requested_state_id = payload.get("state_id") or payload.get("state")
+        requested_type_id = payload.get("type_id") or payload.get("type")
         type_changed = bool(requested_type_id and str(requested_type_id) != str(issue.type_id))
 
         # 类型可用状态校验（Step02 段 5，技术方案 §2.4）：
@@ -747,43 +800,18 @@ class IssueViewSet(BaseViewSet):
 
         current_instance = json.dumps(IssueDetailSerializer(issue).data, cls=DjangoJSONEncoder)
 
-        serializer = IssueCreateSerializer(issue, data=request.data, partial=True, context={"project_id": project_id})
-        if serializer.is_valid():
-            save_issue_from_patch(serializer)
-            # Read-only fields are ignored on save, so they are not reported as changes either.
-            accepted_data = writable_data(serializer, request.data)
-            # Check if the update is a migration description update
-            is_migration_description_update = skip_activity and is_description_update
-            # Log all the updates
-            if not is_migration_description_update:
-                issue_activity.delay(
-                    type="issue.activity.updated",
-                    requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
-                    actor_id=str(request.user.id),
-                    issue_id=str(pk),
-                    project_id=str(project_id),
-                    current_instance=current_instance,
-                    epoch=int(timezone.now().timestamp()),
-                    notification=True,
-                    origin=base_host(request=request, is_app=True),
-                )
-                model_activity.delay(
-                    model_name="issue",
-                    model_id=str(serializer.data.get("id", None)),
-                    requested_data=accepted_data,
-                    current_instance=current_instance,
-                    actor_id=request.user.id,
-                    slug=slug,
-                    origin=base_host(request=request, is_app=True),
-                )
-                # updated issue description version
-                issue_description_version_task.delay(
-                    updated_issue=current_instance,
-                    issue_id=str(serializer.data.get("id", None)),
-                    user_id=request.user.id,
-                )
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer = IssueCreateSerializer(issue, data=payload, partial=True, context={"project_id": project_id})
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        issue_type = serializer.validated_data.get("type")
+        type_id = (issue_type.id if issue_type else None) if "type" in serializer.validated_data else issue.type_id
+        project = issue.project
+        values = normalize_property_values(project, type_id, property_values)
+        validate_required_properties(project, type_id, values, issue=issue)
+        updated = save_issue_from_patch(serializer)
+        write_issue_property_values(updated, values, actor_id)
+        return serializer, current_instance
 
     @allow_permission([ROLE.ADMIN], creator=True, model=Issue)
     def destroy(self, request, slug, project_id, pk=None):
@@ -1152,10 +1180,7 @@ class IssueDetailEndpoint(BaseAPIView):
         # Applying annotations to the issue queryset
         issue = self.apply_annotations(issue)
 
-        order_by_param = request.GET.get("order_by", "-created_at")
-
-        # Issue queryset
-        issue, order_by_param = order_issue_queryset(issue_queryset=issue, order_by_param=order_by_param)
+        issue, order_by_param = order_project_issues(issue, request, slug, project_id)
         return self.paginate(
             request=request,
             order_by=order_by_param,

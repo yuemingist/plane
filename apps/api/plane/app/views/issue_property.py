@@ -32,9 +32,14 @@ from plane.app.serializers import (
     IssuePropertySerializer,
     IssuePropertyValueSerializer,
     IssueTypeIssuePropertySerializer,
-    validate_property_value,
 )
 from plane.db.models import Issue, IssueProperty, IssueTypeIssueProperty, IssuePropertyValue
+from plane.utils.issue_property_write import (
+    bound_active_properties,
+    normalize_property_values,
+    validate_required_properties,
+    write_issue_property_values,
+)
 
 
 class IssuePropertyViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
@@ -219,9 +224,11 @@ class IssueTypePropertyViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
                     IssueTypeIssueProperty.objects.create(issue_type=issue_type, issue_property_id=property_.id)
                 )
 
-        bindings = self._member_scoped_bindings(slug, project_id, type_id).filter(
-            issue_property_id__in=found_ids
-        ).select_related("issue_property")
+        bindings = (
+            self._member_scoped_bindings(slug, project_id, type_id)
+            .filter(issue_property_id__in=found_ids)
+            .select_related("issue_property")
+        )
         serializer = IssueTypeIssuePropertySerializer(bindings, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -231,11 +238,7 @@ class IssueTypePropertyViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
         issue_type = self._get_scoped_type(slug, project_id, type_id)
         if issue_type is None:
             return Response({"error": "Work item type not found"}, status=status.HTTP_404_NOT_FOUND)
-        binding = (
-            self._member_scoped_bindings(slug, project_id, type_id)
-            .filter(issue_property_id=property_id)
-            .first()
-        )
+        binding = self._member_scoped_bindings(slug, project_id, type_id).filter(issue_property_id=property_id).first()
         if binding is None:
             return Response({"error": "Property is not bound to this type"}, status=status.HTTP_404_NOT_FOUND)
         binding.delete()
@@ -248,35 +251,18 @@ class IssuePropertyValueViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
     serializer_class = IssuePropertyValueSerializer
     model = IssuePropertyValue
 
-    def _member_scoped_issue(self, slug, project_id, issue_id):
-        return (
-            Issue.issue_objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                pk=issue_id,
-            )
-            .filter(
-                project__project_projectmember__member=self.request.user,
-                project__project_projectmember__is_active=True,
-                project__archived_at__isnull=True,
-            )
-            .select_related("type")
-            .first()
-        )
-
-    def _bound_active_properties(self, type_id):
-        """绑定到工作项类型且已启用的属性（双门控：绑定 + 池级 is_active）。"""
-        if type_id is None:
-            return IssueProperty.objects.none()
-        return (
-            IssueProperty.objects.filter(
-                issue_type_bindings__issue_type_id=type_id,
-                issue_type_bindings__deleted_at__isnull=True,
-                is_active=True,
-                deleted_at__isnull=True,
-            )
-            .order_by("sort_order", "created_at")
-        )
+    def _member_scoped_issue(self, slug, project_id, issue_id, *, lock=False):
+        queryset = Issue.issue_objects.filter(
+            workspace__slug=slug,
+            project_id=project_id,
+            pk=issue_id,
+            project__project_projectmember__member=self.request.user,
+            project__project_projectmember__is_active=True,
+            project__archived_at__isnull=True,
+        ).select_related("project")
+        if lock:
+            queryset = queryset.select_for_update(of=("self",))
+        return queryset.first()
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def list(self, request, slug, project_id, issue_id):
@@ -293,7 +279,7 @@ class IssuePropertyValueViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        properties = self._bound_active_properties(issue.type_id)
+        properties = bound_active_properties(issue.project, issue.type_id)
         values = {
             value.issue_property_id: value.value
             for value in IssuePropertyValue.objects.filter(
@@ -310,74 +296,21 @@ class IssuePropertyValueViewSet(WorkItemTypeFeatureGateMixin, BaseViewSet):
         )
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    @transaction.atomic
     def create(self, request, slug, project_id, issue_id):
-        """批量 upsert：{values: {property_id: value}}，单事务，任一失败整体 400。
-
-        空值（null/""/[]）→ 删除该值行（清空语义，技术方案 §2.3-3）。
-        """
-        issue = self._member_scoped_issue(slug, project_id, issue_id)
+        """Atomically upsert {values: {property_id: value}} for an existing work item."""
+        issue = self._member_scoped_issue(slug, project_id, issue_id, lock=True)
         if issue is None:
             return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
 
         values = request.data.get("values")
-        if not isinstance(values, dict) or len(values) == 0:
+        if not isinstance(values, dict) or not values:
             return Response({"error": "values must be a non-empty object"}, status=status.HTTP_400_BAD_REQUEST)
+        values = normalize_property_values(issue.project, issue.type_id, values, field="values")
+        validate_required_properties(issue.project, issue.type_id, values, only_explicit=True)
+        write_issue_property_values(issue, values, request.user.id)
 
-        properties = {
-            str(property_.id): property_
-            for property_ in IssueProperty.objects.filter(
-                pk__in=values.keys(),
-                project_id=project_id,
-                workspace__slug=slug,
-                deleted_at__isnull=True,
-            )
-        }
-        missing = [property_id for property_id in values if property_id not in properties]
-        if missing:
-            return Response(
-                {"error": f"Issue properties not found in this project: {missing}"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # 双门控服务端兜底：属性须绑定到该工作项类型且已启用
-        bound_active_ids = set(
-            str(property_.id) for property_ in self._bound_active_properties(issue.type_id)
-        )
-        for property_id, value in values.items():
-            property_ = properties[property_id]
-            if property_id not in bound_active_ids:
-                return Response(
-                    {"error": f"Property {property_id} is not enabled for this work item's type"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            try:
-                values[property_id] = validate_property_value(property_, value, project_id)
-            except Exception as exc:
-                return Response(
-                    {"error": f"Invalid value for property '{property_.name}': {getattr(exc, 'detail', str(exc))}"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-        with transaction.atomic():
-            # 行锁串行化同一工作项的并发 upsert：否则 filter-then-create 在并发下
-            # 同时通过存在性检查，撞 (issue, issue_property) 唯一约束 → IntegrityError（缺陷 #6）
-            Issue.objects.select_for_update().get(pk=issue.pk)
-            for property_id, normalized_value in values.items():
-                property_ = properties[property_id]
-                if normalized_value is None:
-                    IssuePropertyValue.objects.filter(issue=issue, issue_property=property_).delete()
-                    continue
-                existing = IssuePropertyValue.objects.filter(
-                    issue=issue, issue_property=property_, deleted_at__isnull=True
-                ).first()
-                if existing is None:
-                    IssuePropertyValue.objects.create(issue=issue, issue_property=property_, value=normalized_value)
-                else:
-                    existing.value = normalized_value
-                    existing.save(update_fields=["value", "updated_at"])
-
-        # 写后回读（原子刷新面板，57 号 §5-2 时序怪癖规避）
-        refreshed_properties = self._bound_active_properties(issue.type_id)
+        refreshed_properties = bound_active_properties(issue.project, issue.type_id)
         refreshed_values = {
             value.issue_property_id: value.value
             for value in IssuePropertyValue.objects.filter(

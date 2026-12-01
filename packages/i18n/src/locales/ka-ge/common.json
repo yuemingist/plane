@@ -527,7 +527,8 @@
       "due_date": "ვადის თარიღი",
       "asc": "აღმავალი",
       "desc": "დაღმავალი",
-      "updated_on": "განახლებულია"
+      "updated_on": "განახლებულია",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "დალაგება",
@@ -566,7 +567,8 @@
       },
       "required": "ეს ველი სავალდებულოა",
       "entity_required": "{entity} სავალდებულოა",
-      "restricted_entity": "{entity} შეზღუდულია"
+      "restricted_entity": "{entity} შეზღუდულია",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "ბმულის განახლება",
     "attach": "მიმაგრება",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

@@ -26,6 +26,7 @@ export type TIssuePropertySettings = {
   thousands_separator?: boolean;
   /** option / member: 多选开关 */
   is_multi?: boolean;
+  is_required?: boolean;
   /** option: 选项集（值引用 option.id） */
   options?: TIssuePropertyOption[];
 };

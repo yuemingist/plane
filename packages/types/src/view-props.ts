@@ -54,7 +54,9 @@ export type TIssueOrderByOptions =
   | "attachment_count"
   | "-attachment_count"
   | "sub_issues_count"
-  | "-sub_issues_count";
+  | "-sub_issues_count"
+  | `customproperty_${string}`
+  | `-customproperty_${string}`;
 
 export type TIssueGroupingFilters = "active" | "backlog";
 

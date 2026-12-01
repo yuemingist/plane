@@ -527,7 +527,8 @@
       "due_date": "期限日",
       "asc": "昇順",
       "desc": "降順",
-      "updated_on": "更新日"
+      "updated_on": "更新日",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "並べ替え",
@@ -566,7 +567,8 @@
       },
       "required": "この項目は必須です",
       "entity_required": "{entity}は必須です",
-      "restricted_entity": "{entity} は制限されています"
+      "restricted_entity": "{entity} は制限されています",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "リンクを更新",
     "attach": "添付",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

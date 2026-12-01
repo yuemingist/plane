@@ -527,7 +527,8 @@
       "due_date": "Краен срок",
       "asc": "Възходящо",
       "desc": "Низходящо",
-      "updated_on": "Обновено на"
+      "updated_on": "Обновено на",
+      "custom_properties": "Custom properties"
     },
     "sort": {
       "label": "Сортиране",
@@ -566,7 +567,8 @@
       },
       "required": "Това поле е задължително",
       "entity_required": "{entity} е задължително",
-      "restricted_entity": "{entity} е с ограничен достъп"
+      "restricted_entity": "{entity} е с ограничен достъп",
+      "required_properties_missing": "Required properties missing"
     },
     "update_link": "Обнови връзката",
     "attach": "Прикачи",
@@ -1029,5 +1031,9 @@
     "applying": "Applying template...",
     "stale_error": "This template references deleted or unavailable project items. Update it in Project Settings.",
     "prefill_applied": "Prefilled from template: {name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "Content cannot exceed {max} characters"
+  },
+  "character_limit_hint": "Max {max} characters"
 }

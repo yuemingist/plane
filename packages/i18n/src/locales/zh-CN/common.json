@@ -527,7 +527,8 @@
       "due_date": "截止日期",
       "asc": "升序",
       "desc": "降序",
-      "updated_on": "更新时间"
+      "updated_on": "更新时间",
+      "custom_properties": "自定义属性"
     },
     "sort": {
       "label": "排序",
@@ -566,7 +567,8 @@
       },
       "required": "此字段为必填项",
       "entity_required": "{entity}为必填项",
-      "restricted_entity": "{entity}已被限制"
+      "restricted_entity": "{entity}已被限制",
+      "required_properties_missing": "缺少必填属性"
     },
     "update_link": "更新链接",
     "attach": "附加",
@@ -1029,5 +1031,9 @@
     "applying": "正在应用模板...",
     "stale_error": "模板引用的状态、标签或成员已失效，请前往项目设置更新模板。",
     "prefill_applied": "已应用模板预填：{name}"
-  }
+  },
+  "errors": {
+    "max_characters_exceeded": "内容不能超过 {max} 个字符"
+  },
+  "character_limit_hint": "最多 {max} 个字符"
 }

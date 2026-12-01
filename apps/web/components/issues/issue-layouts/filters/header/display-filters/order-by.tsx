@@ -15,25 +15,29 @@ import {
 } from "@makeplane/propel/components/menu";
 import { ISSUE_ORDER_BY_OPTIONS } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
-import type { TIssueOrderByOptions } from "@plane/types";
+import type { IIssueProperty, TIssueOrderByOptions } from "@plane/types";
 // local imports
 import { DisplayFilterCurrentValue } from "./current-value";
+import {
+  MANUAL_ORDER_BY,
+  buildCustomPropertyOrderKey,
+  getCustomPropertyIdFromOrderBy,
+  getOrderByField,
+  getSortableBoundProperties,
+  isDescendingOrderBy,
+  resolveOrderByDirectionChange,
+  resolveOrderByFieldChange,
+} from "./order-by.utils";
 
 type Props = {
   selectedOrderBy: TIssueOrderByOptions | undefined;
   handleUpdate: (val: TIssueOrderByOptions) => void;
   orderByOptions: TIssueOrderByOptions[];
+  customProperties?: IIssueProperty[];
 };
 
-/** Manual ordering is a position, not a sortable field, so it has no direction. */
-const MANUAL_ORDER_BY: TIssueOrderByOptions = "sort_order";
-
-// An order-by key is a field plus an optional leading `-` for descending.
-const getOrderByField = (orderBy: TIssueOrderByOptions) => (orderBy.startsWith("-") ? orderBy.slice(1) : orderBy);
-const isDescendingOrderBy = (orderBy: TIssueOrderByOptions) => orderBy.startsWith("-");
-
 export const FilterOrderBy = observer(function FilterOrderBy(props: Props) {
-  const { selectedOrderBy, handleUpdate, orderByOptions } = props;
+  const { selectedOrderBy, handleUpdate, orderByOptions, customProperties } = props;
   // hooks
   const { t } = useTranslation();
 
@@ -43,32 +47,36 @@ export const FilterOrderBy = observer(function FilterOrderBy(props: Props) {
   const isManual = activeOrderBy === MANUAL_ORDER_BY;
 
   const options = ISSUE_ORDER_BY_OPTIONS.filter((option) => orderByOptions.includes(option.key));
-  const selectedOption = options.find((option) => getOrderByField(option.key) === activeField);
+  const sortableCustomProperties = getSortableBoundProperties(customProperties);
+  const allowedFields = new Set([
+    ...options.map((option) => getOrderByField(option.key)),
+    ...sortableCustomProperties.map((property) => buildCustomPropertyOrderKey(property.id, "asc")),
+  ]);
+
+  const selectedStandardOption = options.find((option) => getOrderByField(option.key) === activeField);
+  const activeCustomPropertyId = getCustomPropertyIdFromOrderBy(activeOrderBy);
+  const selectedCustomProperty = activeCustomPropertyId
+    ? sortableCustomProperties.find((property) => property.id === activeCustomPropertyId)
+    : undefined;
+
+  const currentLabel = selectedStandardOption
+    ? t(selectedStandardOption.titleTranslationKey)
+    : selectedCustomProperty?.name;
 
   const handleFieldChange = (field: string) => {
-    const option = options.find((o) => getOrderByField(o.key) === field);
-    if (!option) return;
-    // coming from manual ordering there is no direction to keep, so the field's default applies
-    if (option.key === MANUAL_ORDER_BY || isManual) {
-      handleUpdate(option.key);
-      return;
-    }
-    handleUpdate((isDescending ? `-${field}` : field) as TIssueOrderByOptions);
+    const nextOrder = resolveOrderByFieldChange(selectedOrderBy, field, allowedFields);
+    if (nextOrder) handleUpdate(nextOrder);
   };
 
   const handleDirectionChange = (direction: string) => {
-    handleUpdate((direction === "desc" ? `-${activeField}` : activeField) as TIssueOrderByOptions);
+    handleUpdate(resolveOrderByDirectionChange(activeField, direction === "desc" ? "desc" : "asc"));
   };
 
   return (
     <MenuSubmenu>
       <MenuSubmenuTrigger
         label={t("common.order_by.label")}
-        trailing={
-          selectedOption && (
-            <DisplayFilterCurrentValue>{t(selectedOption.titleTranslationKey)}</DisplayFilterCurrentValue>
-          )
-        }
+        trailing={currentLabel ? <DisplayFilterCurrentValue>{currentLabel}</DisplayFilterCurrentValue> : undefined}
       />
       <MenuSubmenuContent>
         <MenuRadioGroup value={activeField} onValueChange={(value: string) => handleFieldChange(value)}>
@@ -79,6 +87,21 @@ export const FilterOrderBy = observer(function FilterOrderBy(props: Props) {
               label={t(orderBy.titleTranslationKey)}
             />
           ))}
+          {sortableCustomProperties.length > 0 && (
+            <>
+              <MenuSeparator />
+              <div className="px-2 py-1 text-caption-sm-medium text-tertiary">
+                {t("common.order_by.custom_properties")}
+              </div>
+              {sortableCustomProperties.map((property) => (
+                <MenuRadioItem
+                  key={property.id}
+                  value={buildCustomPropertyOrderKey(property.id, "asc")}
+                  label={property.name}
+                />
+              ))}
+            </>
+          )}
         </MenuRadioGroup>
         {!isManual && (
           <>
