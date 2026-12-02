@@ -591,6 +591,18 @@
       "default_failed": "Failed to set default template.",
       "delete_success": "Work item template deleted.",
       "delete_failed": "Failed to delete work item template."
+    },
+    "recurring_work_items": {
+      "label": "Recurring work items",
+      "heading": "Recurring work items",
+      "description": "Configure existing work items to automatically repeat on a schedule.",
+      "configure": "Configure recurring work item",
+      "empty": "No recurring work items configured yet.",
+      "picker_title": "Select a work item",
+      "search_placeholder": "Search work items in this project...",
+      "search_empty": "No matching work items found.",
+      "next_run_none": "Next run: —",
+      "load_more": "Load more"
     }
   }
 }

@@ -36,7 +36,7 @@ export const ProjectSettingsSidebarItemCategories = observer(function ProjectSet
   const { workspaceSlug } = useParams();
   const pathname = usePathname();
   // store hooks
-  const { allowPermissions } = useUserPermissions();
+  const { allowPermissions, allowDirectProjectPermissions } = useUserPermissions();
   // translation
   const { t } = useTranslation();
 
@@ -45,7 +45,9 @@ export const ProjectSettingsSidebarItemCategories = observer(function ProjectSet
       {PROJECT_SETTINGS_CATEGORIES.map((category) => {
         const categoryItems = GROUPED_PROJECT_SETTINGS[category];
         const accessibleItems = categoryItems.filter((item) =>
-          allowPermissions(item.access, EUserPermissionsLevel.PROJECT, workspaceSlug, projectId)
+          item.directAccessOnly
+            ? allowDirectProjectPermissions(item.access, workspaceSlug, projectId)
+            : allowPermissions(item.access, EUserPermissionsLevel.PROJECT, workspaceSlug, projectId)
         );
 
         if (accessibleItems.length === 0) return null;

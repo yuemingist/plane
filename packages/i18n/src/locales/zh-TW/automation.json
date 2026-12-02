@@ -13,10 +13,17 @@
       "trigger_types": {
         "state_changed": "狀態變更",
         "issue_created": "工作項目建立",
-        "assignee_changed": "負責人變更"
+        "assignee_changed": "負責人變更",
+        "comment_created": "新增評論"
       },
       "condition_section": "觸發條件",
-      "any_condition": "不限"
+      "any_condition": "不限",
+      "stats_success": "成功",
+      "stats_failed": "失敗",
+      "only_failed": "僅顯示失敗",
+      "no_failed_runs": "尚無失敗執行記錄。",
+      "duration_label": "耗時",
+      "finished_at_label": "完成時間"
     },
     "settings": {
       "title": "自訂自動化",

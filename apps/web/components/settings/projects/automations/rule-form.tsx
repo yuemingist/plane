@@ -36,12 +36,18 @@ export type TAutomationOptions = {
   properties: (TAutomationOption & { options: TAutomationOption[] })[];
 };
 
-export const TRIGGER_TYPES: TAutomationTriggerType[] = ["state_changed", "issue_created", "assignee_changed"];
+export const TRIGGER_TYPES: TAutomationTriggerType[] = [
+  "state_changed",
+  "issue_created",
+  "assignee_changed",
+  "comment_created",
+];
 
 export const TRIGGER_TYPE_LABELS: Record<TAutomationTriggerType, string> = {
   state_changed: "automations.project_rules.trigger_types.state_changed",
   issue_created: "automations.project_rules.trigger_types.issue_created",
   assignee_changed: "automations.project_rules.trigger_types.assignee_changed",
+  comment_created: "automations.project_rules.trigger_types.comment_created",
 };
 
 const getInitialTriggerType = (trigger?: TAutomationTrigger): TAutomationTriggerType =>

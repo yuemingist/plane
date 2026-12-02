@@ -35,11 +35,13 @@ export type TProjectSettingsTabs =
   | "labels"
   | "estimates"
   | "automations"
+  | "recurring_work_items"
   | "sla";
 export type TProjectSettingsItem = {
   key: TProjectSettingsTabs;
   i18n_label: string;
   href: string;
   access: EUserProjectRoles[];
+  directAccessOnly?: boolean;
   highlight: (pathname: string, baseUrl: string) => boolean;
 };

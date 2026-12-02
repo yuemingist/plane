@@ -8,12 +8,13 @@ import { API_BASE_URL } from "@plane/constants";
 import type { TIssuePriorities } from "@plane/types";
 import { APIService } from "@/services/api.service";
 
-export type TAutomationTriggerType = "state_changed" | "issue_created" | "assignee_changed";
+export type TAutomationTriggerType = "state_changed" | "issue_created" | "assignee_changed" | "comment_created";
 
 export type TAutomationTrigger =
   | { type?: "state_changed"; state_id: string }
   | { type: "issue_created" }
-  | { type: "assignee_changed" };
+  | { type: "assignee_changed" }
+  | { type: "comment_created" };
 
 export type TAutomationCondition = {
   issue_type_id?: string | null;
@@ -33,7 +34,28 @@ export type TAutomationRuleInput = {
   actions: TAutomationAction[];
 };
 
-export type TAutomationRule = TAutomationRuleInput & { id: string; created_at: string };
+export type TAutomationRuleStats = {
+  run_count: number;
+  success_count: number;
+  failure_count: number;
+  success_rate: number | null;
+  failure_rate: number | null;
+  avg_duration_ms: number | null;
+  last_run_status: string | null;
+  last_run_at: string | null;
+};
+
+export type TAutomationRule = TAutomationRuleInput & {
+  id: string;
+  created_at: string;
+  stats?: TAutomationRuleStats;
+};
+
+export type TAutomationRuleListItem = TAutomationRule & {
+  stats: TAutomationRuleStats;
+};
+
+export type TAutomationRunStatusFilter = "all" | "failed";
 
 export type TAutomationRun = {
   id: string;
@@ -42,6 +64,8 @@ export type TAutomationRun = {
   actions_applied: string[];
   status: string;
   created_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
 };
 
 export const automationPath = (workspaceSlug: string, projectId: string) =>
@@ -52,7 +76,7 @@ class ScenarioAutomationService extends APIService {
     super(API_BASE_URL);
   }
 
-  async list(path: string): Promise<TAutomationRule[]> {
+  async list(path: string): Promise<TAutomationRuleListItem[]> {
     const { data } = await this.get(path);
     return data;
   }
@@ -75,9 +99,16 @@ class ScenarioAutomationService extends APIService {
     await this.delete(`${path}${ruleId}/`);
   }
 
-  async runs(path: string, ruleId: string): Promise<TAutomationRun[]> {
-    const { data } = await this.get(`${path}${ruleId}/runs/`);
-    return data;
+  async runs(
+    path: string,
+    ruleId: string,
+    statusFilter: TAutomationRunStatusFilter = "all"
+  ): Promise<TAutomationRun[]> {
+    const response =
+      statusFilter === "failed"
+        ? await this.get(`${path}${ruleId}/runs/`, { params: { status: "failed" } })
+        : await this.get(`${path}${ruleId}/runs/`);
+    return response.data;
   }
 }
 

@@ -13,10 +13,17 @@
       "trigger_types": {
         "state_changed": "状态变更",
         "issue_created": "工作项创建",
-        "assignee_changed": "负责人变更"
+        "assignee_changed": "负责人变更",
+        "comment_created": "创建评论"
       },
       "condition_section": "触发条件",
-      "any_condition": "不限"
+      "any_condition": "不限",
+      "stats_success": "成功",
+      "stats_failed": "失败",
+      "only_failed": "仅显示失败",
+      "no_failed_runs": "暂无失败运行记录。",
+      "duration_label": "耗时",
+      "finished_at_label": "完成时间"
     },
     "settings": {
       "title": "自定义自动化",

@@ -591,6 +591,18 @@
       "default_failed": "设置默认模板失败。",
       "delete_success": "工作项模板已删除。",
       "delete_failed": "删除工作项模板失败。"
+    },
+    "recurring_work_items": {
+      "label": "重复工作项",
+      "heading": "重复工作项",
+      "description": "为已有工作项配置重复计划，按期自动创建后续工作项。",
+      "configure": "配置重复工作项",
+      "empty": "暂未配置重复工作项。",
+      "picker_title": "选择工作项",
+      "search_placeholder": "搜索本项目中的工作项...",
+      "search_empty": "未找到匹配的工作项。",
+      "next_run_none": "下次生成：—",
+      "load_more": "加载更多"
     }
   }
 }
