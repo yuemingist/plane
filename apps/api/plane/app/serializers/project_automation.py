@@ -156,8 +156,35 @@ class ProjectAutomationRuleSerializer(serializers.ModelSerializer):
         return instance
 
 
+class AutomationStatsSerializer(serializers.Serializer):
+    run_count = serializers.IntegerField()
+    success_count = serializers.IntegerField()
+    failure_count = serializers.IntegerField()
+    success_rate = serializers.FloatField(allow_null=True)
+    failure_rate = serializers.FloatField(allow_null=True)
+    avg_duration_ms = serializers.FloatField(allow_null=True)
+    last_run_status = serializers.CharField(allow_null=True)
+    last_run_at = serializers.DateTimeField(allow_null=True)
+
+
+class ProjectAutomationListSerializer(ProjectAutomationRuleSerializer):
+    stats = AutomationStatsSerializer(read_only=True)
+
+    class Meta(ProjectAutomationRuleSerializer.Meta):
+        fields = (*ProjectAutomationRuleSerializer.Meta.fields, "stats")
+
+
 class AutomationRunSerializer(serializers.ModelSerializer):
     class Meta:
         model = AutomationRun
-        fields = ("id", "issue_id", "issue_name", "actions_applied", "status", "created_at")
+        fields = (
+            "id",
+            "issue_id",
+            "issue_name",
+            "actions_applied",
+            "status",
+            "created_at",
+            "finished_at",
+            "duration_ms",
+        )
         read_only_fields = fields

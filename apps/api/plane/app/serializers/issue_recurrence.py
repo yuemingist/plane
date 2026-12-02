@@ -53,6 +53,19 @@ class IssueRecurrenceSerializer(serializers.ModelSerializer):
         return rule.next_run_date.isoformat() if rule.next_run_date else None
 
 
+class TemplateIssueSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    sequence_id = serializers.IntegerField(read_only=True)
+
+
+class IssueRecurrenceListSerializer(IssueRecurrenceSerializer):
+    template_issue = TemplateIssueSerializer(read_only=True)
+
+    class Meta(IssueRecurrenceSerializer.Meta):
+        fields = (*IssueRecurrenceSerializer.Meta.fields, "template_issue")
+
+
 class GeneratedIssueSerializer(serializers.ModelSerializer):
     issue_id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(source="issue.name", read_only=True)

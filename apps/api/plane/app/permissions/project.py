@@ -3,11 +3,20 @@
 # See the LICENSE file for details.
 
 # Third Party imports
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 # Module import
 from plane.db.models import ProjectMember, WorkspaceMember
 from plane.db.models.project import ROLE
+
+
+class ProjectSettingsSessionRequired(BasePermission):
+    def has_permission(self, request, view):
+        # Project automation and recurrence intentionally do not distinguish no session from denied access.
+        if not request.user.is_authenticated:
+            raise PermissionDenied()
+        return True
 
 
 class ProjectBasePermission(BasePermission):

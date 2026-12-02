@@ -18,7 +18,17 @@ import pytest
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from plane.db.models import Issue, IssueActivity, Project, ProjectMember, State, User, Workflow, WorkflowChangeLog, WorkflowTransition
+from plane.db.models import (
+    Issue,
+    IssueActivity,
+    Project,
+    ProjectMember,
+    State,
+    User,
+    Workflow,
+    WorkflowChangeLog,
+    WorkflowTransition,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 
@@ -141,7 +151,9 @@ class TestTransitionRulesCRUD:
             ],
         )
         assert response.status_code == status.HTTP_200_OK
-        rows = set(WorkflowTransition.objects.filter(workflow=enabled_workflow).values_list("from_state_id", "to_state_id"))
+        rows = set(
+            WorkflowTransition.objects.filter(workflow=enabled_workflow).values_list("from_state_id", "to_state_id")
+        )
         assert rows == {
             (states["todo"].id, states["done"].id),
             (states["in_progress"].id, states["done"].id),
@@ -249,10 +261,8 @@ class TestTransitionPermissions:
         outsider_client.force_authenticate(user=outsider)
 
         assert outsider_client.get(transitions_url(project, enabled_workflow)).status_code == status.HTTP_403_FORBIDDEN
-        assert (
-            outsider_client.put(transitions_url(project, enabled_workflow), {"transitions": []}, format="json").status_code
-            == status.HTTP_403_FORBIDDEN
-        )
+        response = outsider_client.put(transitions_url(project, enabled_workflow), {"transitions": []}, format="json")
+        assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_unauthenticated_returns_401(self, project, enabled_workflow):
         """未登录 401"""
@@ -335,7 +345,9 @@ class TestStateTransitionValidation:
         )
         assert response.status_code == status.HTTP_204_NO_CONTENT
 
-    def test_state_without_rule_entry_is_unrestricted(self, session_client, project, enabled_workflow, states, mock_celery):
+    def test_state_without_rule_entry_is_unrestricted(
+        self, session_client, project, enabled_workflow, states, mock_celery
+    ):
         """GWT-4：只配了 Todo 规则，In Progress 无规则条目 → 不受限（A2 精确化）"""
         self._put_todo_rule(session_client, project, enabled_workflow, states)
         issue = self._make_issue(project, states["in_progress"])

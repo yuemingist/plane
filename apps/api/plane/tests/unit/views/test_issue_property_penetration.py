@@ -18,7 +18,6 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
-from rest_framework.test import APIClient
 
 from plane.db.models import (
     Issue,
@@ -182,7 +181,7 @@ class TestListPropertyValues:
         issue = make_issue(enabled_project, "带值工作项", type_obj=issue_type)
         option_id = dropdown_property.settings["options"][0]["id"]
         set_value(issue, dropdown_property, [option_id])
-        empty_issue = make_issue(enabled_project, "无值工作项", type_obj=issue_type)
+        make_issue(enabled_project, "无值工作项", type_obj=issue_type)
 
         response = session_client.get(issues_list_url(enabled_project), format="json")
         assert response.status_code == status.HTTP_200_OK
@@ -404,7 +403,7 @@ class TestExportPropertyColumns:
         option_a, option_b = [option["id"] for option in dropdown_property.settings["options"]]
         set_value(issue, dropdown_property, [option_a, option_b])
         set_value(issue, member_property, str(create_user.id))
-        other = make_issue(enabled_project, "无值工作项", type_obj=issue_type)
+        make_issue(enabled_project, "无值工作项", type_obj=issue_type)
 
         queryset = Issue.objects.filter(project=enabled_project).order_by("created_at")
         rows = [{"name": "导出工作项"}, {"name": "无值工作项"}]
