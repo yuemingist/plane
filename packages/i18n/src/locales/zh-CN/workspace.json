@@ -78,7 +78,26 @@
     "date_range": "日期范围",
     "recent_days": "最近 {days, number} 天",
     "no_data": "当前筛选条件下没有数据。",
-    "untyped": "无类型"
+    "untyped": "无类型",
+    "unassigned_bucket": "未分配",
+    "archived": "已归档",
+    "breakdown_title": "工作项多维分布",
+    "total_work_items": "共 {count} 个工作项",
+    "group_by": "主维度",
+    "group_by2": "交叉维度",
+    "query_too_large": "匹配的工作项数量过多，请缩小项目或日期范围后重试。",
+    "drilldown_title": "明细工作项",
+    "time_logs_title": "工作区工时汇总",
+    "axes": {
+      "project": "项目",
+      "assignee": "负责人",
+      "cycle": "周期",
+      "module": "模块",
+      "state": "状态",
+      "state_group": "状态组",
+      "priority": "优先级",
+      "type": "工作项类型"
+    }
   },
   "workspace_analytics": {
     "label": "分析",
@@ -399,6 +418,190 @@
     "empty_state": {
       "title": "暂无工作区",
       "description": "在此实例上创建的工作区将显示在这里。"
+    }
+  },
+  "custom_dashboards": {
+    "title": "仪表盘",
+    "subtitle": "跨项目创建并分享自定义分析仪表盘。",
+    "create_board": "创建仪表盘",
+    "edit_board": "仪表盘设置",
+    "clone_board": "克隆仪表盘",
+    "add_widget": "添加组件",
+    "edit_widget": "编辑组件",
+    "copy_suffix": "副本",
+    "load_more": "加载更多",
+    "search_placeholder": "搜索仪表盘...",
+    "project_count": "{count} 个项目",
+    "unassigned_bucket": "未分配",
+    "truncated_notice": "仅显示前序分组",
+    "total_label": "合计",
+    "pie_visible_share_note": "占比基于当前可见切片合计计算。",
+    "delete_confirm_title": "删除仪表盘",
+    "delete_confirm_description": "确定要删除「{name}」吗？此操作无法撤销。",
+    "scopes": {
+      "all": "全部",
+      "workspace": "工作区",
+      "private": "私有",
+      "shared": "分享给我"
+    },
+    "visibility": {
+      "private": "私有",
+      "private_description": "仅自己和显式分享的成员可以查看此仪表盘。",
+      "workspace": "工作区可见",
+      "workspace_description": "所有工作区正式成员（不含访客）均可查看此仪表盘。"
+    },
+    "roles": {
+      "owner": "拥有者",
+      "editor": "编辑者",
+      "viewer": "查看者"
+    },
+    "fields": {
+      "name": "名称",
+      "description": "描述",
+      "projects": "项目范围",
+      "visibility": "可见范围",
+      "widget_type": "组件类型",
+      "widget_title": "组件标题",
+      "group_by": "分组维度",
+      "metric": "统计指标",
+      "limit": "数量上限",
+      "interval": "时间粒度",
+      "variant": "图表样式",
+      "rows_by": "行维度",
+      "columns_by": "列维度",
+      "table_columns": "显示列",
+      "page_size": "每页条数",
+      "widget_date_from": "组件开始日期覆盖",
+      "widget_date_to": "组件结束日期覆盖",
+      "group": "分组",
+      "col_span": "宽度",
+      "row_span": "高度"
+    },
+    "placeholders": {
+      "name": "输入仪表盘名称",
+      "description": "可选描述",
+      "projects": "选择 1 至 50 个项目",
+      "widget_title": "输入组件标题"
+    },
+    "hints": {
+      "project_ids_range": "请选择 1 至 50 个项目。",
+      "widget_type_immutable": "创建后不可更改组件类型。",
+      "line_date_range_required": "按创建日期统计趋势需要完整的起止日期（可在顶部筛选栏或组件日期覆盖中设置）。"
+    },
+    "validation": {
+      "name_required": "请输入仪表盘名称。",
+      "name_max": "仪表盘名称不能超过 120 个字符。",
+      "description_max": "描述不能超过 2000 个字符。",
+      "project_ids_range": "请选择 1 至 50 个项目。",
+      "shares_max": "最多可分享给 50 名成员。",
+      "widget_title_required": "请输入组件标题。",
+      "widget_title_max": "组件标题不能超过 120 个字符。",
+      "two_d_axes_distinct": "行维度和列维度不能相同。",
+      "table_columns_required": "请至少选择一列。"
+    },
+    "actions": {
+      "create": "创建",
+      "dismiss": "关闭",
+      "previous": "上一页",
+      "refresh": "刷新",
+      "refresh_widget": "刷新组件",
+      "edit_layout": "编辑布局",
+      "done_layout": "完成布局",
+      "add_widget": "添加组件",
+      "widget_limit_reached": "组件数量已达上限 (20)",
+      "settings": "设置",
+      "share": "分享",
+      "clone": "克隆",
+      "drag_widget": "拖拽组件",
+      "edit_widget": "编辑组件",
+      "delete_widget": "删除组件"
+    },
+    "filters": {
+      "all_board_projects": "全部看板项目",
+      "date_range": "日期范围",
+      "assignees": "负责人",
+      "state_group": "状态组",
+      "all_state_groups": "全部状态组",
+      "priority": "优先级",
+      "all_priorities": "全部优先级",
+      "reset": "重置筛选",
+      "save_as_default": "设为默认筛选"
+    },
+    "widget_types": {
+      "bar": "柱状图",
+      "line": "折线图",
+      "pie": "饼图 / 环形图",
+      "counter": "指标卡",
+      "stats": "统计明细",
+      "2d_table": "二维交叉表",
+      "work_item_table": "工作项明细表"
+    },
+    "metrics": {
+      "issue_count": "工作项数",
+      "completed_count": "已完成数",
+      "started_count": "进行中数",
+      "open_count": "未关闭数"
+    },
+    "intervals": {
+      "day": "按天",
+      "week": "按周",
+      "month": "按月"
+    },
+    "pie_variants": {
+      "pie": "饼图",
+      "donut": "环形图"
+    },
+    "axes": {
+      "created_date": "创建日期"
+    },
+    "columns": {
+      "count": "数量",
+      "share": "占比",
+      "work_item": "工作项"
+    },
+    "table_columns": {
+      "project": "项目",
+      "state": "状态",
+      "state_group": "状态组",
+      "priority": "优先级",
+      "assignees": "负责人",
+      "created_at": "创建时间",
+      "target_date": "目标日期"
+    },
+    "share": {
+      "title": "分享仪表盘",
+      "members_heading": "已分享成员",
+      "select_member": "选择成员",
+      "role_label": "权限",
+      "remove_member": "移除成员",
+      "empty": "暂未单独分享给任何成员。"
+    },
+    "empty_list": {
+      "title": "暂无仪表盘",
+      "description": "创建自定义仪表盘，汇总跟踪跨项目的指标、图表与工作项列表。"
+    },
+    "empty_widgets": {
+      "title": "暂无组件",
+      "description": "添加图表、指标卡、二维透视表或工作项明细表组件。"
+    },
+    "errors": {
+      "revision_conflict": "仪表盘已在其他位置更新，已自动刷新至最新版本。请确认后再重试您的修改。",
+      "invalid_share_target": "所选成员不符合当前工作区的分享条件。",
+      "query_too_large": "查询数据量过大，请缩小项目或日期范围后重试。",
+      "query_timeout": "查询超时，请稍后重试或缩小筛选范围。",
+      "rate_limited": "请求过于频繁，请稍后重试。"
+    },
+    "toasts": {
+      "created": "仪表盘已创建",
+      "updated": "仪表盘已更新",
+      "deleted": "仪表盘已删除",
+      "cloned": "仪表盘已克隆",
+      "visibility_updated": "可见范围已更新",
+      "shares_updated": "分享设置已保存",
+      "filters_saved": "已保存为默认筛选",
+      "widget_created": "组件已添加",
+      "widget_updated": "组件已更新",
+      "widget_deleted": "组件已删除"
     }
   }
 }

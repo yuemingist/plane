@@ -99,6 +99,22 @@
               "message": "导出未成功。请重试。"
             }
           }
+        },
+        "download": "下载",
+        "downloading": "下载中",
+        "status": "状态",
+        "expired": "已过期",
+        "reexport_required": "文件不可用，请重新导出",
+        "errors": {
+          "scope_changed": "导出期间项目权限发生变更。",
+          "result_too_large": "导出超出容量或行数限制，请缩小筛选范围。",
+          "generic": "导出失败（{code}）。"
+        },
+        "download_errors": {
+          "not_ready": "导出尚未完成，请稍后再试。",
+          "expired": "该导出已过期，请重新发起导出。",
+          "unavailable": "该导出不可用或您已失去访问权限。",
+          "generic": "下载导出文件失败，请重试。"
         }
       },
       "webhooks": {

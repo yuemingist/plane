@@ -78,7 +78,26 @@
     "date_range": "日期範圍",
     "recent_days": "最近 {days, number} 天",
     "no_data": "目前篩選條件下沒有資料。",
-    "untyped": "無類型"
+    "untyped": "無類型",
+    "unassigned_bucket": "未指派",
+    "archived": "已封存",
+    "breakdown_title": "工作項多維分佈",
+    "total_work_items": "共 {count} 個工作項",
+    "group_by": "主維度",
+    "group_by2": "交叉維度",
+    "query_too_large": "符合的工作項數量過多，請縮小專案或日期範圍後重試。",
+    "drilldown_title": "明細工作項",
+    "time_logs_title": "工作區工時彙總",
+    "axes": {
+      "project": "專案",
+      "assignee": "負責人",
+      "cycle": "週期",
+      "module": "模組",
+      "state": "狀態",
+      "state_group": "狀態組",
+      "priority": "優先級",
+      "type": "工作項類型"
+    }
   },
   "workspace_analytics": {
     "label": "分析",
@@ -399,6 +418,190 @@
     "empty_state": {
       "title": "尚無工作區",
       "description": "在此執行個體上建立的工作區會顯示在這裡。"
+    }
+  },
+  "custom_dashboards": {
+    "title": "儀表板",
+    "subtitle": "跨專案建立並分享自訂分析儀表板。",
+    "create_board": "建立儀表板",
+    "edit_board": "儀表板設定",
+    "clone_board": "複製儀表板",
+    "add_widget": "新增元件",
+    "edit_widget": "編輯元件",
+    "copy_suffix": "複本",
+    "load_more": "載入更多",
+    "search_placeholder": "搜尋儀表板...",
+    "project_count": "{count} 個專案",
+    "unassigned_bucket": "未指派",
+    "truncated_notice": "僅顯示前序分組",
+    "total_label": "合計",
+    "pie_visible_share_note": "佔比依目前可見區塊合計計算。",
+    "delete_confirm_title": "刪除儀表板",
+    "delete_confirm_description": "確定要刪除「{name}」嗎？此操作無法復原。",
+    "scopes": {
+      "all": "全部",
+      "workspace": "工作區",
+      "private": "私人",
+      "shared": "與我共用"
+    },
+    "visibility": {
+      "private": "私人",
+      "private_description": "僅自己與明確共用的成員可以檢視此儀表板。",
+      "workspace": "工作區可見",
+      "workspace_description": "所有工作區正式成員（不含訪客）皆可檢視此儀表板。"
+    },
+    "roles": {
+      "owner": "擁有者",
+      "editor": "編輯者",
+      "viewer": "檢視者"
+    },
+    "fields": {
+      "name": "名稱",
+      "description": "描述",
+      "projects": "專案範圍",
+      "visibility": "可見範圍",
+      "widget_type": "元件類型",
+      "widget_title": "元件標題",
+      "group_by": "分組維度",
+      "metric": "統計指標",
+      "limit": "數量上限",
+      "interval": "時間粒度",
+      "variant": "圖表樣式",
+      "rows_by": "列維度",
+      "columns_by": "欄維度",
+      "table_columns": "顯示欄位",
+      "page_size": "每頁筆數",
+      "widget_date_from": "元件開始日期覆寫",
+      "widget_date_to": "元件結束日期覆寫",
+      "group": "分組",
+      "col_span": "寬度",
+      "row_span": "高度"
+    },
+    "placeholders": {
+      "name": "輸入儀表板名稱",
+      "description": "選填描述",
+      "projects": "選擇 1 至 50 個專案",
+      "widget_title": "輸入元件標題"
+    },
+    "hints": {
+      "project_ids_range": "請選擇 1 至 50 個專案。",
+      "widget_type_immutable": "建立後無法變更元件類型。",
+      "line_date_range_required": "依建立日期統計趨勢需要完整的起迄日期（可於上方篩選列或元件日期覆寫設定）。"
+    },
+    "validation": {
+      "name_required": "請輸入儀表板名稱。",
+      "name_max": "儀表板名稱不可超過 120 個字元。",
+      "description_max": "描述不可超過 2000 個字元。",
+      "project_ids_range": "請選擇 1 至 50 個專案。",
+      "shares_max": "最多可共用給 50 位成員。",
+      "widget_title_required": "請輸入元件標題。",
+      "widget_title_max": "元件標題不可超過 120 個字元。",
+      "two_d_axes_distinct": "列維度與欄維度不可相同。",
+      "table_columns_required": "請至少選擇一個欄位。"
+    },
+    "actions": {
+      "create": "建立",
+      "dismiss": "關閉",
+      "previous": "上一頁",
+      "refresh": "重新整理",
+      "refresh_widget": "重新整理元件",
+      "edit_layout": "編輯版面",
+      "done_layout": "完成版面",
+      "add_widget": "新增元件",
+      "widget_limit_reached": "元件數量已達上限 (20)",
+      "settings": "設定",
+      "share": "分享",
+      "clone": "複製",
+      "drag_widget": "拖曳元件",
+      "edit_widget": "編輯元件",
+      "delete_widget": "刪除元件"
+    },
+    "filters": {
+      "all_board_projects": "全部看板專案",
+      "date_range": "日期範圍",
+      "assignees": "負責人",
+      "state_group": "狀態群組",
+      "all_state_groups": "全部狀態群組",
+      "priority": "優先級",
+      "all_priorities": "全部優先級",
+      "reset": "重設篩選",
+      "save_as_default": "儲存為預設篩選"
+    },
+    "widget_types": {
+      "bar": "長條圖",
+      "line": "折線圖",
+      "pie": "圓餅圖 / 環圈圖",
+      "counter": "指標卡",
+      "stats": "統計明細",
+      "2d_table": "二維交叉表",
+      "work_item_table": "工作項目明細表"
+    },
+    "metrics": {
+      "issue_count": "工作項目數",
+      "completed_count": "已完成數",
+      "started_count": "進行中數",
+      "open_count": "未關閉數"
+    },
+    "intervals": {
+      "day": "每日",
+      "week": "每週",
+      "month": "每月"
+    },
+    "pie_variants": {
+      "pie": "圓餅圖",
+      "donut": "環圈圖"
+    },
+    "axes": {
+      "created_date": "建立日期"
+    },
+    "columns": {
+      "count": "數量",
+      "share": "佔比",
+      "work_item": "工作項目"
+    },
+    "table_columns": {
+      "project": "專案",
+      "state": "狀態",
+      "state_group": "狀態群組",
+      "priority": "優先級",
+      "assignees": "負責人",
+      "created_at": "建立時間",
+      "target_date": "目標日期"
+    },
+    "share": {
+      "title": "分享儀表板",
+      "members_heading": "已分享成員",
+      "select_member": "選擇成員",
+      "role_label": "權限",
+      "remove_member": "移除成員",
+      "empty": "尚未單獨分享給任何成員。"
+    },
+    "empty_list": {
+      "title": "尚無儀表板",
+      "description": "建立自訂儀表板以追蹤跨專案的指標、圖表與工作項目清單。"
+    },
+    "empty_widgets": {
+      "title": "尚無元件",
+      "description": "新增圖表、指標卡、二維透視表或工作項目明細表元件。"
+    },
+    "errors": {
+      "revision_conflict": "儀表板已於其他地方更新，已自動重新載入最新版本。請確認後重試您的變更。",
+      "invalid_share_target": "所選成員不符合此工作區的分享資格。",
+      "query_too_large": "查詢資料量過大，請縮小專案或日期範圍後重試。",
+      "query_timeout": "查詢逾時，請稍後重試或縮小篩選條件。",
+      "rate_limited": "目前請求過於頻繁，請稍後重試。"
+    },
+    "toasts": {
+      "created": "已建立儀表板",
+      "updated": "已更新儀表板",
+      "deleted": "已刪除儀表板",
+      "cloned": "已複製儀表板",
+      "visibility_updated": "已更新可見範圍",
+      "shares_updated": "已儲存共用設定",
+      "filters_saved": "已儲存為預設篩選",
+      "widget_created": "已新增元件",
+      "widget_updated": "已更新元件",
+      "widget_deleted": "已刪除元件"
     }
   }
 }

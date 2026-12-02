@@ -6,8 +6,12 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type { TWorkItemFilterExpression } from "@plane/types";
+import { triggerAuthenticatedExportDownload } from "@/helpers/export-download.helper";
 import { APIService } from "@/services/api.service";
 // helpers
+
+export const issueExportDownloadPath = (workspaceSlug: string, exportId: string) =>
+  `/api/workspaces/${workspaceSlug}/export-issues/${exportId}/download/`;
 
 export class ProjectExportService extends APIService {
   constructor() {
@@ -28,5 +32,9 @@ export class ProjectExportService extends APIService {
       .catch((error) => {
         throw error?.response?.data;
       });
+  }
+
+  async downloadExport(urlOrPath: string, fallbackFilename = "export.zip"): Promise<void> {
+    return triggerAuthenticatedExportDownload(this, urlOrPath, fallbackFilename);
   }
 }

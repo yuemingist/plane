@@ -7,28 +7,48 @@
 import { useState } from "react";
 // ui
 import { Button } from "@makeplane/propel/components/button";
+import { useTranslation } from "@plane/i18n";
 import type { IExportData } from "@plane/types";
 // helpers
-import { getDate, renderFormattedDate } from "@plane/utils";
-// types
+import { renderFormattedDate } from "@plane/utils";
+import { ProjectExportService } from "@/services/project/project-export.service";
+import {
+  canDownloadExport,
+  formatExportProviderLabel,
+  getExportErrorMessage,
+  isExportPendingStatus,
+  isExportWithinExpiryWindow,
+  notifyExportDownloadError,
+} from "./export-utils";
+
+const projectExportService = new ProjectExportService();
 
 type Props = {
   service: IExportData;
   refreshing: boolean;
+  onRefresh?: () => void;
 };
 
-export function SingleExport({ service, refreshing }: Props) {
-  const provider = service.provider;
+export function SingleExport({ service, refreshing, onRefresh }: Props) {
+  const { t } = useTranslation();
+  const [isDownloading, setIsDownloading] = useState(false);
 
-  const [isLoading] = useState(false);
-  const downloadLabel = isLoading ? "Downloading..." : "Download";
+  const errorText = service.status === "failed" ? getExportErrorMessage(service.error_code, t) : undefined;
+  const isExpired = service.status === "expired" || !isExportWithinExpiryWindow(service.created_at);
+  const canDownload = canDownloadExport(service);
+  const showReexportNotice = !isExportPendingStatus(service.status) && service.status === "completed" && !service.url;
 
-  const checkExpiry = (inputDateString: string) => {
-    const currentDate = new Date();
-    const expiryDate = getDate(inputDateString);
-    if (!expiryDate) return false;
-    expiryDate.setDate(expiryDate.getDate() + 7);
-    return expiryDate > currentDate;
+  const handleDownload = async () => {
+    if (!service.url || isDownloading) return;
+    setIsDownloading(true);
+    try {
+      await projectExportService.downloadExport(service.url, `export-${service.id}.zip`);
+    } catch (error) {
+      notifyExportDownloadError(error, t);
+      onRefresh?.();
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   return (
@@ -36,16 +56,13 @@ export function SingleExport({ service, refreshing }: Props) {
       <div>
         <h4 className="flex items-center gap-2 text-body-xs-regular">
           <span>
-            Export to{" "}
-            <span className="font-medium">
-              {provider === "csv" ? "CSV" : provider === "xlsx" ? "Excel" : provider === "json" ? "JSON" : ""}
-            </span>{" "}
+            Export to <span className="font-medium">{formatExportProviderLabel(service.provider)}</span>{" "}
           </span>
           <span
             className={`rounded-sm px-2 py-0.5 text-caption-sm-regular capitalize ${
               service.status === "completed"
                 ? "bg-success-subtle text-success-primary"
-                : service.status === "processing"
+                : isExportPendingStatus(service.status)
                   ? "bg-yellow-500/20 text-yellow-500"
                   : service.status === "failed"
                     ? "bg-danger-subtle text-danger-primary"
@@ -54,36 +71,40 @@ export function SingleExport({ service, refreshing }: Props) {
                       : ""
             }`}
           >
-            {refreshing ? "Refreshing..." : service.status}
+            {refreshing ? t("refreshing") : service.status}
           </span>
         </h4>
+        {errorText && <p className="mt-1 text-caption-sm-regular text-danger-primary">{errorText}</p>}
         <div className="mt-2 flex items-center gap-2 text-caption-sm-regular text-secondary">
           <span>{renderFormattedDate(service.created_at)}</span>|
           <span>Exported by {service?.initiated_by_detail?.display_name}</span>
         </div>
       </div>
-      {checkExpiry(service.created_at) ? (
-        <>
-          {service.status == "completed" && (
-            <div>
-              <Button
-                variant="primary"
-                size="sm"
-                stretch="full"
-                label={downloadLabel}
-                nativeButton={false}
-                render={
-                  <a target="_blank" href={service?.url} rel="noopener noreferrer">
-                    {downloadLabel}
-                  </a>
-                }
-              />
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="text-caption-sm-regular text-danger-primary">Expired</div>
-      )}
+      {isExpired ? (
+        <div className="text-caption-sm-regular text-danger-primary">
+          {t("workspace_settings.settings.exports.expired")}
+        </div>
+      ) : canDownload ? (
+        <div>
+          <Button
+            variant="primary"
+            size="sm"
+            stretch="full"
+            loading={isDownloading}
+            disabled={isDownloading}
+            label={
+              isDownloading
+                ? `${t("workspace_settings.settings.exports.downloading")}...`
+                : t("workspace_settings.settings.exports.download")
+            }
+            onClick={() => void handleDownload()}
+          />
+        </div>
+      ) : showReexportNotice ? (
+        <div className="text-caption-sm-regular text-tertiary">
+          {t("workspace_settings.settings.exports.reexport_required")}
+        </div>
+      ) : null}
     </div>
   );
 }

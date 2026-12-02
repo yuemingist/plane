@@ -44,13 +44,15 @@ export interface IExportData {
   created_at: string;
   updated_at: string;
   project: string[];
-  provider: string;
-  status: string;
-  url: string;
+  provider: "csv" | "xlsx" | "json" | (string & {});
+  status: "queued" | "processing" | "completed" | "failed" | "expired" | (string & {});
+  url: string | null;
   token: string;
-  created_by: string;
-  updated_by: string;
+  created_by: string | null;
+  updated_by: string | null;
+  initiated_by?: string;
   initiated_by_detail: IUserLite;
+  error_code?: string;
 }
 export interface IExportServiceResponse {
   count: number;

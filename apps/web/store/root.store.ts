@@ -28,6 +28,8 @@ import type { ICycleFilterStore } from "./cycle_filter.store";
 import { CycleFilterStore } from "./cycle_filter.store";
 import type { IDashboardStore } from "./dashboard.store";
 import { DashboardStore } from "./dashboard.store";
+import type { ICustomDashboardStore } from "./custom-dashboard.store";
+import { CustomDashboardStore } from "./custom-dashboard.store";
 import type { IEditorAssetStore } from "./editor/asset.store";
 import { EditorAssetStore } from "./editor/asset.store";
 import type { IProjectEstimateStore } from "./estimates/project-estimate.store";
@@ -95,6 +97,7 @@ export class CoreRootStore {
   issueProperty: IIssuePropertyStore;
   issueType: IIssueTypeStore;
   dashboard: IDashboardStore;
+  customDashboard: ICustomDashboardStore;
   analytics: IAnalyticsStore;
   projectPages: IProjectPageStore;
   router: IRouterStore;
@@ -135,6 +138,7 @@ export class CoreRootStore {
     this.issueProperty = new IssuePropertyStore(this);
     this.issueType = new IssueTypeStore(this);
     this.dashboard = new DashboardStore(this);
+    this.customDashboard = new CustomDashboardStore(this);
     this.multipleSelect = new MultipleSelectStore();
     this.projectInbox = new ProjectInboxStore(this);
     this.projectPages = new ProjectPageStore(this);
@@ -173,6 +177,7 @@ export class CoreRootStore {
     this.issueProperty = new IssuePropertyStore(this);
     this.issueType = new IssueTypeStore(this);
     this.dashboard = new DashboardStore(this);
+    this.customDashboard = new CustomDashboardStore(this);
     this.projectInbox = new ProjectInboxStore(this);
     this.projectPages = new ProjectPageStore(this);
     this.multipleSelect = new MultipleSelectStore();

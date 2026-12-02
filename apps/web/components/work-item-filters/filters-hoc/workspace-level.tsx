@@ -27,6 +27,12 @@ import type { TEnableSaveViewProps, TEnableUpdateViewProps, TSharedWorkItemFilte
 
 type TWorkspaceLevelWorkItemFiltersHOCProps = TSharedWorkItemFiltersHOCProps & {
   workspaceSlug: string;
+  cycleIds?: string[];
+  labelIds?: string[];
+  memberIds?: string[];
+  moduleIds?: string[];
+  projectIds?: string[];
+  stateIds?: string[];
 } & TEnableSaveViewProps &
   TEnableUpdateViewProps;
 
@@ -139,13 +145,13 @@ export const WorkspaceLevelWorkItemFiltersHOC = observer(function WorkspaceLevel
         /* No need to sync filters here as updateFilters already handles it */
         false
       )
-        .then(() => {
+        .then(() =>
           setToast({
             type: "success",
             title: "Success!",
             message: "Your view has been updated successfully.",
-          });
-        })
+          })
+        )
         .catch(() => {
           setToast({
             type: "error",
@@ -188,9 +194,9 @@ export const WorkspaceLevelWorkItemFiltersHOC = observer(function WorkspaceLevel
       />
       <WorkItemFiltersHOC
         {...props}
-        memberIds={getWorkspaceMemberIds(workspaceSlug)}
-        labelIds={getWorkspaceLabelIds(workspaceSlug)}
-        projectIds={joinedProjectIds}
+        memberIds={props.memberIds ?? getWorkspaceMemberIds(workspaceSlug)}
+        labelIds={props.labelIds ?? getWorkspaceLabelIds(workspaceSlug)}
+        projectIds={props.projectIds ?? joinedProjectIds}
         saveViewOptions={saveViewOptions}
         updateViewOptions={updateViewOptions}
       >

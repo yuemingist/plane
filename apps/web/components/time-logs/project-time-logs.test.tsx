@@ -5,32 +5,73 @@
  */
 
 import { AxiosHeaders } from "axios";
-import { fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
+import type { IExportData, TIssueTimeLogRow, TReportPage, TTimeLogAggregateSummary } from "@plane/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProjectTimeLogsPage from "@/app/(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/time-logs/page";
 import { useNavigationItems } from "@/components/navigation/use-navigation-items";
 import { issueTimeLogService } from "@/services/issue/issue-time-log.service";
 import { ProjectTimeLogsView } from "./project-time-logs";
 import {
-  aggregateTimeLogsByDay,
-  aggregateTimeLogsByMember,
-  buildTimeLogsCsv,
-  filterProjectTimeLogs,
+  aggregateSummaryBucketsToChartData,
+  formatTimeLogDuration,
   getTimeLogDateRange,
 } from "./project-time-logs.utils";
-import type { TProjectTimeLogEntry } from "./project-time-logs.utils";
 
 const context = vi.hoisted(() => ({
   enabled: true,
   push: vi.fn(),
   allow: true,
-  fetchProjectMembers: vi.fn(async () => undefined),
+  toast: vi.fn(),
 }));
 
 vi.mock("@plane/i18n", () => ({
   useTranslation: () => ({ t: (key: string) => key, currentLocale: "en" }),
+}));
+
+vi.mock("@plane/blocks/toast", () => ({
+  setToast: context.toast,
+}));
+
+vi.mock("@plane/blocks/property-select", () => ({
+  DateRangeSelect: ({
+    value,
+    onChange,
+  }: {
+    value: { from: Date | null; to: Date | null };
+    onChange: (range: { from: Date | null; to: Date | null }) => void;
+  }) => (
+    <div data-testid="date-range-select">
+      <span>{value.from ? value.from.toISOString().slice(0, 10) : "all"}</span>
+      <button
+        type="button"
+        onClick={() =>
+          onChange({
+            from: new Date("2026-01-01T00:00:00Z"),
+            to: new Date("2026-12-31T00:00:00Z"),
+          })
+        }
+      >
+        Pick custom range
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock("@/components/dropdowns/member/member-select", () => ({
+  MemberSelect: ({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) => (
+    <select
+      aria-label="project_time_logs.member_filter"
+      value={value.join(",")}
+      onChange={(event) => onChange(event.target.value ? event.target.value.split(",") : [])}
+    >
+      <option value="">All</option>
+      <option value="u1">Alice</option>
+      <option value="u1,u2">Alice + 张三</option>
+    </select>
+  ),
 }));
 
 vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
@@ -40,6 +81,7 @@ vi.mock("@/hooks/use-app-router", () => ({
 }));
 
 vi.mock("@/hooks/store/user", () => ({
+  useUser: () => ({ data: { id: "u1" } }),
   useUserPermissions: () => ({ allowPermissions: () => context.allow }),
 }));
 
@@ -75,203 +117,126 @@ vi.mock("@/hooks/store/use-project", async () => {
   };
 });
 
-vi.mock("@/hooks/store/use-member", () => ({
-  useMember: () => ({
-    getUserDetails: (id: string) => {
-      if (id === "u1") return { id: "u1", display_name: "Alice" };
-      if (id === "u2") return { id: "u2", display_name: "张三" };
-      return undefined;
-    },
-    project: {
-      fetchProjectMembers: context.fetchProjectMembers,
-      getProjectMemberIds: () => ["u1", "u2"],
-    },
-  }),
-}));
-
 // JSDOM has no layout; keep Recharts responsive sizing stubbed cleanly.
 vi.mock("recharts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("recharts")>()),
   ResponsiveContainer: () => null,
 }));
 
-const okResponse = (data: unknown) => ({
+const okResponse = (data: unknown, status = 200) => ({
   data,
-  status: 200,
+  status,
   statusText: "OK",
   headers: {},
   config: { headers: new AxiosHeaders() },
 });
 
-const todayIso = new Date().toISOString().slice(0, 10);
-const daysAgoIso = (daysAgo: number) => {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() - daysAgo);
-  return date.toISOString().slice(0, 10);
-};
-
-const sampleEntries: TProjectTimeLogEntry[] = [
+const sampleRows: TIssueTimeLogRow[] = [
   {
-    id: "log-1",
-    issueId: "iss-1",
-    issueName: "修复登录状态",
-    issueSequenceId: 12,
-    projectIdentifier: "APL",
-    memberId: "u2",
-    memberName: "张三",
+    id: "t1",
+    project_id: "proj-1",
+    project_name: "Apollo",
+    issue_id: "iss-1",
+    issue_identifier: "APL-7",
+    issue_name: "后端接口联调",
+    duration_minutes: 90,
+    date: "2026-06-12",
+    description: "完成接口对账",
+    created_by: "u2",
+    created_by_display_name: "张三",
+    created_at: "2026-06-12T09:00:00Z",
+  },
+  {
+    id: "t2",
+    project_id: "proj-1",
+    project_name: "Apollo",
+    issue_id: "iss-2",
+    issue_identifier: "APL-9",
+    issue_name: "前端图表",
+    duration_minutes: 30,
     date: "2026-06-10",
-    durationMinutes: 90,
-    description: "排查鉴权, 修复跳转",
-    createdAt: "2026-06-10T10:00:00Z",
-  },
-  {
-    id: "log-2",
-    issueId: "iss-2",
-    issueName: "Design schema",
-    issueSequenceId: 18,
-    projectIdentifier: "APL",
-    memberId: "u1",
-    memberName: "Alice",
-    date: "2026-06-12",
-    durationMinutes: 45,
-    description: 'Notes with "quotes"',
-    createdAt: "2026-06-12T08:00:00Z",
-  },
-  {
-    id: "log-3",
-    issueId: "iss-1",
-    issueName: "修复登录状态",
-    issueSequenceId: 12,
-    projectIdentifier: "APL",
-    memberId: "u2",
-    memberName: "张三",
-    date: "2026-06-12",
-    durationMinutes: 30,
-    description: "补充单测",
-    createdAt: "2026-06-12T12:00:00Z",
+    description: "柱状图调优",
+    created_by: null,
+    created_by_display_name: null,
+    created_at: "2026-06-10T11:00:00Z",
   },
 ];
+
+const sampleSummary: TTimeLogAggregateSummary = {
+  total_minutes: 120,
+  total_entries: 2,
+  group_by: "member",
+  buckets: {
+    results: [
+      { bucket: { key: "u2", label: "张三" }, total_minutes: 90, entry_count: 1 },
+      { bucket: { key: null, label: null }, total_minutes: 30, entry_count: 1 },
+    ],
+    next_cursor: null,
+  },
+};
+
+const sampleDaySummary: TTimeLogAggregateSummary = {
+  total_minutes: 120,
+  total_entries: 2,
+  group_by: "day",
+  buckets: {
+    results: [
+      { bucket: { key: "2026-06-10", label: "2026-06-10" }, total_minutes: 30, entry_count: 1 },
+      { bucket: { key: "2026-06-12", label: "2026-06-12" }, total_minutes: 90, entry_count: 1 },
+    ],
+    next_cursor: null,
+  },
+};
+
+const emptyExportsPage: TReportPage<IExportData> = {
+  results: [],
+  next_cursor: null,
+};
 
 afterEach(() => {
   context.enabled = true;
   context.allow = true;
   context.push.mockReset();
-  context.fetchProjectMembers.mockClear();
+  context.toast.mockReset();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe("project time logs utilities", () => {
-  it("computes ranges, filters by date/member in descending date order, and aggregates by member and day", () => {
+  it("computes ranges, formats duration, and maps summary buckets to chart points", () => {
     const range7 = getTimeLogDateRange(7, new Date("2026-06-12T00:00:00Z"));
     expect(range7).toEqual({ dateFrom: "2026-06-06", dateTo: "2026-06-12" });
+    expect(formatTimeLogDuration(90, "en")).toBe("1h 30m");
 
-    const filteredAll = filterProjectTimeLogs(sampleEntries, {
-      dateFrom: "2026-06-11",
-      dateTo: "2026-06-12",
-    });
-    expect(filteredAll.map((entry) => entry.id)).toEqual(["log-3", "log-2"]);
-
-    const filteredMember = filterProjectTimeLogs(sampleEntries, {
-      dateFrom: "2026-06-01",
-      dateTo: "2026-06-12",
-      memberId: "u2",
-    });
-    expect(filteredMember.map((entry) => entry.id)).toEqual(["log-3", "log-1"]);
-
-    expect(aggregateTimeLogsByMember(sampleEntries)).toEqual([
-      { memberId: "u2", memberName: "张三", totalMinutes: 120, entryCount: 2 },
-      { memberId: "u1", memberName: "Alice", totalMinutes: 45, entryCount: 1 },
+    const chart = aggregateSummaryBucketsToChartData(sampleDaySummary.buckets.results, (date) => date);
+    expect(chart).toEqual([
+      { id: "2026-06-10", label: "2026-06-10", value: 30 },
+      { id: "2026-06-12", label: "2026-06-12", value: 90 },
     ]);
-
-    const byDay = aggregateTimeLogsByDay(filteredAll, {
-      dateFrom: "2026-06-10",
-      days: 7,
-      formatDate: (date) => date,
-    });
-    expect(byDay).toHaveLength(7);
-    expect(byDay.find((point) => point.id === "2026-06-12")?.value).toBe(75);
-    expect(byDay.find((point) => point.id === "2026-06-11")?.value).toBe(0);
-  });
-
-  it("builds UTF-8 BOM CSV content preserving Chinese characters, escaping, and a total row", () => {
-    const csv = buildTimeLogsCsv(sampleEntries, {
-      headers: {
-        date: "日期",
-        workItem: "工作项",
-        member: "负责人",
-        durationMinutes: "时长（分钟）",
-        duration: "时长",
-        notes: "备注",
-        totalLabel: "合计",
-      },
-      formatDuration: (minutes) => `${minutes}m`,
-    });
-
-    expect(csv.startsWith("\uFEFF日期,工作项,负责人,时长（分钟）,时长,备注\r\n")).toBe(true);
-    expect(csv).toContain('2026-06-10,APL-12 修复登录状态,张三,90,90m,"排查鉴权, 修复跳转"');
-    expect(csv).toContain('2026-06-12,APL-18 Design schema,Alice,45,45m,"Notes with ""quotes"""');
-    expect(csv.endsWith("\r\n合计,,,165,165m,")).toBe(true);
   });
 });
 
-describe("ProjectTimeLogsView and feature gating", () => {
-  it("loads project issues + logs, aggregates members/days, filters, and exports BOM CSV", async () => {
-    const twoDaysAgo = daysAgoIso(2);
-    const fortyDaysAgo = daysAgoIso(40);
-    const get = vi.spyOn(issueTimeLogService, "get").mockImplementation(async (url) => {
-      if (url === "/api/workspaces/team/projects/proj-1/issues/") {
-        return okResponse({
-          results: [
-            { id: "iss-1", name: "后端接口联调", sequence_id: 7 },
-            { id: "iss-2", name: "前端图表", sequence_id: 9 },
-          ],
-          next_page_results: false,
-          next_cursor: "",
-        });
-      }
-      if (url === "/api/workspaces/team/projects/proj-1/work-items/iss-1/issue-time-logs/") {
-        return okResponse([
-          {
-            id: "t1",
-            duration_minutes: 90,
-            date: todayIso,
-            description: "完成接口对账",
-            created_by: "u2",
-            created_at: `${todayIso}T09:00:00Z`,
-          },
-          {
-            id: "t2",
-            duration_minutes: 60,
-            date: fortyDaysAgo,
-            description: "历史调研",
-            created_by: "u1",
-            created_at: `${fortyDaysAgo}T09:00:00Z`,
-          },
-        ]);
-      }
-      if (url === "/api/workspaces/team/projects/proj-1/work-items/iss-2/issue-time-logs/") {
-        return okResponse([
-          {
-            id: "t3",
-            duration_minutes: 30,
-            date: twoDaysAgo,
-            description: "柱状图调优",
-            created_by: "u1",
-            created_at: `${twoDaysAgo}T11:00:00Z`,
-          },
-        ]);
-      }
-      throw new Error(`Unexpected GET ${url}`);
-    });
-
-    const createObjectUrl = vi.fn((_blob: Blob | MediaSource) => "blob:time-logs");
-    const revokeObjectUrl = vi.fn();
-    vi.stubGlobal("URL", {
-      createObjectURL: createObjectUrl,
-      revokeObjectURL: revokeObjectUrl,
-    });
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+describe("ProjectTimeLogsView R07 flows", () => {
+  it("queries server list/summary endpoints, supports multi-member + custom date range, edits via PATCH, and queues async CSV/XLSX exports", async () => {
+    const get = vi
+      .spyOn(issueTimeLogService, "get")
+      .mockImplementation(async (url, config?: { params?: Record<string, unknown> }) => {
+        if (url === "/api/workspaces/team/projects/proj-1/issue-time-logs/") {
+          return okResponse({ results: sampleRows, next_cursor: null } satisfies TReportPage<TIssueTimeLogRow>);
+        }
+        if (url === "/api/workspaces/team/projects/proj-1/issue-time-logs/summary/") {
+          return okResponse(config?.params?.group_by === "day" ? sampleDaySummary : sampleSummary);
+        }
+        if (url === "/api/workspaces/team/issue-time-logs/exports/") {
+          return okResponse(emptyExportsPage);
+        }
+        throw new Error(`Unexpected GET ${url}`);
+      });
+    const patch = vi
+      .spyOn(issueTimeLogService, "patch")
+      .mockResolvedValue(okResponse({ ...sampleRows[0], duration_minutes: 105 }));
+    const post = vi
+      .spyOn(issueTimeLogService, "post")
+      .mockResolvedValue(okResponse({ message: "Queued", export_id: "exp-tl-1", status: "queued" }, 202));
 
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
@@ -281,50 +246,72 @@ describe("ProjectTimeLogsView and feature gating", () => {
 
     expect(await screen.findByText("APL-7 后端接口联调")).toBeTruthy();
     expect(screen.getByText("完成接口对账")).toBeTruthy();
-    // 40-day entry is hidden under default 30-day window
-    expect(screen.queryByText("历史调研")).toBeNull();
-    // Work item link points to project browse URL
+    expect(screen.getAllByText("unknown_user").length).toBeGreaterThan(0);
+
     const workItemLink = screen.getByRole("link", { name: "APL-7 后端接口联调" });
     expect(workItemLink.getAttribute("href")).toBe("/team/browse/APL-7/");
 
-    // Export CSV captures Blob with UTF-8 BOM + Chinese description
-    fireEvent.click(screen.getByRole("button", { name: "project_time_logs.export_csv" }));
-    expect(createObjectUrl).toHaveBeenCalledTimes(1);
-    const exportedBlob = createObjectUrl.mock.calls[0][0] as Blob;
-    const csvBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.addEventListener("load", () => resolve(reader.result as ArrayBuffer));
-      reader.addEventListener("error", () => reject(reader.error));
-      reader.readAsArrayBuffer(exportedBlob);
-    });
-    const csvBytes = new Uint8Array(csvBuffer);
-    expect(Array.from(csvBytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
-    const csvText = new TextDecoder("utf-8").decode(csvBytes.slice(3));
-    expect(csvText).toContain("完成接口对账");
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:time-logs");
+    // Multi-member filter + custom date range pass comma-separated member_ids and YYYY-MM-DD bounds
+    fireEvent.change(screen.getByLabelText("project_time_logs.member_filter"), { target: { value: "u1,u2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pick custom range" }));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith("/api/workspaces/team/projects/proj-1/issue-time-logs/", {
+        params: expect.objectContaining({
+          date_from: "2026-01-01",
+          date_to: "2026-12-31",
+          member_ids: "u1,u2",
+        }),
+      })
+    );
 
-    // Expand date range to 90 days -> reveals 40-day-old entry
-    fireEvent.change(screen.getByLabelText("workspace_reports.date_range"), { target: { value: "90" } });
-    expect(await screen.findByText("历史调研")).toBeTruthy();
+    // Inline modal edit triggers PATCH on the work item's time log endpoint
+    const editButtons = screen.getAllByRole("button", { name: "edit" });
+    fireEvent.click(editButtons[0]);
+    fireEvent.change(screen.getByLabelText("issue.time_logs.minutes"), { target: { value: "105" } });
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        "/api/workspaces/team/projects/proj-1/work-items/iss-1/issue-time-logs/t1/",
+        expect.objectContaining({ duration_minutes: 105, date: "2026-06-12" })
+      )
+    );
 
-    // Filter by member 张三 (u2) -> excludes Alice's entries
-    fireEvent.change(screen.getByLabelText("project_time_logs.member_filter"), { target: { value: "u2" } });
-    expect(screen.getByText("完成接口对账")).toBeTruthy();
-    expect(screen.queryByText("历史调研")).toBeNull();
-    expect(screen.queryByText("柱状图调优")).toBeNull();
+    // Async XLSX export queues POST with single-element project_ids
+    fireEvent.click(screen.getByRole("button", { name: "project_time_logs.export_xlsx" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        "/api/workspaces/team/issue-time-logs/exports/",
+        expect.objectContaining({
+          provider: "xlsx",
+          project_ids: ["proj-1"],
+          member_ids: ["u1", "u2"],
+          date_from: "2026-01-01",
+          date_to: "2026-12-31",
+          locale: "en",
+        })
+      )
+    );
 
-    // Switch to "By day" view -> displays Chart sr-only summary values
+    // Switch to "By day" grouping
     fireEvent.click(screen.getByRole("button", { name: "project_time_logs.view_by_day" }));
     const listItems = await screen.findAllByRole("listitem");
     expect(listItems.some((item) => item.textContent?.includes("90"))).toBe(true);
-
-    expect(get).toHaveBeenCalledTimes(3);
   });
 
-  it("hides navigation entry and shows disabled empty state when is_time_tracking_enabled is false", () => {
+  it("keeps historical logs and export available while hiding edit buttons when is_time_tracking_enabled is false", async () => {
     context.enabled = false;
-    const get = vi.spyOn(issueTimeLogService, "get");
+    vi.spyOn(issueTimeLogService, "get").mockImplementation(async (url) => {
+      if (url === "/api/workspaces/team/projects/proj-1/issue-time-logs/") {
+        return okResponse({ results: sampleRows, next_cursor: null });
+      }
+      if (url === "/api/workspaces/team/projects/proj-1/issue-time-logs/summary/") {
+        return okResponse(sampleSummary);
+      }
+      if (url === "/api/workspaces/team/issue-time-logs/exports/") {
+        return okResponse(emptyExportsPage);
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
 
     const { result } = renderHook(() =>
       useNavigationItems({
@@ -346,8 +333,10 @@ describe("ProjectTimeLogsView and feature gating", () => {
       </SWRConfig>
     );
 
-    expect(screen.getByText("project_time_logs.disabled_title")).toBeTruthy();
-    expect(get).not.toHaveBeenCalled();
+    expect(await screen.findByText("APL-7 后端接口联调")).toBeTruthy();
+    expect(screen.getByText("project_time_logs.disabled_readonly_notice")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "project_time_logs.export_xlsx" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "edit" })).toBeNull();
 
     const enabledHook = renderHook(() =>
       useNavigationItems({
@@ -364,6 +353,5 @@ describe("ProjectTimeLogsView and feature gating", () => {
     );
     const timeLogsItem = enabledHook.result.current.find((item) => item.key === "time_logs");
     expect(timeLogsItem?.href).toBe("/team/projects/proj-1/time-logs");
-    expect(within(document.body).getByText("project_time_logs.open_settings")).toBeTruthy();
   });
 });

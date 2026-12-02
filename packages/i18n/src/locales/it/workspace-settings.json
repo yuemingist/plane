@@ -99,6 +99,22 @@
               "message": "L'esportazione non è riuscita. Per favore, riprova."
             }
           }
+        },
+        "download": "Download",
+        "downloading": "Downloading",
+        "status": "Status",
+        "expired": "Expired",
+        "reexport_required": "Unavailable — please re-export",
+        "errors": {
+          "scope_changed": "Project permissions changed during export.",
+          "result_too_large": "Export exceeds size or row limit. Please narrow your filters.",
+          "generic": "Export failed ({code})."
+        },
+        "download_errors": {
+          "not_ready": "Export is not ready yet. Please wait until it finishes.",
+          "expired": "This export has expired. Please create a new export.",
+          "unavailable": "This export is unavailable or you no longer have access.",
+          "generic": "Failed to download export. Please try again."
         }
       },
       "webhooks": {

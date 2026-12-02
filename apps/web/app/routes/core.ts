@@ -75,6 +75,13 @@ export const coreRoutes: RouteConfigEntry[] = [
         // Reports
         route(":workspaceSlug/reports", "./(all)/[workspaceSlug]/(projects)/reports/page.tsx"),
 
+        // Custom Dashboards
+        route(":workspaceSlug/dashboards", "./(all)/[workspaceSlug]/(projects)/dashboards/page.tsx"),
+        route(
+          ":workspaceSlug/dashboards/:dashboardId",
+          "./(all)/[workspaceSlug]/(projects)/dashboards/[dashboardId]/page.tsx"
+        ),
+
         // Browse
         layout("./(all)/[workspaceSlug]/(projects)/browse/[workItem]/layout.tsx", [
           route(":workspaceSlug/browse/:workItem", "./(all)/[workspaceSlug]/(projects)/browse/[workItem]/page.tsx"),

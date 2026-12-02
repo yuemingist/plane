@@ -579,6 +579,15 @@
     "empty_title": "暂无符合条件的工时记录",
     "empty_description": "当前日期范围与负责人筛选条件下暂无工时记录。",
     "entries_summary": "{count} 条记录",
-    "csv_filename": "工时明细-{date}.csv"
+    "csv_filename": "工时明细-{date}.csv",
+    "all_dates": "全部日期",
+    "members_selected": "已选 {count} 人",
+    "view_by_project": "按项目",
+    "export_xlsx": "导出 Excel",
+    "export_queued": "已加入 {format} 导出队列，完成后可在导出历史中下载。",
+    "export_history": "导出历史",
+    "edit_title": "编辑工时记录",
+    "edit_success": "工时记录已更新。",
+    "disabled_readonly_notice": "当前项目已关闭工时跟踪，仅可查看与导出历史工时记录，已禁用新增与编辑。"
   }
 }

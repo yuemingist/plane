@@ -4,11 +4,14 @@
  * See the LICENSE file for details.
  */
 
-import { addDays, format, parseISO, subDays } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
 import { orderBy } from "lodash-es";
+import type { DateRangeValue } from "@plane/blocks/property-select";
+import type { TTimeLogAggregateBucket } from "@plane/types";
+import type { TChartPoint } from "@/components/reports/chart-data";
 
 export type TTimeLogDays = 7 | 30 | 90;
-export type TTimeLogGrouping = "member" | "day";
+export type TTimeLogGrouping = "member" | "day" | "project" | "issue";
 
 export const UNKNOWN_TIME_LOG_MEMBER_ID = "__unknown__";
 
@@ -26,23 +29,15 @@ export type TProjectTimeLogEntry = {
   createdAt: string;
 };
 
-export type TMemberTimeLogRow = {
-  memberId: string;
-  memberName: string;
-  totalMinutes: number;
-  entryCount: number;
-};
-
-export type TDayTimeLogPoint = {
-  id: string;
-  label: string;
-  value: number;
-};
-
-export type TTimeLogMemberOption = {
-  id: string;
-  name: string;
-};
+export function formatTimeLogDuration(totalMinutes: number, locale: string): string {
+  const hourFormatter = new Intl.NumberFormat(locale, { style: "unit", unit: "hour", unitDisplay: "narrow" });
+  const minuteFormatter = new Intl.NumberFormat(locale, { style: "unit", unit: "minute", unitDisplay: "narrow" });
+  const hours = Math.floor(totalMinutes / 60);
+  const remainder = totalMinutes % 60;
+  return [hours ? hourFormatter.format(hours) : "", remainder || !hours ? minuteFormatter.format(remainder) : ""]
+    .filter(Boolean)
+    .join(" ");
+}
 
 export function getTimeLogDateRange(days: TTimeLogDays, today = new Date()): { dateFrom: string; dateTo: string } {
   return {
@@ -51,136 +46,38 @@ export function getTimeLogDateRange(days: TTimeLogDays, today = new Date()): { d
   };
 }
 
-export function getEffectiveMemberId(memberId: string | null | undefined): string {
-  return memberId && memberId.trim() ? memberId : UNKNOWN_TIME_LOG_MEMBER_ID;
+export function getDefaultTimeLogDateRange(days = 30, today = new Date()): DateRangeValue {
+  return {
+    from: subDays(today, days - 1),
+    to: today,
+  };
 }
 
-export function filterProjectTimeLogs(
-  entries: TProjectTimeLogEntry[],
-  { dateFrom, dateTo, memberId }: { dateFrom: string; dateTo: string; memberId?: string }
-): TProjectTimeLogEntry[] {
-  const filtered = entries.filter((entry) => {
-    if (entry.date < dateFrom || entry.date > dateTo) return false;
-    if (memberId && getEffectiveMemberId(entry.memberId) !== memberId) return false;
-    return true;
-  });
-
-  return orderBy(filtered, ["date", "createdAt", "id"], ["desc", "desc", "desc"]);
+export function toApiTimeLogDateRange(range: DateRangeValue): { date_from?: string; date_to?: string } {
+  return {
+    ...(range.from ? { date_from: format(range.from, "yyyy-MM-dd") } : {}),
+    ...(range.to ? { date_to: format(range.to, "yyyy-MM-dd") } : {}),
+  };
 }
 
-export function getTimeLogMemberOptions(
-  entries: TProjectTimeLogEntry[],
-  knownMembers: TTimeLogMemberOption[] = []
-): TTimeLogMemberOption[] {
-  const byId = new Map<string, string>();
-  for (const member of knownMembers) {
-    if (member.id) byId.set(member.id, member.name);
-  }
-  for (const entry of entries) {
-    const id = getEffectiveMemberId(entry.memberId);
-    if (!byId.has(id)) byId.set(id, entry.memberName);
-  }
-  return orderBy(
-    Array.from(byId, ([id, name]) => ({ id, name })),
-    [(item) => item.name.toLocaleLowerCase()],
-    ["asc"]
-  );
+export function fromApiTimeLogDateRange(dateFrom?: string, dateTo?: string): DateRangeValue {
+  return {
+    from: dateFrom ? parseISO(dateFrom) : null,
+    to: dateTo ? parseISO(dateTo) : null,
+  };
 }
 
-export function aggregateTimeLogsByMember(entries: TProjectTimeLogEntry[]): TMemberTimeLogRow[] {
-  const grouped = new Map<string, TMemberTimeLogRow>();
-  for (const entry of entries) {
-    const memberId = getEffectiveMemberId(entry.memberId);
-    const existing = grouped.get(memberId);
-    if (existing) {
-      existing.totalMinutes += entry.durationMinutes;
-      existing.entryCount += 1;
-    } else {
-      grouped.set(memberId, {
-        memberId,
-        memberName: entry.memberName,
-        totalMinutes: entry.durationMinutes,
-        entryCount: 1,
-      });
-    }
-  }
-  return orderBy(
-    Array.from(grouped.values()),
-    ["totalMinutes", "entryCount", (row) => row.memberName.toLocaleLowerCase()],
-    ["desc", "desc", "asc"]
-  );
-}
-
-export function aggregateTimeLogsByDay(
-  entries: TProjectTimeLogEntry[],
-  { dateFrom, days, formatDate }: { dateFrom: string; days: TTimeLogDays; formatDate: (date: string) => string }
-): TDayTimeLogPoint[] {
-  if (entries.length === 0) return [];
-  const byDay = new Map<string, number>();
-  for (const entry of entries) {
-    byDay.set(entry.date, (byDay.get(entry.date) ?? 0) + entry.durationMinutes);
-  }
-  const start = parseISO(dateFrom);
-  return Array.from({ length: days }, (_, offset) => {
-    const date = format(addDays(start, offset), "yyyy-MM-dd");
+export function aggregateSummaryBucketsToChartData(
+  buckets: TTimeLogAggregateBucket[],
+  formatDate: (date: string) => string
+): TChartPoint[] {
+  return orderBy(buckets, [(item) => item.bucket.key ?? ""], ["asc"]).map((item) => {
+    const rawKey = item.bucket.key ?? "";
+    const label = rawKey ? formatDate(rawKey) : (item.bucket.label ?? "-");
     return {
-      id: date,
-      label: formatDate(date),
-      value: byDay.get(date) ?? 0,
+      id: rawKey || "__none__",
+      label,
+      value: item.total_minutes,
     };
   });
-}
-
-export function sumTimeLogMinutes(entries: TProjectTimeLogEntry[]): number {
-  return entries.reduce((sum, entry) => sum + entry.durationMinutes, 0);
-}
-
-const escapeCsvCell = (raw: string | number): string => {
-  const value = String(raw);
-  return /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-};
-
-export type TTimeLogCsvHeaders = {
-  date: string;
-  workItem: string;
-  member: string;
-  durationMinutes: string;
-  duration: string;
-  notes: string;
-  totalLabel: string;
-};
-
-export function buildTimeLogsCsv(
-  entries: TProjectTimeLogEntry[],
-  {
-    headers,
-    formatDuration,
-  }: {
-    headers: TTimeLogCsvHeaders;
-    formatDuration: (minutes: number) => string;
-  }
-): string {
-  const headerRow = [
-    headers.date,
-    headers.workItem,
-    headers.member,
-    headers.durationMinutes,
-    headers.duration,
-    headers.notes,
-  ];
-  const rows = entries.map((entry) => {
-    const identifier = entry.projectIdentifier ? `${entry.projectIdentifier}-${entry.issueSequenceId} ` : "";
-    return [
-      entry.date,
-      `${identifier}${entry.issueName}`.trim(),
-      entry.memberName,
-      entry.durationMinutes,
-      formatDuration(entry.durationMinutes),
-      entry.description,
-    ];
-  });
-  const totalMinutes = sumTimeLogMinutes(entries);
-  const totalRow = [headers.totalLabel, "", "", totalMinutes, formatDuration(totalMinutes), ""];
-  const lines = [headerRow, ...rows, totalRow].map((row) => row.map(escapeCsvCell).join(","));
-  return `\uFEFF${lines.join("\r\n")}`;
 }

@@ -22,10 +22,13 @@ import { ImportExportSettingsLoader } from "@/components/ui/loader/settings/impo
 import { EXPORT_SERVICES_LIST } from "@plane/constants";
 // services
 import { IntegrationService } from "@/services/integrations";
+import { ProjectExportService, issueExportDownloadPath } from "@/services/project/project-export.service";
 // local imports
 import { useExportColumns } from "./column";
+import { isExportPendingStatus, notifyExportDownloadError } from "./export-utils";
 
 const integrationService = new IntegrationService();
+const projectExportService = new ProjectExportService();
 
 type Props = {
   workspaceSlug: string;
@@ -39,9 +42,9 @@ export const PrevExports = observer(function PrevExports(props: Props) {
   const { workspaceSlug, cursor, per_page, setCursor } = props;
   // state
   const [refreshing, setRefreshing] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   // hooks
   const { t } = useTranslation();
-  const columns = useExportColumns();
   // the cursor is `<per_page>:<page index>:0`
   const pageIndex = Number.parseInt(cursor?.split(":")[1] ?? "0", 10);
   const currentPage = Number.isNaN(pageIndex) ? 1 : pageIndex + 1;
@@ -63,13 +66,32 @@ export const PrevExports = observer(function PrevExports(props: Props) {
     }
   }, [workspaceSlug, cursor, per_page]);
 
+  const handleDownload = useCallback(
+    async (rowData: RowData) => {
+      if (!rowData.url || isExportPendingStatus(rowData.status)) return;
+      setDownloadingId(rowData.id);
+      try {
+        const downloadTarget = rowData.url || issueExportDownloadPath(workspaceSlug, rowData.id);
+        await projectExportService.downloadExport(downloadTarget, `export-${rowData.id}.zip`);
+      } catch (error) {
+        notifyExportDownloadError(error, t);
+        void handleRefresh();
+      } finally {
+        setDownloadingId(null);
+      }
+    },
+    [handleRefresh, t, workspaceSlug]
+  );
+
+  const columns = useExportColumns({ downloadingId, onDownload: (row) => void handleDownload(row) });
+
   useEffect(() => {
     const interval = setInterval(() => {
       if (
         Array.isArray(exporterServices?.results) &&
-        exporterServices.results.some((service) => service.status === "processing")
+        exporterServices.results.some((service) => isExportPendingStatus(service.status))
       ) {
-        handleRefresh();
+        void handleRefresh();
       } else {
         clearInterval(interval);
       }
