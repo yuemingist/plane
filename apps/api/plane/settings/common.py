@@ -358,6 +358,8 @@ if USE_MINIO and AWS_SECRET_ACCESS_KEY == "secret-key":
         "generates them on install and upgrade) and restart MinIO and Plane."
     )
 AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_S3_BUCKET_NAME", "uploads")
+# If configured, this bucket must be private and used only by authenticated exports.
+AWS_EXPORT_STORAGE_BUCKET_NAME = os.environ.get("AWS_EXPORT_STORAGE_BUCKET_NAME", "")
 AWS_REGION = os.environ.get("AWS_REGION", "")
 AWS_DEFAULT_ACL = "public-read"
 AWS_QUERYSTRING_AUTH = False
@@ -384,6 +386,8 @@ else:
 
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_SERIALIZER = "json"
+# Optional separate queue for installations running a dedicated export worker.
+CELERY_EXPORT_TASK_QUEUE = os.environ.get("CELERY_EXPORT_TASK_QUEUE", "")
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["application/json"]
 

@@ -5,126 +5,125 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
+import type {
+  IExportData,
+  TIssueTimeLog,
+  TIssueTimeLogInput,
+  TIssueTimeLogRow,
+  TIssueTimeLogSummary,
+  TIssueTimeLogUpdateInput,
+  TReportPage,
+  TTimeLogAggregateSummary,
+  TTimeLogExportPayload,
+  TTimeLogExportQueuedResponse,
+  TTimeLogFilterParams,
+  TTimeLogGroupBy,
+} from "@plane/types";
+import { triggerAuthenticatedExportDownload } from "@/helpers/export-download.helper";
 import { APIService } from "@/services/api.service";
 
-export type TIssueTimeLogInput = {
-  duration_minutes: number;
-  date: string;
-  description: string;
-};
-
-export type TIssueTimeLog = TIssueTimeLogInput & {
-  id: string;
-  created_by: string | null;
-  created_at: string;
-};
-
-export type TIssueTimeLogSummary = {
-  total_minutes: number;
-  by_day: { date: string; total_minutes: number }[];
-  by_member: { member_id: string; display_name: string; total_minutes: number }[];
-};
-
-export type TIssueTimeLogRecord = TIssueTimeLog & {
-  issueId: string;
-  issueName: string;
-  issueSequenceId: number;
-};
-
-type TProjectIssueRef = { id: string; name: string; sequence_id: number };
-
-type TPaginatedIssuesPayload = {
-  results?: TProjectIssueRef[];
-  next_cursor?: string;
-  next_page_results?: boolean;
+export type {
+  TIssueTimeLog,
+  TIssueTimeLogInput,
+  TIssueTimeLogRow,
+  TIssueTimeLogSummary,
+  TIssueTimeLogUpdateInput,
+  TTimeLogAggregateSummary,
+  TTimeLogExportPayload,
+  TTimeLogExportQueuedResponse,
+  TTimeLogFilterParams,
+  TTimeLogGroupBy,
 };
 
 export const issueTimeLogsPath = (workspaceSlug: string, projectId: string, issueId: string) =>
   `/api/workspaces/${workspaceSlug}/projects/${projectId}/work-items/${issueId}/issue-time-logs/`;
 
-export const projectIssuesListPath = (workspaceSlug: string, projectId: string) =>
-  `/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/`;
+export const projectTimeLogsPath = (workspaceSlug: string, projectId: string) =>
+  `/api/workspaces/${workspaceSlug}/projects/${projectId}/issue-time-logs/`;
 
-const TIME_LOG_FETCH_CONCURRENCY = 6;
+export const workspaceTimeLogsPath = (workspaceSlug: string) => `/api/workspaces/${workspaceSlug}/issue-time-logs/`;
 
-const mapWithConcurrency = async <T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> => {
-  const results = Array.from<R>({ length: items.length });
-  let cursor = 0;
-  const runNext = async (): Promise<void> => {
-    const index = cursor++;
-    if (index >= items.length) return;
-    results[index] = await fn(items[index]!);
-    return runNext();
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, runNext));
-  return results;
-};
+export const workspaceTimeLogExportsPath = (workspaceSlug: string) =>
+  `/api/workspaces/${workspaceSlug}/issue-time-logs/exports/`;
 
-const fetchPaginatedIssues = async (
-  fetchPage: (cursor?: string) => Promise<TPaginatedIssuesPayload | TProjectIssueRef[]>,
-  cursor?: string,
-  page = 0
-): Promise<TProjectIssueRef[]> => {
-  if (page >= 50) return [];
-  const payload = await fetchPage(cursor);
-  const pageItems = Array.isArray(payload) ? payload : Array.isArray(payload?.results) ? payload.results : [];
-  if (Array.isArray(payload) || !payload?.next_page_results || !payload?.next_cursor) return pageItems;
-  const rest = await fetchPaginatedIssues(fetchPage, payload.next_cursor, page + 1);
-  return [...pageItems, ...rest];
-};
+export const workspaceTimeLogExportDownloadPath = (workspaceSlug: string, exportId: string) =>
+  `/api/workspaces/${workspaceSlug}/issue-time-logs/exports/${exportId}/download/`;
 
-const isAccessOrMissingError = (error: unknown): boolean => {
-  if (!error || typeof error !== "object") return false;
-  const candidate = error as { status?: number; response?: { status?: number } };
-  const status = candidate.response?.status ?? candidate.status;
-  return status === 403 || status === 404;
-};
+export function serializeTimeLogParams(
+  params?: TTimeLogFilterParams & { group_by?: TTimeLogGroupBy; project_id?: string }
+): Record<string, string | number> {
+  if (!params) return {};
+  const query: Record<string, string | number> = {};
+  if (params.date_from) query.date_from = params.date_from;
+  if (params.date_to) query.date_to = params.date_to;
+  if (params.member_ids && params.member_ids.length > 0) query.member_ids = params.member_ids.join(",");
+  if (params.project_ids && params.project_ids.length > 0) query.project_ids = params.project_ids.join(",");
+  if (params.project_id) query.project_id = params.project_id;
+  if (params.group_by) query.group_by = params.group_by;
+  if (params.per_page !== undefined) query.per_page = params.per_page;
+  if (params.cursor) query.cursor = params.cursor;
+  return query;
+}
 
 class IssueTimeLogService extends APIService {
   constructor() {
     super(API_BASE_URL);
   }
 
-  async list(path: string): Promise<TIssueTimeLog[]> {
-    const { data } = await this.get(path);
+  async list(path: string, params?: TTimeLogFilterParams): Promise<TIssueTimeLog[]> {
+    const query = serializeTimeLogParams(params);
+    const { data } = await this.get(path, Object.keys(query).length > 0 ? { params: query } : undefined);
     return data as TIssueTimeLog[];
   }
 
-  async listProjectEntries(workspaceSlug: string, projectId: string): Promise<TIssueTimeLogRecord[]> {
-    const issuesPath = projectIssuesListPath(workspaceSlug, projectId);
-    const issues = await fetchPaginatedIssues(async (cursor) => {
-      const { data } = await this.get(issuesPath, {
-        params: {
-          per_page: 1000,
-          ...(cursor ? { cursor } : {}),
-        },
-      });
-      return data as TPaginatedIssuesPayload | TProjectIssueRef[];
-    });
+  async listProjectEntries(
+    workspaceSlug: string,
+    projectId: string,
+    params?: Omit<TTimeLogFilterParams, "project_ids">
+  ): Promise<TReportPage<TIssueTimeLogRow>> {
+    const query = serializeTimeLogParams(params);
+    const { data } = await this.get(
+      projectTimeLogsPath(workspaceSlug, projectId),
+      Object.keys(query).length > 0 ? { params: query } : undefined
+    );
+    return data as TReportPage<TIssueTimeLogRow>;
+  }
 
-    if (issues.length === 0) return [];
+  async getProjectSummary(
+    workspaceSlug: string,
+    projectId: string,
+    params?: Omit<TTimeLogFilterParams, "project_ids"> & { group_by?: TTimeLogGroupBy }
+  ): Promise<TTimeLogAggregateSummary> {
+    const query = serializeTimeLogParams(params);
+    const { data } = await this.get(
+      `${projectTimeLogsPath(workspaceSlug, projectId)}summary/`,
+      Object.keys(query).length > 0 ? { params: query } : undefined
+    );
+    return data as TTimeLogAggregateSummary;
+  }
 
-    const perIssueRecords = await mapWithConcurrency(issues, TIME_LOG_FETCH_CONCURRENCY, async (issue) => {
-      try {
-        const entries = await this.list(issueTimeLogsPath(workspaceSlug, projectId, issue.id));
-        return entries.map((entry) => ({
-          id: entry.id,
-          duration_minutes: entry.duration_minutes,
-          date: entry.date,
-          description: entry.description,
-          created_by: entry.created_by,
-          created_at: entry.created_at,
-          issueId: issue.id,
-          issueName: issue.name,
-          issueSequenceId: issue.sequence_id,
-        }));
-      } catch (error) {
-        if (isAccessOrMissingError(error)) return [];
-        throw error;
-      }
-    });
+  async listWorkspaceEntries(
+    workspaceSlug: string,
+    params?: TTimeLogFilterParams
+  ): Promise<TReportPage<TIssueTimeLogRow>> {
+    const query = serializeTimeLogParams(params);
+    const { data } = await this.get(
+      workspaceTimeLogsPath(workspaceSlug),
+      Object.keys(query).length > 0 ? { params: query } : undefined
+    );
+    return data as TReportPage<TIssueTimeLogRow>;
+  }
 
-    return perIssueRecords.flat();
+  async getWorkspaceSummary(
+    workspaceSlug: string,
+    params?: TTimeLogFilterParams & { group_by?: TTimeLogGroupBy }
+  ): Promise<TTimeLogAggregateSummary> {
+    const query = serializeTimeLogParams(params);
+    const { data } = await this.get(
+      `${workspaceTimeLogsPath(workspaceSlug)}summary/`,
+      Object.keys(query).length > 0 ? { params: query } : undefined
+    );
+    return data as TTimeLogAggregateSummary;
   }
 
   async load(path: string) {
@@ -132,12 +131,39 @@ class IssueTimeLogService extends APIService {
     return { entries: list.data as TIssueTimeLog[], summary: summary.data as TIssueTimeLogSummary };
   }
 
-  async add(path: string, data: TIssueTimeLogInput) {
-    await this.post(path, data);
+  async add(path: string, data: TIssueTimeLogInput): Promise<TIssueTimeLog> {
+    const response = await this.post(path, data);
+    return response.data as TIssueTimeLog;
+  }
+
+  async update(path: string, timeLogId: string, data: TIssueTimeLogUpdateInput): Promise<TIssueTimeLog> {
+    const response = await this.patch(`${path}${timeLogId}/`, data);
+    return response.data as TIssueTimeLog;
   }
 
   async remove(path: string, timeLogId: string) {
     await this.delete(`${path}${timeLogId}/`);
+  }
+
+  async createExport(workspaceSlug: string, payload: TTimeLogExportPayload): Promise<TTimeLogExportQueuedResponse> {
+    const response = await this.post(workspaceTimeLogExportsPath(workspaceSlug), payload);
+    return response.data as TTimeLogExportQueuedResponse;
+  }
+
+  async listExports(
+    workspaceSlug: string,
+    params?: { project_id?: string; per_page?: number; cursor?: string }
+  ): Promise<TReportPage<IExportData>> {
+    const query = serializeTimeLogParams(params);
+    const { data } = await this.get(
+      workspaceTimeLogExportsPath(workspaceSlug),
+      Object.keys(query).length > 0 ? { params: query } : undefined
+    );
+    return data as TReportPage<IExportData>;
+  }
+
+  async downloadExport(urlOrPath: string, fallbackFilename = "time-logs.zip"): Promise<void> {
+    return triggerAuthenticatedExportDownload(this, urlOrPath, fallbackFilename);
   }
 }
 

@@ -278,32 +278,40 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
     [isFilterEnabled, workItemLabels, operatorConfigs, filterLabels.label_id]
   );
 
+  const hasCycleView = projectId
+    ? project?.cycle_view === true
+    : projects.some((p) => p.cycle_view === true) || cycles.length > 0;
+
   // cycle filter config
   const cycleFilterConfig = useMemo(
     () =>
       getCycleFilterConfig<TWorkItemFilterProperty>("cycle_id")({
         label: filterLabels.cycle_id,
-        isEnabled: isFilterEnabled("cycle_id") && project?.cycle_view === true && cycles !== undefined,
+        isEnabled: isFilterEnabled("cycle_id") && hasCycleView && cycles !== undefined,
         filterIcon: CyclesOutline,
         getOptionIcon: (cycleGroup) => <CycleGroupIcon cycleGroup={cycleGroup} className="h-3.5 w-3.5 flex-shrink-0" />,
         cycles: cycles ?? [],
         ...operatorConfigs,
       }),
-    [isFilterEnabled, project?.cycle_view, cycles, operatorConfigs, filterLabels.cycle_id]
+    [isFilterEnabled, hasCycleView, cycles, operatorConfigs, filterLabels.cycle_id]
   );
+
+  const hasModuleView = projectId
+    ? project?.module_view === true
+    : projects.some((p) => p.module_view === true) || modules.length > 0;
 
   // module filter config
   const moduleFilterConfig = useMemo(
     () =>
       getModuleFilterConfig<TWorkItemFilterProperty>("module_id")({
         label: filterLabels.module_id,
-        isEnabled: isFilterEnabled("module_id") && project?.module_view === true && modules !== undefined,
+        isEnabled: isFilterEnabled("module_id") && hasModuleView && modules !== undefined,
         filterIcon: ModuleOutline,
         getOptionIcon: () => <ModuleOutline className="h-3 w-3 flex-shrink-0" />,
         modules: modules ?? [],
         ...operatorConfigs,
       }),
-    [isFilterEnabled, project?.module_view, modules, operatorConfigs, filterLabels.module_id]
+    [isFilterEnabled, hasModuleView, modules, operatorConfigs, filterLabels.module_id]
   );
 
   // assignee filter config

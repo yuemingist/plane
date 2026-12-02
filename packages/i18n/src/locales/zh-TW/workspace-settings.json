@@ -99,6 +99,22 @@
               "message": "匯出未成功。請再試一次。"
             }
           }
+        },
+        "download": "下載",
+        "downloading": "下載中",
+        "status": "狀態",
+        "expired": "已過期",
+        "reexport_required": "檔案不可用，請重新匯出",
+        "errors": {
+          "scope_changed": "匯出期間專案權限發生變更。",
+          "result_too_large": "匯出超出容量或筆數限制，請縮小篩選範圍。",
+          "generic": "匯出失敗（{code}）。"
+        },
+        "download_errors": {
+          "not_ready": "匯出尚未完成，請稍後再試。",
+          "expired": "此匯出已過期，請重新發起匯出。",
+          "unavailable": "此匯出不可用或您已失去存取權限。",
+          "generic": "下載匯出檔案失敗，請重試。"
         }
       },
       "webhooks": {

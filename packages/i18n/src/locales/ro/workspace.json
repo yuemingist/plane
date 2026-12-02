@@ -78,7 +78,26 @@
     "date_range": "Interval de date",
     "recent_days": "Ultimele {days, number} de zile",
     "no_data": "Nu există date pentru această selecție.",
-    "untyped": "Fără tip"
+    "untyped": "Fără tip",
+    "unassigned_bucket": "Unassigned",
+    "archived": "Archived",
+    "breakdown_title": "Work item breakdown",
+    "total_work_items": "{count, plural, one {# work item} other {# work items}}",
+    "group_by": "Group by",
+    "group_by2": "Sub-group",
+    "query_too_large": "Too many matching work items to aggregate. Please narrow the projects or date range.",
+    "drilldown_title": "Matching work items",
+    "time_logs_title": "Workspace time logs",
+    "axes": {
+      "project": "Project",
+      "assignee": "Assignee",
+      "cycle": "Cycle",
+      "module": "Module",
+      "state": "State",
+      "state_group": "State group",
+      "priority": "Priority",
+      "type": "Work item type"
+    }
   },
   "workspace_analytics": {
     "label": "Statistici",
@@ -399,6 +418,190 @@
     "empty_state": {
       "title": "Încă nu există spații de lucru",
       "description": "Spațiile de lucru create pe această instanță apar aici."
+    }
+  },
+  "custom_dashboards": {
+    "title": "Dashboards",
+    "subtitle": "Build and share custom analytics dashboards across your projects.",
+    "create_board": "Create dashboard",
+    "edit_board": "Dashboard settings",
+    "clone_board": "Clone dashboard",
+    "add_widget": "Add widget",
+    "edit_widget": "Edit widget",
+    "copy_suffix": "Copy",
+    "load_more": "Load more",
+    "search_placeholder": "Search dashboards...",
+    "project_count": "{count} projects",
+    "unassigned_bucket": "Unassigned",
+    "truncated_notice": "Showing top results",
+    "total_label": "Total",
+    "pie_visible_share_note": "Share percentages are based on visible slices.",
+    "delete_confirm_title": "Delete dashboard",
+    "delete_confirm_description": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
+    "scopes": {
+      "all": "All",
+      "workspace": "Workspace",
+      "private": "Private",
+      "shared": "Shared with me"
+    },
+    "visibility": {
+      "private": "Private",
+      "private_description": "Only you and explicitly shared members can view this dashboard.",
+      "workspace": "Workspace",
+      "workspace_description": "Every workspace member (except guests) can view this dashboard."
+    },
+    "roles": {
+      "owner": "Owner",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "fields": {
+      "name": "Name",
+      "description": "Description",
+      "projects": "Projects",
+      "visibility": "Visibility",
+      "widget_type": "Widget type",
+      "widget_title": "Widget title",
+      "group_by": "Group by",
+      "metric": "Metric",
+      "limit": "Limit",
+      "interval": "Interval",
+      "variant": "Chart style",
+      "rows_by": "Rows axis",
+      "columns_by": "Columns axis",
+      "table_columns": "Columns",
+      "page_size": "Page size",
+      "widget_date_from": "Widget start date override",
+      "widget_date_to": "Widget end date override",
+      "group": "Group",
+      "col_span": "Width",
+      "row_span": "Height"
+    },
+    "placeholders": {
+      "name": "Enter dashboard name",
+      "description": "Optional description",
+      "projects": "Select 1 to 50 projects",
+      "widget_title": "Enter widget title"
+    },
+    "hints": {
+      "project_ids_range": "Select between 1 and 50 projects.",
+      "widget_type_immutable": "Widget type cannot be changed after creation.",
+      "line_date_range_required": "Created date trend requires both start and end dates (set in toolbar filters or widget date overrides)."
+    },
+    "validation": {
+      "name_required": "Dashboard name is required.",
+      "name_max": "Dashboard name must be 120 characters or fewer.",
+      "description_max": "Description must be 2000 characters or fewer.",
+      "project_ids_range": "Select between 1 and 50 projects.",
+      "shares_max": "You can share with up to 50 members.",
+      "widget_title_required": "Widget title is required.",
+      "widget_title_max": "Widget title must be 120 characters or fewer.",
+      "two_d_axes_distinct": "Rows axis and columns axis must be different.",
+      "table_columns_required": "Select at least one column."
+    },
+    "actions": {
+      "create": "Create",
+      "dismiss": "Dismiss",
+      "previous": "Previous",
+      "refresh": "Refresh",
+      "refresh_widget": "Refresh widget",
+      "edit_layout": "Edit layout",
+      "done_layout": "Done layout",
+      "add_widget": "Add widget",
+      "widget_limit_reached": "Widget limit (20)",
+      "settings": "Settings",
+      "share": "Share",
+      "clone": "Clone",
+      "drag_widget": "Drag widget",
+      "edit_widget": "Edit widget",
+      "delete_widget": "Delete widget"
+    },
+    "filters": {
+      "all_board_projects": "All board projects",
+      "date_range": "Date range",
+      "assignees": "Assignees",
+      "state_group": "State group",
+      "all_state_groups": "All state groups",
+      "priority": "Priority",
+      "all_priorities": "All priorities",
+      "reset": "Reset filters",
+      "save_as_default": "Save filters as default"
+    },
+    "widget_types": {
+      "bar": "Bar chart",
+      "line": "Line chart",
+      "pie": "Pie / Donut",
+      "counter": "KPI Counter",
+      "stats": "Stats summary",
+      "2d_table": "2D Pivot table",
+      "work_item_table": "Work item table"
+    },
+    "metrics": {
+      "issue_count": "Work items",
+      "completed_count": "Completed",
+      "started_count": "Started",
+      "open_count": "Open"
+    },
+    "intervals": {
+      "day": "Daily",
+      "week": "Weekly",
+      "month": "Monthly"
+    },
+    "pie_variants": {
+      "pie": "Pie",
+      "donut": "Donut"
+    },
+    "axes": {
+      "created_date": "Created date"
+    },
+    "columns": {
+      "count": "Count",
+      "share": "Share",
+      "work_item": "Work item"
+    },
+    "table_columns": {
+      "project": "Project",
+      "state": "State",
+      "state_group": "State group",
+      "priority": "Priority",
+      "assignees": "Assignees",
+      "created_at": "Created at",
+      "target_date": "Target date"
+    },
+    "share": {
+      "title": "Share dashboard",
+      "members_heading": "Shared members",
+      "select_member": "Select member",
+      "role_label": "Role",
+      "remove_member": "Remove member",
+      "empty": "Not shared with any specific members yet."
+    },
+    "empty_list": {
+      "title": "No dashboards yet",
+      "description": "Create a custom dashboard to track KPIs, charts, and work items across your projects."
+    },
+    "empty_widgets": {
+      "title": "No widgets yet",
+      "description": "Add charts, KPI counters, pivot tables, or work item tables to this dashboard."
+    },
+    "errors": {
+      "revision_conflict": "The dashboard was updated elsewhere and has been refreshed to the latest revision. Please review and retry your change.",
+      "invalid_share_target": "Selected member is not eligible for sharing in this workspace.",
+      "query_too_large": "Result set is too large to compute. Narrow the filters or date range and retry.",
+      "query_timeout": "The query timed out. Please retry or narrow your filters.",
+      "rate_limited": "Too many widget requests right now. Please retry shortly."
+    },
+    "toasts": {
+      "created": "Dashboard created",
+      "updated": "Dashboard updated",
+      "deleted": "Dashboard deleted",
+      "cloned": "Dashboard cloned",
+      "visibility_updated": "Visibility updated",
+      "shares_updated": "Sharing settings updated",
+      "filters_saved": "Default filters saved",
+      "widget_created": "Widget added",
+      "widget_updated": "Widget updated",
+      "widget_deleted": "Widget deleted"
     }
   }
 }

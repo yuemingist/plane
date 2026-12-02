@@ -137,4 +137,35 @@ describe("TimeLogsSection", () => {
       expect(get.mock.calls.map(([url]) => url)).toEqual([path, `${path}summary/`, path, `${path}summary/`])
     );
   });
+
+  it("edits an entry inline via PATCH and refreshes entries and summary", async () => {
+    const get = mockGet([mine], 30);
+    const patch = vi.spyOn(issueTimeLogService, "patch").mockResolvedValue({
+      data: { ...mine, duration_minutes: 75, description: "Updated review" },
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+    });
+    mount();
+    expect(await screen.findByText("Review")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "edit" }));
+    const editMinutesInputs = screen.getAllByLabelText("issue.time_logs.minutes");
+    fireEvent.change(editMinutesInputs[0], { target: { value: "75" } });
+    const editDescInputs = screen.getAllByLabelText("common.description");
+    fireEvent.change(editDescInputs[0], { target: { value: "  Updated review  " } });
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(`${path}mine/`, {
+        duration_minutes: 75,
+        date: "2026-05-01",
+        description: "Updated review",
+      })
+    );
+    await waitFor(() =>
+      expect(get.mock.calls.map(([url]) => url)).toEqual([path, `${path}summary/`, path, `${path}summary/`])
+    );
+  });
 });

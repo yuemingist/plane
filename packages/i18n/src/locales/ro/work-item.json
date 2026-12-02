@@ -579,6 +579,15 @@
     "empty_title": "No time logs in this range",
     "empty_description": "No time entries match the selected date range and member filter.",
     "entries_summary": "{count, plural, one {# entry} other {# entries}}",
-    "csv_filename": "time-logs-{date}.csv"
+    "csv_filename": "time-logs-{date}.csv",
+    "all_dates": "All dates",
+    "members_selected": "{count, plural, one {# member} other {# members}}",
+    "view_by_project": "By project",
+    "export_xlsx": "Export Excel",
+    "export_queued": "{format} export queued. You can download it from Export history once ready.",
+    "export_history": "Export history",
+    "edit_title": "Edit time log",
+    "edit_success": "Time log updated.",
+    "disabled_readonly_notice": "Time tracking is disabled for this project. Historical logs can still be viewed and exported, while editing is disabled."
   }
 }

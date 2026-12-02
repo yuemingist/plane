@@ -20,6 +20,11 @@ class IssueTimeLog(ProjectBaseModel):
         indexes = [
             models.Index(fields=["issue", "date"], name="issue_time_log_issue_date_idx"),
             models.Index(fields=["project", "date"], name="issue_time_log_proj_date_idx"),
+            models.Index(
+                fields=["workspace", "-date", "-created_at", "-id"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="time_log_ws_date_created_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(condition=models.Q(duration_minutes__gt=0), name="issue_time_log_positive_duration")

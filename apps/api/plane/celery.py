@@ -106,6 +106,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.issue_recurrence_task.generate_due_recurrences",
         "schedule": crontab(hour=4, minute=15),  # UTC 04:15
     },
+    "recover-stale-exports": {
+        "task": "plane.bgtasks.export_task.recover_stale_exports",
+        "schedule": 300.0,
+    },
     "recover-pending-project-automation-runs": {
         "task": "plane.bgtasks.project_automation_task.recover_pending_automation_runs",
         "schedule": 300.0,

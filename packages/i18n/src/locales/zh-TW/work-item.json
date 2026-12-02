@@ -579,6 +579,15 @@
     "empty_title": "暫無符合條件的工時記錄",
     "empty_description": "目前日期範圍與負責人篩選條件下暫無工時記錄。",
     "entries_summary": "{count} 筆記錄",
-    "csv_filename": "工時明細-{date}.csv"
+    "csv_filename": "工時明細-{date}.csv",
+    "all_dates": "全部日期",
+    "members_selected": "已選 {count} 人",
+    "view_by_project": "依專案",
+    "export_xlsx": "匯出 Excel",
+    "export_queued": "已加入 {format} 匯出佇列，完成後可在匯出歷史中下載。",
+    "export_history": "匯出歷史",
+    "edit_title": "編輯工時紀錄",
+    "edit_success": "工時紀錄已更新。",
+    "disabled_readonly_notice": "目前專案已關閉工時追蹤，僅可檢視與匯出歷史工時紀錄，已停用新增與編輯。"
   }
 }

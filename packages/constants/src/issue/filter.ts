@@ -352,6 +352,22 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
   },
 };
 
+export const WORK_ITEM_EXPORT_FILTERS: TWorkItemFilterProperty[] = [
+  "priority",
+  "state_group",
+  "state_id",
+  "cycle_id",
+  "module_id",
+  "assignee_id",
+  "label_id",
+  "created_by_id",
+  "subscriber_id",
+  "start_date",
+  "target_date",
+  "created_at",
+  "updated_at",
+];
+
 export const ISSUE_STORE_TO_FILTERS_MAP: Partial<Record<EIssuesStoreType, TFilterPropertiesByPageType>> = {
   [EIssuesStoreType.PROJECT]: ISSUE_DISPLAY_FILTERS_BY_PAGE.issues,
   [EIssuesStoreType.EPIC]: ISSUE_DISPLAY_FILTERS_BY_PAGE.epics,

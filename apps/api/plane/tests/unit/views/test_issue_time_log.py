@@ -8,7 +8,7 @@ import pytest
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from plane.db.models import Issue, IssueTimeLog, Project, ProjectMember, User
+from plane.db.models import Issue, IssueTimeLog, Project, ProjectMember, User, WorkspaceMember
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 PAYLOAD = {"duration_minutes": 45, "date": "2026-11-20", "description": "Review"}
@@ -38,6 +38,7 @@ def make_entry(issue, author, minutes=20, day=date(2026, 11, 20)):
 
 def project_client(project, role, active=True):
     user = User.objects.create(email="peer@plane.so", username="peer", display_name="Peer")
+    WorkspaceMember.objects.create(workspace=project.workspace, member=user, role=role or 15)
     if role is not None:
         ProjectMember.objects.create(project=project, member=user, role=role, is_active=active)
     client = APIClient()

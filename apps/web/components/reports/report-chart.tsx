@@ -16,9 +16,10 @@ type Props = {
   data: TChartPoint[];
   horizontal?: boolean;
   showMinutes?: boolean;
+  onPointClick?: (point: TChartPoint) => void;
 };
 
-export function ReportChart({ data, horizontal = false, showMinutes = false }: Props) {
+export function ReportChart({ data, horizontal = false, showMinutes = false, onPointClick }: Props) {
   const { t, currentLocale } = useTranslation();
   const formatter = new Intl.NumberFormat(
     currentLocale,
@@ -118,6 +119,15 @@ export function ReportChart({ data, horizontal = false, showMinutes = false }: P
                 name={showMinutes ? t("workspace_reports.time") : t("workspace_reports.item_count")}
                 fill={chartColor}
                 radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+                className={onPointClick ? "cursor-pointer" : undefined}
+                onClick={
+                  onPointClick
+                    ? (barData) => {
+                        const point = (barData as { payload?: TChartPoint })?.payload;
+                        if (point) onPointClick(point);
+                      }
+                    : undefined
+                }
               >
                 {data.map((point) => (
                   <Cell key={point.id} fill={point.color ?? chartColor} />

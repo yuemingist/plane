@@ -4,7 +4,8 @@
 
 from django.urls import path
 
-from plane.app.views import ExportIssuesEndpoint
+from plane.app.views.exporter.base import ExportDownloadEndpoint, ExportIssuesEndpoint, ExportWorklogsEndpoint
+from plane.utils.report_exports import WORKLOGS
 
 
 urlpatterns = [
@@ -12,5 +13,16 @@ urlpatterns = [
         "workspaces/<str:slug>/export-issues/",
         ExportIssuesEndpoint.as_view(),
         name="export-issues",
+    ),
+    path(
+        "workspaces/<str:slug>/export-issues/<uuid:export_id>/download/",
+        ExportDownloadEndpoint.as_view(),
+        name="issue-export-download",
+    ),
+    path("workspaces/<str:slug>/issue-time-logs/exports/", ExportWorklogsEndpoint.as_view(), name="export-worklogs"),
+    path(
+        "workspaces/<str:slug>/issue-time-logs/exports/<uuid:export_id>/download/",
+        ExportDownloadEndpoint.as_view(kind=WORKLOGS),
+        name="worklog-export-download",
     ),
 ]

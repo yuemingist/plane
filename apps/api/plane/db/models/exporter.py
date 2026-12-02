@@ -55,12 +55,21 @@ class ExporterHistory(BaseModel):
     )
     filters = models.JSONField(blank=True, null=True)
     rich_filters = models.JSONField(default=dict, blank=True, null=True)
+    download_scope = models.JSONField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Exporter"
         verbose_name_plural = "Exporters"
         db_table = "exporters"
         ordering = ("-created_at",)
+        indexes = [
+            models.Index(
+                fields=["workspace", "initiated_by", "type", "-created_at", "-id"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="export_hist_owner_created_idx",
+            ),
+        ]
 
     def __str__(self):
         """Return name of the service"""
