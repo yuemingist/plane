@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 from datetime import timedelta
+from time import monotonic_ns
 
 from celery import shared_task
 from django.db import OperationalError, transaction
@@ -20,6 +21,7 @@ from plane.db.models import (
     AutomationTrigger,
     Issue,
     IssueAssignee,
+    IssueComment,
     IssueLabel,
     IssueProperty,
     IssuePropertyType,
@@ -28,6 +30,7 @@ from plane.db.models import (
     Notification,
     ProjectMember,
 )
+from plane.utils.automation_events import comment_event_eligible
 from plane.utils.exception_logger import log_exception
 
 
@@ -94,7 +97,7 @@ def notify_assignees(run, issue, action):
         # A creation event must not notify someone assigned after that event.
         assignees = assignees.filter(assignee_id__in=run.created_assignee_ids)
     receiver_ids = list(assignees)
-    if not receiver_ids and run.trigger_type == AutomationTrigger.ISSUE_CREATED:
+    if not receiver_ids and run.trigger_type in (AutomationTrigger.ISSUE_CREATED, AutomationTrigger.COMMENT_CREATED):
         return False
     title = f"{run.rule.name}: {issue.name}"
     message_html = str(format_html("<p>{}</p>", title))
@@ -137,14 +140,15 @@ EXECUTORS = {
 }
 
 
-def finish(run, status, *, actions=None, reason=""):
+def finish(run, status, *, actions=None, reason="", duration_ms=None):
     run.status = status
     run.actions_applied = actions or []
     run.failure_reason = reason
     run.finished_at = timezone.now()
+    run.duration_ms = duration_ms
     run.save(
         disable_auto_set_user=True,
-        update_fields=("status", "actions_applied", "failure_reason", "finished_at", "updated_at"),
+        update_fields=("status", "actions_applied", "failure_reason", "finished_at", "duration_ms", "updated_at"),
     )
 
 
@@ -186,6 +190,21 @@ def execute_automation_run(run_id):
         ):
             finish(run, AutomationRunStatus.SKIPPED, reason="Rule or work item is no longer eligible.")
             return
+        if run.trigger_type == AutomationTrigger.COMMENT_CREATED:
+            comment = (
+                IssueComment.objects.select_for_update()
+                .only("issue_id", "project_id", "workspace_id", "actor_id", "access")
+                .filter(pk=run.event_comment_id, issue_id=issue.pk)
+                .first()
+            )
+            if (
+                not comment
+                or issue.workspace_id != issue.project.workspace_id
+                or not comment_event_eligible(issue, comment)
+            ):
+                finish(run, AutomationRunStatus.SKIPPED, reason="Comment is no longer eligible.")
+                return
+        started = monotonic_ns()
         try:
             with transaction.atomic():
                 applied = []
@@ -201,17 +220,25 @@ def execute_automation_run(run_id):
                     if EXECUTORS[kind](run, issue, action) is not False:
                         applied.append(kind)
         except ActionRejected as exc:
-            finish(run, AutomationRunStatus.FAILED, reason=str(exc))
+            duration_ms = (monotonic_ns() - started) // 1_000_000
+            finish(run, AutomationRunStatus.FAILED, reason=str(exc), duration_ms=duration_ms)
         except OperationalError:
             raise
         except Exception as exc:
+            duration_ms = (monotonic_ns() - started) // 1_000_000
             log_exception(exc)
-            finish(run, AutomationRunStatus.FAILED, reason="Unexpected automation error.")
+            finish(run, AutomationRunStatus.FAILED, reason="Unexpected automation error.", duration_ms=duration_ms)
         else:
             if applied:
-                finish(run, AutomationRunStatus.SUCCEEDED, actions=applied)
+                duration_ms = (monotonic_ns() - started) // 1_000_000
+                finish(run, AutomationRunStatus.SUCCEEDED, actions=applied, duration_ms=duration_ms)
             else:
-                finish(run, AutomationRunStatus.SKIPPED, reason="No eligible assignees at work item creation.")
+                reason = (
+                    "No eligible assignees for this comment."
+                    if run.trigger_type == AutomationTrigger.COMMENT_CREATED
+                    else "No eligible assignees at work item creation."
+                )
+                finish(run, AutomationRunStatus.SKIPPED, reason=reason)
 
 
 def publish_runs(run_ids):
@@ -231,6 +258,7 @@ def recover_pending_automation_runs():
         status=AutomationRunStatus.FAILED,
         failure_reason="Automation did not finish within 24 hours.",
         finished_at=now,
+        duration_ms=None,
         updated_at=now,
     )
     publish_runs(

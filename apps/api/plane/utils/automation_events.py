@@ -7,9 +7,18 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 
-from plane.db.models import AutomationRun, AutomationTrigger, Issue, IssueAssignee, ProjectAutomationRule
+from plane.db.models import (
+    AutomationRun,
+    AutomationTrigger,
+    DeployBoard,
+    Issue,
+    IssueAssignee,
+    ProjectAutomationRule,
+    ProjectMember,
+)
+from plane.db.models.project import ROLE
 
 
 @dataclass(frozen=True)
@@ -22,6 +31,49 @@ class StateChange:
 class AutomationEvent:
     issue: Issue
     kind: AutomationTrigger
+    comment_id: UUID | None = None
+
+
+def comment_event_eligible(issue, comment):
+    if (
+        comment.issue_id != issue.pk
+        or comment.project_id != issue.project_id
+        or comment.workspace_id != issue.workspace_id
+        or comment.access not in {"INTERNAL", "EXTERNAL"}
+        or not comment.actor_id
+    ):
+        return False
+    if DeployBoard.objects.filter(
+        Q(project_id=issue.project_id) | Q(entity_identifier=issue.project_id),
+        workspace_id=issue.workspace_id,
+        entity_name="project",
+    ).exists():
+        return False
+    return ProjectMember.objects.filter(
+        project_id=issue.project_id,
+        workspace_id=issue.workspace_id,
+        member_id=comment.actor_id,
+        is_active=True,
+        member__is_active=True,
+        member__is_bot=False,
+        role__in=(ROLE.ADMIN.value, ROLE.MEMBER.value),
+    ).exists()
+
+
+def save_comment_from_create(serializer, *, issue, actor):
+    """Persist an authorized app/v1 user comment before planning its runs."""
+    with transaction.atomic():
+        # Use the unfiltered manager so automation eligibility never changes comment authorization.
+        # The caller holds the project scope lock; take the Issue row before inserting its FK.
+        locked_issue = Issue.objects.select_for_update().get(
+            pk=issue.pk, project_id=issue.project_id, workspace_id=issue.workspace_id
+        )
+        comment = serializer.save(project_id=locked_issue.project_id, issue_id=locked_issue.pk, actor=actor)
+        if Issue.issue_objects.filter(
+            pk=locked_issue.pk, project__deleted_at__isnull=True, workspace_id=F("project__workspace_id")
+        ).exists() and comment_event_eligible(locked_issue, comment):
+            queue_automation_events([AutomationEvent(locked_issue, AutomationTrigger.COMMENT_CREATED, comment.pk)])
+        return comment
 
 
 def issue_assignee_ids(issue):
@@ -81,12 +133,13 @@ def queue_automation_events(events):
                     rule_updated_at=rule.updated_at,
                     trigger_type=event.kind,
                     created_assignee_ids=initial_assignees,
+                    event_comment_id=event.comment_id,
                 )
             )
 
     if not pending:
         return
-    # Pending rules coalesce; per-issue creation events additionally never repeat after finishing.
+    # Pending non-comment runs coalesce. Creation and comment event keys also deduplicate terminal runs.
     AutomationRun.objects.bulk_create(pending, ignore_conflicts=True)
     run_ids = list(AutomationRun.objects.filter(pk__in=[run.pk for run in pending]).values_list("pk", flat=True))
     if run_ids:

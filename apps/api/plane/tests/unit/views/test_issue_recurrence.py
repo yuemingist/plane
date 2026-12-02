@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-from datetime import date
+from datetime import date, timedelta
+from uuid import uuid4
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from plane.bgtasks.issue_recurrence_task import generate_due_recurrences, generate_recurrence
@@ -197,6 +200,7 @@ def test_project_and_guest_permissions(session_client, template, role, active, g
     client.force_authenticate(user=user)
     assert client.get(endpoint(template)).status_code == read
     assert client.get(endpoint(template, "issue-recurrence-generated")).status_code == read
+    assert client.get(list_endpoint(template)).status_code == (200 if write == 200 else 403)
     assert client.put(endpoint(template), DAILY, format="json").status_code == write
     assert client.delete(endpoint(template)).status_code == (204 if write == 200 else 403)
 
@@ -217,3 +221,147 @@ def test_invalid_configs(session_client, template, payload):
     response = session_client.put(endpoint(template), {**DAILY, **payload}, format="json")
     assert response.status_code == 400, response.data
     assert IssueRecurrence.objects.count() == 0
+
+
+def list_endpoint(template, **overrides):
+    return reverse(
+        "project-recurring-work-items",
+        kwargs={"slug": template.workspace.slug, "project_id": template.project_id} | overrides,
+    )
+
+
+def make_template(template, name):
+    return Issue.objects.create(project=template.project, state=template.state, name=name)
+
+
+def test_project_list_reuses_sidebar_rule_and_shows_paused_and_expired_configs(session_client, template, clock):
+    collection = list_endpoint(template)
+    assert session_client.get(collection).json() == {"results": [], "next_offset": None}
+    assert session_client.post(collection, DAILY, format="json").status_code == 405
+    rule = configure(session_client, template, end_date="2026-01-31")
+    [row] = session_client.get(collection).json()["results"]
+    assert row == {
+        **rule,
+        "template_issue": {"id": str(template.pk), "name": template.name, "sequence_id": template.sequence_id},
+    }
+    clock[0] = date(2026, 2, 1)
+    paused = configure(session_client, template, end_date="2026-01-31", paused=True)
+    [row] = session_client.get(collection).json()["results"]
+    assert row["id"] == rule["id"] == paused["id"]
+    assert row["paused"] and row["next_run_date"] is None and row["generated_count"] == 0
+    assert session_client.delete(endpoint(template)).status_code == 204
+    assert session_client.delete(endpoint(template)).status_code == 204
+    assert session_client.get(collection).json() == {"results": [], "next_offset": None}
+
+
+def test_project_list_pagination_uses_stable_sort_and_at_most_two_business_queries(session_client, template):
+    configure(session_client, template)
+    collection = list_endpoint(template)
+    with CaptureQueriesContext(connection) as one:
+        response = session_client.get(collection)
+    assert len(response.json()["results"]) == 1
+    templates = [make_template(template, f"Item {number}") for number in range(51)]
+    IssueRecurrence.objects.bulk_create(
+        IssueRecurrence(template_issue=item, frequency="daily", anchor_date=ANCHOR) for item in templates
+    )
+    IssueRecurrence.objects.update(created_at=timezone.now())
+    expected = [str(pk) for pk in IssueRecurrence.objects.order_by("-id").values_list("id", flat=True)]
+    with CaptureQueriesContext(connection) as many:
+        first_page = session_client.get(collection).json()
+    assert len(one) == len(many)
+    for table in ("issue_recurrences", "issue_recurrence_occurrences"):
+        assert sum(f'FROM "{table}"' in query["sql"] for query in many.captured_queries) == 1
+    assert first_page["next_offset"] == 50
+    assert [row["id"] for row in first_page["results"]] == expected[:50]
+    last_page = session_client.get(f"{collection}?limit=2&offset=50").json()
+    assert last_page["next_offset"] is None and [row["id"] for row in last_page["results"]] == expected[50:]
+    assert session_client.get(f"{collection}?limit=100&offset=2147483647").json() == {
+        "results": [],
+        "next_offset": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "parameter,query",
+    [
+        ("limit", "limit=0"),
+        ("limit", "limit=101"),
+        ("limit", "limit=1.0"),
+        ("limit", "limit=%2B1"),
+        ("limit", "limit=1&limit=1"),
+        ("limit", "limit="),
+        ("offset", "offset=-1"),
+        ("offset", "offset=2147483648"),
+        ("offset", "offset=%201"),
+        ("offset", "offset=a"),
+        ("offset", "offset=0&offset=1"),
+        ("offset", "offset="),
+    ],
+)
+def test_project_list_rejects_invalid_or_duplicate_pagination(session_client, template, parameter, query):
+    response = session_client.get(f"{list_endpoint(template)}?{query}")
+    assert response.status_code == 400 and parameter in response.json()
+
+
+def test_project_list_only_includes_usable_templates_in_requested_project(session_client, create_user, template):
+    active = configure(session_client, template)
+    unusable = [make_template(template, name) for name in ("Archived", "Deleted", "Draft", "Triage", "Moved")]
+    for item in unusable:
+        configure(session_client, item)
+    other = Project.objects.create(workspace=template.workspace, name="Another", identifier="OTH")
+    ProjectMember.objects.create(project=other, member=create_user, role=20)
+    triage = State.objects.create(project=template.project, name="Triage", group="triage")
+    for item, fields in zip(
+        unusable,
+        (
+            {"archived_at": ANCHOR},
+            {"deleted_at": timezone.now()},
+            {"is_draft": True},
+            {"state": triage},
+            {"project": other},
+        ),
+        strict=True,
+    ):
+        Issue.objects.filter(pk=item.pk).update(**fields)
+        assert session_client.get(endpoint(item)).status_code == 404
+    assert [row["id"] for row in session_client.get(list_endpoint(template)).json()["results"]] == [active["id"]]
+    assert session_client.get(list_endpoint(template, slug="wrong-workspace")).status_code == 403
+    assert session_client.get(list_endpoint(template, project_id=uuid4())).status_code == 403
+    Project.objects.filter(pk=template.project_id).update(archived_at=timezone.now())
+    assert session_client.get(list_endpoint(template)).status_code == 403
+    Project.objects.filter(pk=template.project_id).update(archived_at=None, deleted_at=timezone.now())
+    assert session_client.get(list_endpoint(template)).status_code == 403
+    assert APIClient().get(list_endpoint(template)).status_code == 403
+
+
+def test_project_generated_count_matches_sidebar_across_cancelled_rules_and_archived_copies(session_client, template):
+    old_id = configure(session_client, template)["id"]
+    old = IssueRecurrence.objects.get(pk=old_id)
+    assert session_client.delete(endpoint(template)).status_code == 204
+    current = IssueRecurrence.objects.get(pk=configure(session_client, template)["id"])
+    copies = [
+        make_template(template, name) for name in ("Archived", "Current", "Soft deleted", "Draft", "Triage", "Moved")
+    ]
+    other = Project.objects.create(workspace=template.workspace, name="Foreign", identifier="FOR")
+    triage = State.objects.create(project=template.project, name="Triage", group="triage")
+    updates = (
+        {"archived_at": ANCHOR},
+        {},
+        {"deleted_at": timezone.now()},
+        {"is_draft": True},
+        {"state": triage},
+        {"project": other},
+    )
+    for i, (issue, fields) in enumerate(zip(copies, updates, strict=True)):
+        IssueRecurrenceOccurrence.objects.create(
+            recurrence=old if i == 0 else current, issue=issue, scheduled_date=ANCHOR + timedelta(days=i)
+        )
+        if fields:
+            Issue.objects.filter(pk=issue.pk).update(**fields)
+    IssueRecurrenceOccurrence.objects.create(recurrence=current, scheduled_date=ANCHOR + timedelta(days=10))
+    [row] = session_client.get(list_endpoint(template)).json()["results"]
+    config = session_client.get(endpoint(template)).json()
+    history = session_client.get(endpoint(template, "issue-recurrence-generated")).json()
+    assert row["id"] == config["id"] == str(current.id)
+    assert row["generated_count"] == config["generated_count"] == len(history) == 2
+    assert [copy["issue_id"] for copy in history] == [str(copies[1].pk), str(copies[0].pk)]

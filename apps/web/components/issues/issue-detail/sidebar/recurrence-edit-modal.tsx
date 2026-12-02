@@ -33,12 +33,13 @@ type Props = {
   existingRule: IIssueRecurrence | null;
   isSubmitting: boolean;
   onSubmit: (payload: TIssueRecurrencePayload) => Promise<void>;
+  templateLabel?: string;
 };
 
 const FREQUENCIES: TRecurrenceFrequency[] = ["daily", "weekly", "monthly"];
 
 export function RecurrenceEditModal(props: Props) {
-  const { isOpen, onClose, existingRule, isSubmitting, onSubmit } = props;
+  const { isOpen, onClose, existingRule, isSubmitting, onSubmit, templateLabel } = props;
   const { t } = useTranslation();
   const [formValues, setFormValues] = useState<TRecurrenceFormValues>(() =>
     buildInitialRecurrenceFormValues(existingRule)
@@ -76,6 +77,7 @@ export function RecurrenceEditModal(props: Props) {
             <DialogHeader>
               <DialogHeading>
                 <DialogTitle>{t("issue.recurrence.modal_title")}</DialogTitle>
+                {templateLabel && <p className="text-body-xs-regular text-tertiary">{templateLabel}</p>}
               </DialogHeading>
             </DialogHeader>
             <DialogBody render={<div className="flex flex-col gap-4" />}>

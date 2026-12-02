@@ -287,7 +287,9 @@ class WorkflowViewSet(BaseViewSet):
         desired_rows: set[tuple[UUID, UUID]] = set()
         for group in payload:
             if not isinstance(group, dict):
-                return Response({"error": "Each transition group must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+                return Response(
+                    {"error": "Each transition group must be an object"}, status=status.HTTP_400_BAD_REQUEST
+                )
             from_state_id = group.get("from_state")
             to_state_ids = group.get("to_states")
             if not isinstance(from_state_id, str) or not isinstance(to_state_ids, list):

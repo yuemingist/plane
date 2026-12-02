@@ -135,6 +135,14 @@ export const PROJECT_SETTINGS: Record<TProjectSettingsTabs, TProjectSettingsItem
     access: [EUserProjectRoles.ADMIN],
     highlight: (pathname: string, baseUrl: string) => pathname === `${baseUrl}/automations/`,
   },
+  recurring_work_items: {
+    key: "recurring_work_items",
+    i18n_label: "project_settings.recurring_work_items.label",
+    href: `/recurring-work-items`,
+    access: [EUserProjectRoles.ADMIN, EUserProjectRoles.MEMBER],
+    directAccessOnly: true,
+    highlight: (pathname: string, baseUrl: string) => pathname === `${baseUrl}/recurring-work-items/`,
+  },
   sla: {
     key: "sla",
     i18n_label: "project_settings.sla.label",
@@ -162,6 +170,7 @@ export const GROUPED_PROJECT_SETTINGS: Record<PROJECT_SETTINGS_CATEGORY, TProjec
     PROJECT_SETTINGS["states"],
     PROJECT_SETTINGS["workflows"],
     PROJECT_SETTINGS["automations"],
+    PROJECT_SETTINGS["recurring_work_items"],
     PROJECT_SETTINGS["sla"],
     PROJECT_SETTINGS["labels"],
     PROJECT_SETTINGS["estimates"],

@@ -90,7 +90,7 @@ from plane.utils.order_queryset import (
 )
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from .base import BaseAPIView
-from plane.utils.automation_events import save_issue_from_create, save_issue_from_patch
+from plane.utils.automation_events import save_comment_from_create, save_issue_from_create, save_issue_from_patch
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.issue_relation_mapper import get_actual_relation
@@ -1525,6 +1525,7 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
             409: EXTERNAL_ID_EXISTS_RESPONSE,
         },
     )
+    @transaction.atomic
     def post(self, request, slug, project_id, issue_id):
         """Create work item comment
 
@@ -1562,28 +1563,33 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
 
         serializer = IssueCommentCreateSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save(project_id=project_id, issue_id=issue_id, actor=request.user)
-            issue_comment = IssueComment.objects.get(pk=serializer.instance.id)
-
-            issue_activity.delay(
-                type="comment.activity.created",
-                requested_data=json.dumps(serializer.data, cls=DjangoJSONEncoder),
-                actor_id=str(issue_comment.created_by_id),
-                issue_id=str(self.kwargs.get("issue_id")),
-                project_id=str(self.kwargs.get("project_id")),
-                current_instance=None,
-                epoch=int(timezone.now().timestamp()),
+            issue_comment = save_comment_from_create(serializer, issue=issue, actor=request.user)
+            requested_data = json.dumps(serializer.data, cls=DjangoJSONEncoder)
+            epoch = int(timezone.now().timestamp())
+            origin = base_host(request=request, is_app=True)
+            transaction.on_commit(
+                lambda: issue_activity.delay(
+                    type="comment.activity.created",
+                    requested_data=requested_data,
+                    actor_id=str(issue_comment.created_by_id),
+                    issue_id=str(issue_id),
+                    project_id=str(project_id),
+                    current_instance=None,
+                    epoch=epoch,
+                ),
+                robust=True,
             )
-
-            # Send the model activity
-            model_activity.delay(
-                model_name="issue_comment",
-                model_id=str(serializer.instance.id),
-                requested_data=request.data,
-                current_instance=None,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
+            transaction.on_commit(
+                lambda: model_activity.delay(
+                    model_name="issue_comment",
+                    model_id=str(issue_comment.pk),
+                    requested_data=request.data,
+                    current_instance=None,
+                    actor_id=request.user.id,
+                    slug=slug,
+                    origin=origin,
+                ),
+                robust=True,
             )
 
             serializer = IssueCommentSerializer(issue_comment)

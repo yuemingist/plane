@@ -9,7 +9,7 @@ import json
 from django.utils import timezone
 from django.db.models import Exists
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 
 # Third Party imports
 from rest_framework.response import Response
@@ -21,6 +21,7 @@ from plane.app.serializers import IssueCommentSerializer, CommentReactionSeriali
 from plane.app.permissions import allow_permission, issue_hidden_from_guest, ROLE
 from plane.db.models import IssueComment, ProjectMember, CommentReaction, Project, Issue
 from plane.bgtasks.issue_activities_task import issue_activity
+from plane.utils.automation_events import save_comment_from_create
 from plane.utils.host import base_host
 from plane.bgtasks.webhook_task import model_activity
 from .relation import issue_in_project
@@ -91,6 +92,7 @@ class IssueCommentViewSet(BaseViewSet):
         return super().retrieve(request, slug, project_id, issue_id, pk)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+    @transaction.atomic
     def create(self, request, slug, project_id, issue_id):
         project = Project.objects.get(pk=project_id)
         # SECURITY: bind the issue to the URL workspace + project. `allow_permission` only
@@ -119,27 +121,36 @@ class IssueCommentViewSet(BaseViewSet):
         data = {key: request.data[key] for key in COMMENT_WRITABLE_FIELDS if key in request.data}
         serializer = IssueCommentSerializer(data=data)
         if serializer.is_valid():
-            serializer.save(project_id=project_id, issue_id=issue_id, actor=request.user)
-            issue_activity.delay(
-                type="comment.activity.created",
-                requested_data=json.dumps(serializer.data, cls=DjangoJSONEncoder),
-                actor_id=str(self.request.user.id),
-                issue_id=str(self.kwargs.get("issue_id")),
-                project_id=str(self.kwargs.get("project_id")),
-                current_instance=None,
-                epoch=int(timezone.now().timestamp()),
-                notification=True,
-                origin=base_host(request=request, is_app=True),
+            save_comment_from_create(serializer, issue=issue, actor=request.user)
+            requested_data = json.dumps(serializer.data, cls=DjangoJSONEncoder)
+            epoch = int(timezone.now().timestamp())
+            origin = base_host(request=request, is_app=True)
+            comment_id = str(serializer.data["id"])
+            transaction.on_commit(
+                lambda: issue_activity.delay(
+                    type="comment.activity.created",
+                    requested_data=requested_data,
+                    actor_id=str(request.user.id),
+                    issue_id=str(issue_id),
+                    project_id=str(project_id),
+                    current_instance=None,
+                    epoch=epoch,
+                    notification=True,
+                    origin=origin,
+                ),
+                robust=True,
             )
-            # Send the model activity
-            model_activity.delay(
-                model_name="issue_comment",
-                model_id=str(serializer.data["id"]),
-                requested_data=data,
-                current_instance=None,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
+            transaction.on_commit(
+                lambda: model_activity.delay(
+                    model_name="issue_comment",
+                    model_id=comment_id,
+                    requested_data=data,
+                    current_instance=None,
+                    actor_id=request.user.id,
+                    slug=slug,
+                    origin=origin,
+                ),
+                robust=True,
             )
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

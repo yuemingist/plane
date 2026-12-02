@@ -34,12 +34,14 @@ import type {
 import { ACTION_LABELS, AutomationRuleForm, TRIGGER_TYPE_LABELS } from "./rule-form";
 import type { TAutomationOptions } from "./rule-form";
 import { AutomationRunsDrawer } from "./runs-drawer";
+import { formatAutomationDuration, formatAutomationRate, formatAutomationRunStatus } from "./utils";
 
 type Panel = { type: "create" } | { type: "edit" | "delete" | "runs"; rule: TAutomationRule };
 type Props = { workspaceSlug: string; projectId: string; isIssueTypeEnabled: boolean };
 
 export function ProjectAutomationRules({ workspaceSlug, projectId, isIssueTypeEnabled }: Props) {
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
+  const formatDate = new Intl.DateTimeFormat(currentLocale, { dateStyle: "medium", timeStyle: "short" });
   const { fetchProjectStates } = useProjectState();
   const { fetchProjectLabels } = useLabel();
   const { fetchProjectWorkItemTypes } = useIssueType();
@@ -209,6 +211,50 @@ export function ProjectAutomationRules({ workspaceSlug, projectId, isIssueTypeEn
                     onCheckedChange={(enabled) => void updateRule(rule, enabled)}
                   />
                 </div>
+                {rule.stats && (
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md bg-layer-1 px-3 py-2 text-body-xs-regular text-tertiary sm:grid-cols-3">
+                    <div className="flex items-center gap-1">
+                      <dt>{t("automations.table.executions")}:</dt>
+                      <dd className="font-medium text-primary">{rule.stats.run_count}</dd>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <dt>{t("automations.project_rules.stats_success")}:</dt>
+                      <dd className="font-medium text-primary">
+                        {rule.stats.success_count} ({formatAutomationRate(rule.stats.success_rate)})
+                      </dd>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <dt>{t("automations.project_rules.stats_failed")}:</dt>
+                      <dd className="font-medium text-primary">
+                        {rule.stats.failure_count} ({formatAutomationRate(rule.stats.failure_rate)})
+                      </dd>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <dt>{t("automations.table.average_duration")}:</dt>
+                      <dd className="font-medium text-primary">
+                        {formatAutomationDuration(rule.stats.avg_duration_ms)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <dt>{t("automations.table.last_run_status")}:</dt>
+                      <dd className="font-medium text-primary">
+                        {rule.stats.last_run_status ? formatAutomationRunStatus(rule.stats.last_run_status, t) : "—"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <dt>{t("automations.table.last_run_on")}:</dt>
+                      <dd className="font-medium text-primary">
+                        {rule.stats.last_run_at ? (
+                          <time dateTime={rule.stats.last_run_at}>
+                            {formatDate.format(new Date(rule.stats.last_run_at))}
+                          </time>
+                        ) : (
+                          "—"
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
                 <div className="flex flex-wrap gap-1">
                   <Button
                     type="button"

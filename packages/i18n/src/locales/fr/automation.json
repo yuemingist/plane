@@ -13,10 +13,17 @@
       "trigger_types": {
         "state_changed": "State changed",
         "issue_created": "Work item created",
-        "assignee_changed": "Assignee changed"
+        "assignee_changed": "Assignee changed",
+        "comment_created": "Comment created"
       },
       "condition_section": "Conditions",
-      "any_condition": "Any"
+      "any_condition": "Any",
+      "stats_success": "Succeeded",
+      "stats_failed": "Failed",
+      "only_failed": "Show failed only",
+      "no_failed_runs": "No failed runs yet.",
+      "duration_label": "Duration",
+      "finished_at_label": "Finished"
     },
     "settings": {
       "title": "Automatisations personnalisées",

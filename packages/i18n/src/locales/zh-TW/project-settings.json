@@ -591,6 +591,18 @@
       "default_failed": "設定預設範本失敗。",
       "delete_success": "工作項範本已刪除。",
       "delete_failed": "刪除工作項範本失敗。"
+    },
+    "recurring_work_items": {
+      "label": "重複工作項",
+      "heading": "重複工作項",
+      "description": "為現有工作項配置重複排程，按期自動建立後續工作項。",
+      "configure": "配置重複工作項",
+      "empty": "尚未配置重複工作項。",
+      "picker_title": "選擇工作項",
+      "search_placeholder": "搜尋此專案中的工作項...",
+      "search_empty": "找不到符合的工作項。",
+      "next_run_none": "下次產生：—",
+      "load_more": "載入更多"
     }
   }
 }

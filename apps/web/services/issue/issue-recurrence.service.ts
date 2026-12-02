@@ -5,7 +5,12 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
-import type { IGeneratedRecurrenceIssue, IIssueRecurrence, TIssueRecurrencePayload } from "@plane/types";
+import type {
+  IGeneratedRecurrenceIssue,
+  IIssueRecurrence,
+  IIssueRecurrenceListResponse,
+  TIssueRecurrencePayload,
+} from "@plane/types";
 import { APIService } from "@/services/api.service";
 
 export const issueRecurrencePath = (workspaceSlug: string, projectId: string, issueId: string) =>
@@ -13,6 +18,9 @@ export const issueRecurrencePath = (workspaceSlug: string, projectId: string, is
 
 export const issueRecurrenceGeneratedPath = (workspaceSlug: string, projectId: string, issueId: string) =>
   `${issueRecurrencePath(workspaceSlug, projectId, issueId)}generated/`;
+
+export const projectRecurringWorkItemsPath = (workspaceSlug: string, projectId: string) =>
+  `/api/workspaces/${workspaceSlug}/projects/${projectId}/recurring-work-items/`;
 
 class IssueRecurrenceService extends APIService {
   constructor() {
@@ -46,6 +54,20 @@ class IssueRecurrenceService extends APIService {
   async listGenerated(path: string): Promise<IGeneratedRecurrenceIssue[]> {
     const response = await this.get(path);
     return (response?.data as IGeneratedRecurrenceIssue[]) ?? [];
+  }
+
+  async listProjectRecurrences(
+    workspaceSlug: string,
+    projectId: string,
+    params?: { limit?: number; offset?: number }
+  ): Promise<IIssueRecurrenceListResponse> {
+    const response = await this.get(projectRecurringWorkItemsPath(workspaceSlug, projectId), {
+      params: {
+        limit: params?.limit ?? 50,
+        offset: params?.offset ?? 0,
+      },
+    });
+    return response?.data as IIssueRecurrenceListResponse;
   }
 }
 

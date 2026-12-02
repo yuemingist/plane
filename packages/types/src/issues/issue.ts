@@ -244,6 +244,21 @@ export interface IGeneratedRecurrenceIssue {
   scheduled_date: string;
 }
 
+export interface IRecurrenceTemplateIssueSummary {
+  id: string;
+  name: string;
+  sequence_id: number;
+}
+
+export interface IIssueRecurrenceListItem extends IIssueRecurrence {
+  template_issue: IRecurrenceTemplateIssueSummary;
+}
+
+export interface IIssueRecurrenceListResponse {
+  results: IIssueRecurrenceListItem[];
+  next_offset: number | null;
+}
+
 export type TWorkItemWidgets = "sub-work-items" | "relations" | "links" | "attachments";
 
 export type TIssueServiceType = EIssueServiceType.ISSUES | EIssueServiceType.EPICS | EIssueServiceType.WORK_ITEMS;

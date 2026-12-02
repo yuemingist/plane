@@ -290,7 +290,13 @@ class TestIssueCommentUpdateFields:
 
     @pytest.mark.django_db
     def test_create_ignores_system_fields(
-        self, attacker_client, attacker_workspace, attacker_project, attacker_issue, victim_issue
+        self,
+        attacker_client,
+        attacker_workspace,
+        attacker_project,
+        attacker_issue,
+        victim_issue,
+        django_capture_on_commit_callbacks,
     ):
         foreign_parent = IssueComment.objects.create(
             comment_html="<p>foreign</p>",
@@ -299,7 +305,10 @@ class TestIssueCommentUpdateFields:
             workspace=victim_issue.workspace,
         )
         url = comments_url(attacker_workspace.slug, attacker_project.id, attacker_issue.id)
-        with mock.patch("plane.app.views.issue.comment.model_activity") as webhook:
+        with (
+            mock.patch("plane.app.views.issue.comment.model_activity") as webhook,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
             response = attacker_client.post(
                 url,
                 {
@@ -310,6 +319,7 @@ class TestIssueCommentUpdateFields:
                 },
                 format="json",
             )
+            webhook.delay.assert_not_called()
 
         assert response.status_code == status.HTTP_201_CREATED, (
             f"Got {response.status_code}: {getattr(response, 'data', None)!r}"

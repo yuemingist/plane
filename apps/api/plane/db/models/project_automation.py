@@ -20,6 +20,7 @@ class AutomationTrigger(models.TextChoices):
     STATE_CHANGED = "state_changed", "State changed"
     ISSUE_CREATED = "issue_created", "Work item created"
     ASSIGNEE_CHANGED = "assignee_changed", "Assignee changed"
+    COMMENT_CREATED = "comment_created", "Comment created"
 
 
 class ProjectAutomationRule(ProjectBaseModel):
@@ -51,7 +52,11 @@ class ProjectAutomationRule(ProjectBaseModel):
             models.CheckConstraint(
                 condition=Q(trigger_type=AutomationTrigger.STATE_CHANGED, trigger_state__isnull=False)
                 | Q(
-                    trigger_type__in=(AutomationTrigger.ISSUE_CREATED, AutomationTrigger.ASSIGNEE_CHANGED),
+                    trigger_type__in=(
+                        AutomationTrigger.ISSUE_CREATED,
+                        AutomationTrigger.ASSIGNEE_CHANGED,
+                        AutomationTrigger.COMMENT_CREATED,
+                    ),
                     trigger_state__isnull=True,
                 ),
                 name="automation_rule_trigger_scope",
@@ -75,10 +80,12 @@ class AutomationRun(BaseModel):
         max_length=20, choices=AutomationTrigger.choices, default=AutomationTrigger.STATE_CHANGED
     )
     created_assignee_ids = models.JSONField(null=True, blank=True)
+    event_comment_id = models.UUIDField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=AutomationRunStatus.choices, default=AutomationRunStatus.PENDING)
     actions_applied = models.JSONField(default=list)
     failure_reason = models.CharField(max_length=255, blank=True, default="")
     finished_at = models.DateTimeField(null=True, blank=True)
+    duration_ms = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "automation_runs"
@@ -86,13 +93,24 @@ class AutomationRun(BaseModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["rule", "issue"],
-                condition=Q(status=AutomationRunStatus.PENDING, deleted_at__isnull=True),
+                condition=Q(status=AutomationRunStatus.PENDING, deleted_at__isnull=True)
+                & ~Q(trigger_type=AutomationTrigger.COMMENT_CREATED),
                 name="automation_run_one_pending",
             ),
             models.UniqueConstraint(
                 fields=["rule", "issue"],
                 condition=Q(trigger_type=AutomationTrigger.ISSUE_CREATED),
                 name="automation_run_one_created",
+            ),
+            models.CheckConstraint(
+                condition=Q(trigger_type=AutomationTrigger.COMMENT_CREATED, event_comment_id__isnull=False)
+                | (~Q(trigger_type=AutomationTrigger.COMMENT_CREATED) & Q(event_comment_id__isnull=True)),
+                name="automation_run_comment_scope",
+            ),
+            models.UniqueConstraint(
+                fields=["rule", "event_comment_id"],
+                condition=Q(trigger_type=AutomationTrigger.COMMENT_CREATED),
+                name="automation_run_one_comment",
             ),
         ]
         indexes = [

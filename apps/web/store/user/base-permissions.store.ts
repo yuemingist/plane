@@ -50,6 +50,7 @@ export interface IBaseUserPermissionStore {
     projectId?: string,
     onPermissionAllowed?: () => boolean
   ) => boolean;
+  allowDirectProjectPermissions: (allowedRoles: ETempUserRole[], workspaceSlug?: string, projectId?: string) => boolean;
   // actions
   fetchUserWorkspaceInfo: (workspaceSlug: string) => Promise<IWorkspaceMemberMe>;
   leaveWorkspace: (workspaceSlug: string) => Promise<void>;
@@ -228,6 +229,27 @@ export class BaseUserPermissionStore implements IBaseUserPermissionStore {
     }
 
     return false;
+  };
+
+  /**
+   * @description Checks direct project membership role without workspace-admin elevation.
+   */
+  allowDirectProjectPermissions = (
+    allowedRoles: ETempUserRole[],
+    workspaceSlug?: string,
+    projectId?: string
+  ): boolean => {
+    const { workspaceSlug: currentWorkspaceSlug, projectId: currentProjectId } = this.store.router;
+    const slug = workspaceSlug ?? currentWorkspaceSlug;
+    const pid = projectId ?? currentProjectId;
+    if (!slug || !pid) return false;
+
+    let directRole: unknown = this.workspaceProjectsPermissions?.[slug]?.[pid];
+    if (typeof directRole === "string") {
+      directRole = parseInt(directRole, 10);
+    }
+
+    return typeof directRole === "number" && allowedRoles.includes(directRole as ETempUserRole);
   };
 
   // actions
