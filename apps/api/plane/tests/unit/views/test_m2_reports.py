@@ -114,7 +114,8 @@ def test_summary_groups_and_date_dimensions(session_client, workspace, create_us
     log = make_log(end, 200, 15)
     IssueTimeLog.objects.filter(pk=log.pk).delete()
 
-    with django_assert_num_queries(8):
+    # Legacy queries plus one bounded transaction (savepoint, set_config, release).
+    with django_assert_num_queries(11):
         response = session_client.get(
             endpoint(workspace), {"project_id": str(project.pk), "date_from": "2026-11-14", "date_to": "2026-11-16"}
         )

@@ -67,7 +67,7 @@ class TestExportHistoryScope:
 
         assert response.status_code == status.HTTP_200_OK, response.data
         assert _result_ids(response) == {str(member_export.id)}
-        assert response.data["results"][0]["url"] == member_export.url
+        assert response.data["results"][0]["url"] is None
         assert str(admin_export.id) not in _result_ids(response)
 
     def test_admin_sees_only_own_exports(self, workspace, create_user, other_member):

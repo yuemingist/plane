@@ -13,6 +13,7 @@ import pytest
 
 from plane.bgtasks.export_task import issue_export_task
 from plane.db.models import ExporterHistory, Issue, Project, ProjectMember, User, WorkspaceMember
+from plane.utils.report_exports import access_modes
 
 pytestmark = pytest.mark.unit
 
@@ -44,20 +45,28 @@ def _make_issue(name, project, author):
 
 def _exported_names(workspace, project, user):
     exporter = ExporterHistory.objects.create(
-        workspace=workspace, project=[project.id], initiated_by=user, provider="json", type="issue_exports"
+        workspace=workspace,
+        project=[project.id],
+        initiated_by=user,
+        provider="json",
+        type="issue_exports",
+        filters={
+            "plan_version": 1,
+            "timezone": "UTC",
+            "multiple": False,
+            "access_modes": access_modes(workspace.id, user.id, "issue_exports", [project.id]),
+        },
     )
-    with patch("plane.bgtasks.export_task.upload_to_s3") as upload:
-        issue_export_task(
-            provider="json",
-            workspace_id=workspace.id,
-            project_ids=[str(project.id)],
-            token_id=exporter.token,
-            multiple=False,
-            slug=workspace.slug,
-        )
+    names = set()
+
+    def capture(archive, key):
+        with zipfile.ZipFile(archive) as zf:
+            names.update(row["name"] for f in zf.namelist() for row in json.loads(zf.read(f)))
+
+    with patch("plane.bgtasks.export_task.upload_to_s3", side_effect=capture) as upload:
+        issue_export_task(str(exporter.id))
     assert upload.called, ExporterHistory.objects.get(pk=exporter.pk).reason
-    with zipfile.ZipFile(upload.call_args.args[0]) as zf:
-        return {row["name"] for f in zf.namelist() for row in json.loads(zf.read(f))}
+    return names
 
 
 @pytest.mark.django_db

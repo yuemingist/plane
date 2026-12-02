@@ -94,9 +94,14 @@ class WorkSpaceMemberViewSet(BaseViewSet):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN], level="WORKSPACE")
+    @transaction.atomic
     def partial_update(self, request, slug, pk):
-        workspace_member = WorkspaceMember.objects.select_related("member", "member__avatar_asset").get(
-            pk=pk, workspace__slug=slug, member__is_bot=False, is_active=True
+        # Share grants lock workspace memberships before project memberships.
+        # Keep the same order when a demotion changes both in one transaction.
+        workspace_member = (
+            WorkspaceMember.objects.select_related("member", "member__avatar_asset")
+            .select_for_update(of=("self",))
+            .get(pk=pk, workspace__slug=slug, member__is_bot=False, is_active=True)
         )
         if request.user.id == workspace_member.member_id:
             return Response(
@@ -127,14 +132,13 @@ class WorkSpaceMemberViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        with transaction.atomic():
-            if is_guest:
-                ProjectMember.objects.filter(
-                    workspace_id=workspace_member.workspace_id, member_id=workspace_member.member_id
-                ).update(role=ROLE.GUEST.value, updated_at=timezone.now())
-            workspace_member.role = role
-            # Write only these columns so a concurrent removal or view_props save isn't reverted.
-            workspace_member.save(update_fields=["role", "updated_at", "updated_by"])
+        if is_guest:
+            ProjectMember.objects.filter(
+                workspace_id=workspace_member.workspace_id, member_id=workspace_member.member_id
+            ).update(role=ROLE.GUEST.value, updated_at=timezone.now())
+        workspace_member.role = role
+        # Write only these columns so a concurrent removal or view_props save isn't reverted.
+        workspace_member.save(update_fields=["role", "updated_at", "updated_by"])
 
         return Response(WorkSpaceMemberSerializer(workspace_member).data, status=status.HTTP_200_OK)
 
