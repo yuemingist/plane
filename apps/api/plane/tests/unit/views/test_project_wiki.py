@@ -341,8 +341,8 @@ def test_concurrent_reverse_moves_cannot_create_a_cycle(session_client, create_u
     assert len(pages) == 2 and pages[0]["parent_id"] is None and pages[1]["parent_id"] == pages[0]["id"]
 
 
-def test_database_rejects_restricted_collections_and_bad_placement(project, create_user):
+def test_database_rejects_unknown_collection_visibility_and_bad_placement(project, create_user):
     with pytest.raises(IntegrityError), transaction.atomic():
-        PageCollection.objects.create(project=project, name="No", visibility="restricted", position=0)
+        PageCollection.objects.create(project=project, name="No", visibility="unknown", position=0)
     with pytest.raises(IntegrityError), transaction.atomic():
         Page.objects.create(workspace=project.workspace, owned_by=create_user, name="Orphan", position=0)

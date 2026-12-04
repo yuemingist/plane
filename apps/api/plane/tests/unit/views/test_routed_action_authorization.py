@@ -109,8 +109,6 @@ GUARD_REJECTED_ROUTES = frozenset(
         ("ModuleIssueViewSet", "patch", "partial_update"),
         ("ModuleIssueViewSet", "put", "update"),
         ("ModuleViewSet", "put", "update"),
-        ("NotificationViewSet", "delete", "destroy"),
-        ("NotificationViewSet", "get", "retrieve"),
         ("ProjectFavoritesViewSet", "get", "list"),
         ("ProjectViewSet", "put", "update"),
         ("UserProjectInvitationsViewset", "get", "list"),

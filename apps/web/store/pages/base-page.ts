@@ -9,7 +9,14 @@ import { action, computed, makeObservable, observable, reaction, runInAction } f
 // plane imports
 import { EPageAccess } from "@plane/constants";
 import type { ChangeHandlerPayload } from "@plane/blocks/emoji-icon-picker";
-import type { TDocumentPayload, TLogoProps, TNameDescriptionLoader, TPage } from "@plane/types";
+import type {
+  TDocumentPayload,
+  TLogoProps,
+  TNameDescriptionLoader,
+  TPage,
+  TWikiPageCapabilities,
+  TWikiSharingMode,
+} from "@plane/types";
 // plane web store
 import { ExtendedBasePage } from "@/store/pages/extended-base-page";
 import type { RootStore } from "@/store/root.store";
@@ -90,6 +97,12 @@ export class BasePage extends ExtendedBasePage implements TBasePage {
   description_html: string | undefined;
   color: string | undefined;
   label_ids: string[] | undefined;
+  wiki_label_ids: string[] | undefined;
+  collection_id: string | null | undefined;
+  parent_id: string | null | undefined;
+  sharing_mode: TWikiSharingMode | undefined;
+  content_revision: string | undefined;
+  capabilities: Partial<TWikiPageCapabilities> | undefined;
   owned_by: string | undefined;
   access: EPageAccess | undefined;
   is_favorite: boolean;
@@ -127,6 +140,12 @@ export class BasePage extends ExtendedBasePage implements TBasePage {
     this.description_html = page?.description_html || undefined;
     this.color = page?.color || undefined;
     this.label_ids = page?.label_ids || undefined;
+    this.wiki_label_ids = page?.wiki_label_ids || undefined;
+    this.collection_id = page?.collection_id ?? undefined;
+    this.parent_id = page?.parent_id ?? undefined;
+    this.sharing_mode = page?.sharing_mode || undefined;
+    this.content_revision = page?.content_revision || undefined;
+    this.capabilities = page?.capabilities || undefined;
     this.owned_by = page?.owned_by || undefined;
     this.access = page?.access || EPageAccess.PUBLIC;
     this.is_favorite = page?.is_favorite || false;
@@ -152,6 +171,12 @@ export class BasePage extends ExtendedBasePage implements TBasePage {
       description_html: observable.ref,
       color: observable.ref,
       label_ids: observable,
+      wiki_label_ids: observable,
+      collection_id: observable.ref,
+      parent_id: observable.ref,
+      sharing_mode: observable.ref,
+      content_revision: observable.ref,
+      capabilities: observable.ref,
       owned_by: observable.ref,
       access: observable.ref,
       is_favorite: observable.ref,
@@ -227,6 +252,12 @@ export class BasePage extends ExtendedBasePage implements TBasePage {
       description_html: this.description_html,
       color: this.color,
       label_ids: this.label_ids,
+      wiki_label_ids: this.wiki_label_ids,
+      collection_id: this.collection_id,
+      parent_id: this.parent_id,
+      sharing_mode: this.sharing_mode,
+      content_revision: this.content_revision,
+      capabilities: this.capabilities,
       owned_by: this.owned_by,
       access: this.access,
       logo_props: this.logo_props,
@@ -272,6 +303,7 @@ export class BasePage extends ExtendedBasePage implements TBasePage {
    */
   update = async (pageData: Partial<TPage>) => {
     const currentPage = this.asJSON;
+    const previousPage: Partial<TPage> | undefined = currentPage;
     try {
       runInAction(() => {
         Object.keys(pageData).forEach((key) => {
@@ -285,7 +317,7 @@ export class BasePage extends ExtendedBasePage implements TBasePage {
       runInAction(() => {
         Object.keys(pageData).forEach((key) => {
           const currentPageKey = key as keyof TPage;
-          set(this, key, currentPage?.[currentPageKey] || undefined);
+          set(this, key, previousPage?.[currentPageKey] || undefined);
         });
       });
       throw error;

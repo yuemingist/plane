@@ -87,7 +87,49 @@ const detectMimeTypeFromSignature = async (file: File): Promise<string> => {
  * @param {File} file
  * @returns {Promise<string>} validated and detected MIME type
  */
-const validateAndDetectFileType = async (file: File): Promise<string> => {
+const MAX_PAGE_PLAIN_TEXT_BYTES = 1024 * 1024;
+const ACTIVE_FILENAME_PARTS = new Set([
+  ...DANGEROUS_EXTENSIONS,
+  "htm",
+  "html",
+  "xhtml",
+  "svg",
+  "xml",
+  "js",
+  "mjs",
+  "css",
+]);
+
+async function isAllowedPagePlainText(file: File): Promise<boolean> {
+  if (file.size === 0 || file.size > MAX_PAGE_PLAIN_TEXT_BYTES) return false;
+  if (file.type !== "" && file.type !== "text/plain") return false;
+  const name = file.name;
+  // Only an ordinary basename. Reject decoded/encoded paths and active double extensions.
+  if (name !== name.trim() || /^\.|[\\/:*?"<>|%\p{Cc}\p{Cf}]/u.test(name)) return false;
+  const parts = name.toLowerCase().split(".");
+  if (
+    parts.length < 2 ||
+    parts.pop() !== "txt" ||
+    parts.some((part) => !part || ACTIVE_FILENAME_PARTS.has(part.trim()))
+  )
+    return false;
+
+  try {
+    // Validate all bytes of this bounded fallback, not just a potentially benign prefix.
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    // A plain-text attachment must not be executable markup/a script masked as TXT.
+    return (
+      text.trim().length > 0 &&
+      !/[^\P{Cc}\t\r\n]/u.test(text) &&
+      !/^\s*(?:<|#!)/u.test(text) &&
+      !/<\s*(?:!doctype\b|\?xml\b|\/?(?:html|head|body|script|svg|iframe|object|embed|style)\b)/iu.test(text)
+    );
+  } catch {
+    return false;
+  }
+}
+
+const validateAndDetectFileType = async (file: File, allowPagePlainText: boolean): Promise<string> => {
   // Basic filename validation
   const filenameError = validateFilename(file.name);
   if (filenameError) {
@@ -96,9 +138,11 @@ const validateAndDetectFileType = async (file: File): Promise<string> => {
 
   try {
     const signatureType = await detectMimeTypeFromSignature(file);
-    if (signatureType) {
-      return signatureType;
-    }
+    const pageTxt = allowPagePlainText && /\.txt$/iu.test(file.name);
+    // Detected binary signatures always win over the plaintext fallback. A binary
+    // disguised as .txt is rejected instead of being reclassified as plain text.
+    if (signatureType) return pageTxt ? "" : signatureType;
+    if (pageTxt && !filenameError && (await isAllowedPagePlainText(file))) return "text/plain";
   } catch (_error) {
     console.warn("Error detecting file type from signature:", _error);
   }
@@ -112,8 +156,11 @@ const validateAndDetectFileType = async (file: File): Promise<string> => {
  * @param {File} file
  * @returns {Promise<TFileMetaDataLite>} payload with file info
  */
-export const getFileMetaDataForUpload = async (file: File): Promise<TFileMetaDataLite> => {
-  const fileType = await validateAndDetectFileType(file);
+export const getFileMetaDataForUpload = async (
+  file: File,
+  { allowPagePlainText = false }: { allowPagePlainText?: boolean } = {}
+): Promise<TFileMetaDataLite> => {
+  const fileType = await validateAndDetectFileType(file, allowPagePlainText);
   return {
     name: file.name,
     size: file.size,

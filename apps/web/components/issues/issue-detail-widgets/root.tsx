@@ -7,6 +7,7 @@
 import React from "react";
 // plane imports
 import type { TIssueServiceType, TWorkItemWidgets } from "@plane/types";
+import { WorkItemPageLinks } from "@/components/pages/links/page-link-widgets";
 // local imports
 import { IssueDetailWidgetActionButtons } from "./action-buttons";
 import { IssueDetailWidgetCollapsibles } from "./issue-detail-widget-collapsibles";
@@ -52,6 +53,7 @@ export function IssueDetailWidgets(props: Props) {
           issueServiceType={issueServiceType}
           hideWidgets={hideWidgets}
         />
+        <WorkItemPageLinks workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} />
       </div>
       {renderWidgetModals && (
         <IssueDetailWidgetModals

@@ -402,6 +402,7 @@ CELERY_IMPORTS = (
     "plane.bgtasks.file_asset_task",
     "plane.bgtasks.email_notification_task",
     "plane.bgtasks.cleanup_task",
+    "plane.bgtasks.page_wave2_task",
     "plane.license.bgtasks.telemetry_metrics",
     # management tasks
     "plane.bgtasks.dummy_data_task",
@@ -487,6 +488,9 @@ LIVE_BASE_URL = os.environ.get("LIVE_BASE_URL", None)
 if LIVE_BASE_URL and not is_valid_url(LIVE_BASE_URL):
     LIVE_BASE_URL = None
 LIVE_BASE_PATH = os.environ.get("LIVE_BASE_PATH", "/live/")
+PAGE_LIVE_DEPLOYMENT = os.environ.get("PAGE_LIVE_DEPLOYMENT", "local")
+PAGE_LIVE_INTERNAL_SECRET = os.environ.get("PAGE_LIVE_INTERNAL_SECRET", "")
+PAGE_LIVE_INTERNAL_URL = os.environ.get("PAGE_LIVE_INTERNAL_URL", "")
 
 LIVE_URL = urljoin(LIVE_BASE_URL, LIVE_BASE_PATH) if LIVE_BASE_URL else None
 

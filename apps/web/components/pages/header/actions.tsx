@@ -12,10 +12,14 @@ import type { TPageInstance } from "@/store/pages/base-page";
 // local imports
 import { PageOptionsDropdown } from "../editor/toolbar";
 import { PageArchivedBadge } from "./archived-badge";
+import { PageCommentsControl } from "./comments-control";
 import { PageCopyLinkControl } from "./copy-link-control";
 import { PageFavoriteControl } from "./favorite-control";
 import { PageOfflineBadge } from "./offline-badge";
 import { PageLockControl } from "./lock-control";
+import { PageOnlinePresence } from "./presence-control";
+import { PageShareControl } from "./share-control";
+import { PageSubscriptionControl } from "./subscription-control";
 
 type Props = {
   page: TPageInstance;
@@ -27,9 +31,13 @@ export const PageHeaderActions = observer(function PageHeaderActions(props: Prop
 
   return (
     <div className="flex items-center gap-1">
+      <PageOnlinePresence page={page} />
       <PageArchivedBadge page={page} />
       <PageOfflineBadge page={page} />
       <PageLockControl page={page} />
+      <PageShareControl page={page} />
+      <PageSubscriptionControl page={page} />
+      <PageCommentsControl />
       <PageCopyLinkControl page={page} />
       <PageFavoriteControl page={page} />
       <PageOptionsDropdown page={page} storeType={storeType} />

@@ -4,4 +4,12 @@
  * See the LICENSE file for details.
  */
 
-export type TExtensions = "ai" | "collaboration-cursor" | "issue-embed" | "slash-commands" | "enter-key" | "image";
+import type { SCHEMA_V2_COMMANDS } from "@/extensions/schema-v2";
+
+export type TExtensions =
+  | "ai"
+  | "collaboration-cursor"
+  | "slash-commands"
+  | "enter-key"
+  | "image"
+  | (typeof SCHEMA_V2_COMMANDS)[number];

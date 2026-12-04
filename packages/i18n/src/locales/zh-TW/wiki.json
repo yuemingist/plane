@@ -135,5 +135,224 @@
       "page_moved": "頁面移動成功。",
       "collection_deleted": "集合已刪除。"
     }
+  },
+  "wiki_workspace": {
+    "title": "Workspace Wiki",
+    "subtitle": "Browse pages, collections, and shared documents across projects.",
+    "tabs": {
+      "all": "All",
+      "shared": "Shared",
+      "private": "Private",
+      "archived": "Archived"
+    },
+    "search_placeholder": "Search pages by title...",
+    "filter_project": "Filter by project",
+    "all_projects": "All projects",
+    "filter_collection": "Filter by collection",
+    "all_collections": "All collections",
+    "filter_labels": "Filter by labels",
+    "empty_title": "No Wiki pages found",
+    "empty_description": "Try adjusting your filters or create a page inside a project.",
+    "load_more": "Load more"
+  },
+  "wiki_labels": {
+    "manage_title": "Manage labels",
+    "view_title": "Wiki labels",
+    "name_placeholder": "Label name",
+    "color_label": "Label color",
+    "invalid_color": "Please enter a valid 6-digit hex color (e.g. #2563EB).",
+    "created": "Label created.",
+    "updated": "Label updated.",
+    "deleted": "Label deleted.",
+    "empty": "No Wiki labels yet.",
+    "add_labels": "Add labels",
+    "search_labels": "Search labels",
+    "max_per_page": "A page can have at most 20 Wiki labels."
+  },
+  "wiki_acl": {
+    "collection_visibility_label": "Visibility",
+    "visibility": {
+      "project": "Project",
+      "restricted": "Restricted",
+      "project_description": "Visible to members of this project according to their role.",
+      "restricted_description": "Only invited members and project admins can access this collection."
+    },
+    "manage_members": "Members",
+    "collection_members_title": "Members - {name}",
+    "collection_members_updated": "Collection members updated.",
+    "pending_apply": "Applying permission changes in background...",
+    "pending_timeout": "Permission update queued cleanly; please refresh shortly to see final state.",
+    "select_member": "Select project member",
+    "guest_readonly": "Project guests can only be assigned Viewer access.",
+    "role_label": "Member role",
+    "roles": {
+      "viewer": "Viewer",
+      "editor": "Editor"
+    },
+    "empty_members": "No members added yet.",
+    "share_button": "Share",
+    "share_page_title": "Share page",
+    "sharing_enabled": "Custom member sharing enabled.",
+    "sharing_members_updated": "Page sharing members updated.",
+    "inherit_mode_title": "Inheriting project access",
+    "inherit_mode_description": "Enable per-member sharing to restrict or customize who can view or edit this page.",
+    "enable_members_sharing": "Enable member list",
+    "members_mode_title": "Restricted to selected members",
+    "members_mode_description": "Only the members listed below (plus project admins) can view or edit this page.",
+    "access_revoked_title": "You no longer have access to this page",
+    "access_revoked_description": "Your permission for this page was changed or revoked.",
+    "session_unavailable_title": "Collaboration session unavailable",
+    "session_unavailable_description": "Unable to initialize realtime collaboration right now. Try again shortly.",
+    "retry_connection": "Retry",
+    "back_to_wiki": "Back to Wiki"
+  },
+  "wiki_comments": {
+    "kind": {
+      "page": "Page",
+      "inline": "Inline"
+    },
+    "state": {
+      "open": "Open",
+      "resolved": "Resolved",
+      "all": "All"
+    },
+    "orphaned_badge": "Outdated anchor",
+    "resolve": "Resolve thread",
+    "reopen": "Reopen thread",
+    "delete_thread": "Delete thread",
+    "deleted_placeholder": "[deleted comment]",
+    "view_replies": "View all {count} replies",
+    "reply_placeholder": "Write a reply...",
+    "reply": "Reply",
+    "reopen_to_reply": "Reopen this thread to add replies.",
+    "anchor_stale": "The selected text could not be anchored on the latest document.",
+    "selection_pending": "頁面仍在儲存中。請稍候再送出。",
+    "filter_state": "Filter comment threads",
+    "inline_selected": "Inline selection attached",
+    "single_block_only": "Inline comments currently support single-block text selections only. Select text inside one paragraph, heading, or list item.",
+    "inline_placeholder": "Add an inline comment...",
+    "page_placeholder": "Add a page comment...",
+    "submit": "Comment",
+    "state_conflict": "Thread state changed by someone else. Refreshed."
+  },
+  "wiki_presence": {
+    "online_count": "{count} collaborators online",
+    "viewer_badge": "Viewer"
+  },
+  "wiki_versions": {
+    "attribution_unknown": "Attribution unverified",
+    "block_only_notice": "Diff exceeded inline character budget and fell back to block-level summary.",
+    "block_summary": "Block changed ({blockId})",
+    "compare_with": "Compare with",
+    "compare_with_current": "Compare with current",
+    "comparing_summary": "Comparing saved version against head revision",
+    "current_persisted": "Current saved ({time})",
+    "diff_too_large_fallback": "Diff is too large to display (413). Showing single-version preview instead.",
+    "multiple_contributors": "Multiple contributors",
+    "no_changes": "No differences found between these revisions.",
+    "single_preview": "Single version preview",
+    "truncated_notice": "Diff output was truncated due to size limits.",
+    "untitled_legacy": "Untitled (legacy snapshot)",
+    "ops": {
+      "keep": "Unchanged",
+      "insert": "Added",
+      "delete": "Removed",
+      "update": "Modified",
+      "move": "Moved"
+    }
+  },
+  "wiki_notifications": {
+    "subscribe_button": "Subscribe",
+    "subscribed_button": "Subscribed",
+    "unsubscribe_button": "Unsubscribe",
+    "subscribed": "Subscribed to page updates.",
+    "unsubscribed": "Unsubscribed from page updates.",
+    "subscription_title": "Page notifications",
+    "subscription_description": "Get notified when content, comments, or collaborators change.",
+    "subscribers_list_title": "Subscribers ({count})",
+    "no_subscribers": "No active subscribers.",
+    "remove_subscriber": "Remove subscriber",
+    "subscriber_removed": "Subscriber removed.",
+    "filter_pages": "Page updates",
+    "aggregate_count": "{count} updates",
+    "kinds": {
+      "edited": "Page updated",
+      "comment_changed": "Comments updated",
+      "collaborator_changed": "Collaborators updated",
+      "access_granted": "Access granted to page",
+      "updated": "Page activity"
+    }
+  },
+  "wiki_export": {
+    "single_title": "Export page",
+    "batch_title": "Export {count} pages",
+    "format_label": "Format",
+    "include_children_label": "Include child sub-pages (ZIP archive)",
+    "no_assets_label": "Exclude uploaded images and attachments (recommended)",
+    "export_action": "Export",
+    "export_subtree": "Export subtree",
+    "export_selected": "Export selected ({count})",
+    "select_page": "Select {name} for export",
+    "start_export": "Start export",
+    "exporting": "Preparing export...",
+    "success": "Export downloaded.",
+    "formats": {
+      "markdown": "Markdown (.md / .zip)",
+      "html": "HTML (.html / .zip)",
+      "pdf": "PDF (.pdf / .zip)"
+    },
+    "status": {
+      "queued": "Queued for export...",
+      "processing": "Generating export package...",
+      "completed": "Download starting...",
+      "failed": "Export failed.",
+      "expired": "Export expired."
+    },
+    "errors": {
+      "conflict": "Export request conflicts with an existing job or is still processing.",
+      "expired": "This export link has expired (410). Start a new export to download.",
+      "failed": "Export job failed. Please try again.",
+      "failed_with_code": "Export failed ({code}). Please adjust options and retry.",
+      "not_found": "Export unavailable or you no longer have access to one or more pages (404).",
+      "not_ready": "Export is still processing (409). Please wait.",
+      "timeout": "Export timed out while waiting for completion.",
+      "too_many_roots": "At most {max} root pages can be exported in a single job."
+    }
+  },
+  "wiki_links": {
+    "work_items": "相關工作項目",
+    "pages": "相關頁面",
+    "empty_work_items": "目前沒有相關工作項目。",
+    "unlink": "取消關聯",
+    "sources": {
+      "manual": "手動關聯",
+      "selection": "從選取範圍建立",
+      "embed": "內嵌於內文"
+    },
+    "embed_page": "嵌入頁面",
+    "embed_work_item": "嵌入工作項目",
+    "unavailable": "參照無法使用",
+    "copy_selected_text": "複製選取的文字",
+    "scope_mismatch": "無法將選取的文字複製到此專案。請輸入標題，以在不複製原文的情況下建立工作項目。",
+    "stale_selection": "選取範圍已失效。請重新選取文字。",
+    "created_work_item": "已建立工作項目",
+    "upgrade_title": "重新整理以開啟此頁面",
+    "upgrade_description": "開啟此頁面需要較新版本的編輯器。",
+    "upgrade_version": "此頁面需要編輯器內容結構版本 {version, number}。",
+    "invalid_source": "原始碼無效，或在編輯期間已變更。"
+  },
+  "wiki_blocks": {
+    "columns": "欄",
+    "tabs": "分頁",
+    "tab_number": "分頁 {count, number}",
+    "add_column": "新增欄",
+    "remove_column": "移除欄",
+    "add_tab": "新增分頁",
+    "remove_tab": "移除分頁",
+    "rename_tab": "重新命名分頁",
+    "default_tab": "設為預設分頁",
+    "video": "影片",
+    "equation": "公式",
+    "equation_inline": "行內公式"
   }
 }

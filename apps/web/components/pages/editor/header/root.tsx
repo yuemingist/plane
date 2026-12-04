@@ -6,10 +6,13 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
+import { useParams } from "next/navigation";
 import { ReactionOutline } from "@makeplane/propel/icons";
 // plane imports
 import { EmojiPicker } from "@plane/blocks/emoji-icon-picker";
 import { cn } from "@plane/utils";
+// components
+import { PageWikiLabelsPicker } from "@/components/wiki/page-wiki-labels-picker";
 // store
 import type { TPageInstance } from "@/store/pages/base-page";
 // local imports
@@ -22,10 +25,12 @@ type Props = {
 
 export const PageEditorHeaderRoot = observer(function PageEditorHeaderRoot(props: Props) {
   const { page } = props;
+  const { workspaceSlug } = useParams();
+  const resolvedWorkspaceSlug = workspaceSlug ? String(workspaceSlug) : "";
   // states
   const [isLogoPickerOpen, setIsLogoPickerOpen] = useState(false);
   // derived values
-  const { isContentEditable, logo_props, name, updatePageLogo } = page;
+  const { isContentEditable, logo_props, name, updatePageLogo, wiki_label_ids, mutateProperties } = page;
   const isLogoSelected = !!logo_props?.in_use;
   const isTitleEmpty = !name || name.trim() === "";
 
@@ -73,6 +78,17 @@ export const PageEditorHeaderRoot = observer(function PageEditorHeaderRoot(props
         )}
       </div>
       <PageEditorHeaderLogoPicker className="flex w-full flex-shrink-0" page={page} />
+      {resolvedWorkspaceSlug && page.id && (
+        <div className="mb-3">
+          <PageWikiLabelsPicker
+            workspaceSlug={resolvedWorkspaceSlug}
+            pageId={page.id}
+            labelIds={wiki_label_ids ?? []}
+            canEdit={isContentEditable}
+            onUpdated={(nextLabelIds) => mutateProperties({ wiki_label_ids: nextLabelIds })}
+          />
+        </div>
+      )}
     </>
   );
 });

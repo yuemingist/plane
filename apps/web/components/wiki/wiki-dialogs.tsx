@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@makeplane/propel/components/dialog";
 import { useTranslation } from "@plane/i18n";
+import type { TWikiCollectionVisibility } from "@plane/types";
 import type { TWikiCollection, TWikiMovePagePayload, TWikiTreeNode } from "@/services/project/project-wiki.service";
 import { projectWikiService } from "@/services/project/project-wiki.service";
 import { getParentDisplayCandidates, getSubtreeIds } from "./project-wiki.utils";
@@ -31,10 +32,11 @@ export function CollectionNameDialog({
 }: {
   collection?: TWikiCollection;
   onClose: () => void;
-  onSubmit: (name: string) => Promise<void>;
+  onSubmit: (name: string, visibility: TWikiCollectionVisibility) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(collection?.name ?? "");
+  const [visibility, setVisibility] = useState<TWikiCollectionVisibility>(collection?.visibility ?? "project");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const trimmed = name.trim();
@@ -45,7 +47,7 @@ export function CollectionNameDialog({
     setBusy(true);
     setFailed(false);
     try {
-      await onSubmit(trimmed);
+      await onSubmit(trimmed, visibility);
       onClose();
     } catch {
       setFailed(true);
@@ -73,22 +75,41 @@ export function CollectionNameDialog({
               </DialogHeading>
             </DialogHeader>
             <DialogBody>
-              <label className="flex flex-col gap-1 text-body-sm-regular">
-                <span>{t("common.name")}</span>
-                <input
-                  className={inputClass}
-                  value={name}
-                  maxLength={255}
-                  placeholder={t(
-                    collection
-                      ? "wiki_collections.form.name_placeholder_edit"
-                      : "wiki_collections.form.name_placeholder_create"
-                  )}
-                  required
-                  disabled={busy}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
+              <div className="flex flex-col gap-3">
+                <label className="flex flex-col gap-1 text-body-sm-regular">
+                  <span>{t("common.name")}</span>
+                  <input
+                    className={inputClass}
+                    value={name}
+                    maxLength={255}
+                    placeholder={t(
+                      collection
+                        ? "wiki_collections.form.name_placeholder_edit"
+                        : "wiki_collections.form.name_placeholder_create"
+                    )}
+                    required
+                    disabled={busy}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </label>
+                {!collection && (
+                  <label className="flex flex-col gap-1 text-body-sm-regular">
+                    <span>{t("wiki_acl.collection_visibility_label")}</span>
+                    <select
+                      className={inputClass}
+                      value={visibility}
+                      disabled={busy}
+                      onChange={(event) => setVisibility(event.target.value as TWikiCollectionVisibility)}
+                    >
+                      <option value="project">{t("wiki_acl.visibility.project")}</option>
+                      <option value="restricted">{t("wiki_acl.visibility.restricted")}</option>
+                    </select>
+                    <span className="text-caption-sm-regular text-tertiary">
+                      {t(`wiki_acl.visibility.${visibility}_description`)}
+                    </span>
+                  </label>
+                )}
+              </div>
               {failed && (
                 <p role="alert" className="mt-2 text-body-sm-regular text-danger-primary">
                   {t(collection ? "wiki_collections.toasts.rename_error" : "wiki_collections.toasts.create_error")}

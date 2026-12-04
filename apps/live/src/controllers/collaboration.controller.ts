@@ -6,10 +6,11 @@
 
 import type { Hocuspocus } from "@hocuspocus/server";
 import type { Request } from "express";
-import type WebSocket from "ws";
+import type { WebSocket } from "ws";
 // plane imports
 import { Controller, WebSocket as WSDecorator } from "@plane/decorators";
 import { logger } from "@plane/logger";
+import { pageProtocol } from "@/lib/page-protocol";
 
 @Controller("/collaboration")
 export class CollaborationController {
@@ -22,8 +23,12 @@ export class CollaborationController {
 
   @WSDecorator("/")
   handleConnection(ws: WebSocket, req: Request) {
+    if (req.query.protocol === "2") {
+      pageProtocol.accept(ws, req);
+      return;
+    }
     try {
-      // Initialize the connection with Hocuspocus
+      // Legacy rooms are separate; the API refuses them in protocol-2 workspaces.
       this.hocusPocusServer.handleConnection(ws, req);
 
       // Set up error handling for the connection

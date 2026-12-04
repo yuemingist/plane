@@ -18,16 +18,21 @@ import type {
   IEditorProps,
   IEditorPropsExtended,
   TAIHandler,
+  TCommentHandler,
   TDisplayConfig,
+  TWorkItemFromSelectionHandler,
 } from "@/types";
 
 type Props = {
   aiHandler?: TAIHandler;
+  commentHandler?: TCommentHandler;
+  workItemHandler?: TWorkItemFromSelectionHandler;
   bubbleMenuEnabled: boolean;
   disabledExtensions: IEditorProps["disabledExtensions"];
   displayConfig: TDisplayConfig;
   documentLoaderClassName?: string;
   editor: Editor;
+  editable?: boolean;
   titleEditor?: Editor;
   editorContainerClassName: string;
   extendedDocumentEditorProps?: ICollaborativeDocumentEditorPropsExtended;
@@ -44,10 +49,13 @@ type Props = {
 export function PageRenderer(props: Props) {
   const {
     bubbleMenuEnabled,
+    commentHandler,
+    workItemHandler,
     disabledExtensions,
     displayConfig,
     documentLoaderClassName,
     editor,
+    editable = editor.isEditable,
     editorContainerClassName,
     extendedEditorProps,
     flaggedExtensions,
@@ -97,7 +105,7 @@ export function PageRenderer(props: Props) {
             state={state}
           >
             <EditorContentWrapper editor={editor} id={id} tabIndex={tabIndex} />
-            {editor.isEditable && !isTouchDevice && (
+            {(editable || commentHandler?.canComment || workItemHandler?.canCreateWorkItem) && !isTouchDevice && (
               <div>
                 {bubbleMenuEnabled && (
                   <EditorBubbleMenu
@@ -105,13 +113,17 @@ export function PageRenderer(props: Props) {
                     disabledExtensions={disabledExtensions}
                     extendedEditorProps={extendedEditorProps}
                     flaggedExtensions={flaggedExtensions}
+                    commentHandler={commentHandler}
+                    workItemHandler={workItemHandler}
                   />
                 )}
-                <BlockMenu
-                  editor={editor}
-                  flaggedExtensions={flaggedExtensions}
-                  disabledExtensions={disabledExtensions}
-                />
+                {editable && (
+                  <BlockMenu
+                    editor={editor}
+                    flaggedExtensions={flaggedExtensions}
+                    disabledExtensions={disabledExtensions}
+                  />
+                )}
               </div>
             )}
           </EditorContainer>

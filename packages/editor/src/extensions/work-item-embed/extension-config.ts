@@ -4,9 +4,21 @@
  * See the LICENSE file for details.
  */
 
-import { mergeAttributes, Node } from "@tiptap/core";
+import { Node } from "@tiptap/core";
+import { v4 as uuidv4 } from "uuid";
+import { sanitizeAssetId, sanitizeBlockId } from "../advanced-block-utils";
+import { opaqueEmbedAttributes, opaqueEmbedHTML } from "../opaque-embed/schema";
+import { canWriteSchemaV2 } from "../schema-v2";
 // constants
 import { CORE_EXTENSIONS } from "@/constants/extension";
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    workItemEmbed: {
+      insertOpaqueWorkItemEmbed: (props: { ref_id: string; block_id?: string | null; pos?: number }) => ReturnType;
+    };
+  }
+}
 
 export const WorkItemEmbedExtensionConfig = Node.create({
   name: CORE_EXTENSIONS.WORK_ITEM_EMBED,
@@ -16,23 +28,7 @@ export const WorkItemEmbedExtensionConfig = Node.create({
   draggable: true,
 
   addAttributes() {
-    return {
-      entity_identifier: {
-        default: undefined,
-      },
-      project_identifier: {
-        default: undefined,
-      },
-      workspace_identifier: {
-        default: undefined,
-      },
-      id: {
-        default: undefined,
-      },
-      entity_name: {
-        default: undefined,
-      },
-    };
+    return opaqueEmbedAttributes("issue");
   },
 
   parseHTML() {
@@ -43,7 +39,40 @@ export const WorkItemEmbedExtensionConfig = Node.create({
     ];
   },
 
-  renderHTML({ HTMLAttributes }) {
-    return ["issue-embed-component", mergeAttributes(HTMLAttributes)];
+  renderHTML({ node, HTMLAttributes }) {
+    return ["issue-embed-component", opaqueEmbedHTML("issue", node.attrs, HTMLAttributes), "Work item reference"];
+  },
+
+  addCommands() {
+    return {
+      insertOpaqueWorkItemEmbed:
+        ({ ref_id, block_id, pos }) =>
+        ({ commands, editor }) => {
+          if (!canWriteSchemaV2(editor) || !sanitizeAssetId(ref_id)) return false;
+          const payload = {
+            type: this.name,
+            attrs: {
+              ref_id,
+              kind: "issue" as const,
+              block_id: sanitizeBlockId(block_id) ?? uuidv4(),
+            },
+          };
+          if (typeof pos === "number") {
+            return commands.insertContentAt(pos, payload);
+          }
+          return commands.insertContent(payload);
+        },
+    };
+  },
+
+  addStorage() {
+    return {
+      markdown: {
+        serialize(state: { write: (value: string) => void }) {
+          state.write("\\[Work item\\]");
+        },
+        parse: {},
+      },
+    };
   },
 });

@@ -3,7 +3,7 @@
 # See the LICENSE file for details.
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
@@ -12,7 +12,14 @@ from rest_framework.response import Response
 from plane.app.permissions import ROLE
 from plane.app.serializers.wiki import CollectionInput, CollectionOrderInput, PageMoveInput, TreeQuery, WikiPageInput
 from plane.app.views.base import BaseAPIView
-from plane.db.models import Page, PageCollection, ProjectPage
+from plane.db.models import Page, PageAccessFence, PageCollection, PageCollectionMember, ProjectPage
+from plane.utils.page_access_fence import (
+    PageFenceError,
+    begin_access_change,
+    registry_lock,
+    response_for_change,
+    workspace_fence,
+)
 from plane.utils.page_policy import ROLE_EDITOR, accessible_pages, active_page_project_members
 from plane.utils.wiki_tree import (
     MAX_TREE_NODES,
@@ -56,12 +63,27 @@ class WikiBase(BaseAPIView):
 
     def start_structure_write(self, *, admin_only=False):
         self.check_writer(admin_only=admin_only)
+        fence = workspace_fence(self.workspace_slug)
+        if fence and fence.protocol_enabled:
+            registry_lock()
+            fence = type(fence).objects.select_for_update().get(pk=fence.pk)
+            if fence.pending_operation:
+                raise PageFenceError(503, "page_acl_pending")
         lock_wiki_project(self.workspace_slug, self.project_id)
         self.load_member()
         self.check_writer(admin_only=admin_only)
 
     def collections(self, *, only_visible=True):
-        collections = PageCollection.objects.filter(project=self.project, workspace_id=self.project.workspace_id)
+        fence = PageAccessFence.objects.filter(workspace_id=self.project.workspace_id)
+        collections = PageCollection.objects.filter(
+            project=self.project, workspace_id=self.project.workspace_id
+        ).filter(
+            ~Exists(fence.filter(pending_operation__isnull=False)),
+            Q(visibility=PageCollection.PROJECT) | Exists(fence.filter(restricted_enabled=True)),
+        )
+        if only_visible and self.role != ROLE.ADMIN.value:
+            grants = PageCollectionMember.objects.filter(collection_id=OuterRef("pk"), project_member=self.member)
+            collections = collections.filter(Q(visibility=PageCollection.PROJECT) | Exists(grants))
         if only_visible and self.role == ROLE.GUEST.value and not self.project.guest_view_all_features:
             owned = accessible_pages(self.request.user, project_id=self.project_id).filter(
                 collection_id=OuterRef("pk"), owned_by=self.request.user, archived_at__isnull=True
@@ -78,8 +100,22 @@ class WikiBase(BaseAPIView):
             "name": collection.name,
             "position": collection.position if position is None else position,
             "visibility": collection.visibility,
-            "capabilities": {"can_edit": self.role in ROLE_EDITOR, "can_manage": self.role == ROLE.ADMIN.value},
+            "capabilities": {
+                "can_edit": self.can_edit_collection(collection),
+                "can_manage": self.role == ROLE.ADMIN.value,
+            },
         }
+
+    def can_edit_collection(self, collection):
+        return self.role == ROLE.ADMIN.value or (
+            self.role == ROLE.MEMBER.value
+            and (
+                collection.visibility == PageCollection.PROJECT
+                or PageCollectionMember.objects.filter(
+                    collection=collection, project_member=self.member, role="editor"
+                ).exists()
+            )
+        )
 
     def collection_list(self):
         return [self.collection_data(item, position=index) for index, item in enumerate(self.collections())]
@@ -119,6 +155,10 @@ class WikiCollectionList(WikiBase):
         self.start_structure_write(admin_only=True)
         serializer = CollectionInput(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if serializer.validated_data["visibility"] == PageCollection.RESTRICTED:
+            fence = workspace_fence(self.workspace_slug)
+            if not fence or not fence.restricted_enabled:
+                raise invalid_tree("wiki_visibility_unsupported", "Restricted collections are not available.")
         position = self.collections(only_visible=False).count()
         item = PageCollection(project=self.project, position=position, **serializer.validated_data)
         item.save(created_by_id=request.user.id)
@@ -196,6 +236,8 @@ class WikiPageCreate(WikiBase):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         collection = self.collection(data["collection_id"])
+        if not self.can_edit_collection(collection):
+            raise PermissionDenied("This collection cannot be edited.")
         parent_id = data["parent_id"]
         if parent_id is not None and self.writable_page(parent_id).collection_id != collection.pk:
             raise invalid_tree("wiki_parent_scope", "The parent must be in the target collection.")
@@ -241,6 +283,12 @@ class WikiPageMove(WikiBase):
         changing_collection = page.collection_id != target.pk
         if changing_collection:
             self.check_writer(admin_only=True)
+            if (
+                page.sharing_mode != "inherit"
+                or (page.collection and page.collection.visibility == PageCollection.RESTRICTED)
+                or (page.collection_id and target.visibility == PageCollection.RESTRICTED)
+            ):
+                raise WikiConflict("wiki_page_scope", "Moving this page would change its audience.")
         if page.collection_id is None and not legacy_wiki_roots(self.visible_pages()).filter(pk=page.pk).exists():
             raise WikiConflict("wiki_page_scope", "Only eligible single-project legacy root pages can be added.")
 
@@ -269,6 +317,21 @@ class WikiPageMove(WikiBase):
         if editable != len(depths):
             raise PermissionDenied("The whole subtree must be editable to move it.")
 
+        if changing_collection and target.visibility == PageCollection.RESTRICTED:
+            operation = begin_access_change(
+                page.workspace_id,
+                request.user.pk,
+                "wiki_move",
+                {
+                    "page_id": str(page.pk),
+                    "target_id": str(target.pk),
+                    "parent_id": str(parent_id) if parent_id else None,
+                    "before_id": str(before_id) if before_id else None,
+                },
+            )
+            if not operation:
+                raise PageFenceError(503, "page_access_unavailable")
+            return response_for_change(operation)
         move_tree_subtree(
             page=page,
             target_collection=target,

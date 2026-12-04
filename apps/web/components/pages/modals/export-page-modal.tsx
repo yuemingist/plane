@@ -27,6 +27,7 @@ import { Select, SelectDropdownPlacementContext } from "@plane/blocks/select";
 import { setToast } from "@plane/blocks/toast";
 // components
 import { PDFDocument } from "@/components/editor/pdf";
+import { WikiExportModal } from "@/components/wiki/wiki-export-modal";
 // hooks
 import { useParseEditorContent } from "@/hooks/use-parse-editor-content";
 
@@ -34,6 +35,7 @@ type Props = {
   editorRef: EditorRefApi | null;
   isOpen: boolean;
   onClose: () => void;
+  pageId?: string;
   pageTitle: string;
 };
 
@@ -114,12 +116,36 @@ const defaultValues: TFormValues = {
   content_variety: "everything",
 };
 
+const initiateDownload = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+};
+
 export function ExportPageModal(props: Props) {
-  const { editorRef, isOpen, onClose, pageTitle } = props;
+  const { editorRef, isOpen, onClose, pageId, pageTitle } = props;
   // states
   const [isExporting, setIsExporting] = useState(false);
   // params
   const { workspaceSlug, projectId } = useParams();
+
+  // C03 async export for workspace/project Wiki pages (Protocol 2 does not bypass ACL via /live/pdf-export/)
+  if (pageId && workspaceSlug) {
+    return (
+      <WikiExportModal
+        isOpen={isOpen}
+        onClose={onClose}
+        workspaceSlug={workspaceSlug}
+        pageIds={[pageId]}
+        title={pageTitle}
+      />
+    );
+  }
   // form info
   const { control, reset, watch } = useForm<TFormValues>({
     defaultValues,
@@ -144,17 +170,6 @@ export function ExportPageModal(props: Props) {
     setTimeout(() => {
       reset();
     }, 300);
-  };
-
-  const initiateDownload = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 1000);
   };
 
   // handle export as a PDF

@@ -96,6 +96,7 @@ export class ProjectPage extends BasePage implements TProjectPage {
    * @description returns true if the current logged in user can access the page
    */
   get canCurrentUserAccessPage() {
+    if (this.capabilities?.can_read !== undefined) return this.capabilities.can_read;
     const isPagePublic = this.access === EPageAccess.PUBLIC;
     return isPagePublic || this.isCurrentUserOwner;
   }
@@ -104,6 +105,7 @@ export class ProjectPage extends BasePage implements TProjectPage {
    * @description returns true if the current logged in user can edit the page
    */
   get canCurrentUserEditPage() {
+    if (this.capabilities?.can_edit !== undefined) return this.capabilities.can_edit;
     const highestRole = this.getHighestRoleAcrossProjects();
     const isPagePublic = this.access === EPageAccess.PUBLIC;
     return (
@@ -132,6 +134,7 @@ export class ProjectPage extends BasePage implements TProjectPage {
    * @description returns true if the current logged in user can change the access of the page
    */
   get canCurrentUserChangeAccess() {
+    if (this.collection_id || this.sharing_mode === "members") return false;
     const highestRole = this.getHighestRoleAcrossProjects();
     return this.isCurrentUserOwner || highestRole === EUserPermissions.ADMIN;
   }
@@ -172,11 +175,15 @@ export class ProjectPage extends BasePage implements TProjectPage {
    * @description returns true if the page can be edited
    */
   get isContentEditable() {
+    const isArchived = this.archived_at;
+    const isLocked = this.is_locked;
+    if (this.capabilities?.can_edit !== undefined) {
+      return !isArchived && !isLocked && this.capabilities.can_edit;
+    }
+
     const highestRole = this.getHighestRoleAcrossProjects();
     const isOwner = this.isCurrentUserOwner;
     const isPublic = this.access === EPageAccess.PUBLIC;
-    const isArchived = this.archived_at;
-    const isLocked = this.is_locked;
 
     return (
       !isArchived && !isLocked && (isOwner || (isPublic && !!highestRole && highestRole >= EUserPermissions.MEMBER))

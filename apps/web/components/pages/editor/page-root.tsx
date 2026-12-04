@@ -6,15 +6,32 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
+import useSWR from "swr";
 // plane imports
-import type { CollaborationState, EditorRefApi } from "@plane/editor";
+import type {
+  CollaborationState,
+  EditorRefApi,
+  TInlineCommentCaptureResult,
+  TInlineCommentHighlightItem,
+} from "@plane/editor";
+import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
-import type { TDocumentPayload, TPage, TPageVersion, TWebhookConnectionQueryParams } from "@plane/types";
+import type {
+  TDocumentPayload,
+  TPage,
+  TPageCommentThread,
+  TPageVersion,
+  TWebhookConnectionQueryParams,
+  TWikiCursorPage,
+} from "@plane/types";
 // hooks
+import { useUserPermissions } from "@/hooks/store/user";
 import { usePageFallback } from "@/hooks/use-page-fallback";
 import type { PageUpdateHandler, TCustomEventHandlers } from "@/hooks/use-realtime-page-events";
 import { usePagesPaneExtensions, useExtendedEditorProps } from "@/hooks/pages";
 import type { EPageStoreType } from "@/hooks/store";
+// services
+import { workspaceWikiService } from "@/services/wiki/workspace-wiki.service";
 // store
 import type { TPageInstance } from "@/store/pages/base-page";
 // ui
@@ -64,61 +81,142 @@ export const PageRoot = observer(function PageRoot(props: TPageRootProps) {
   const [editorReady, setEditorReady] = useState(false);
   const [collaborationState, setCollaborationState] = useState<CollaborationState | null>(null);
   const [showContentTooLargeBanner, setShowContentTooLargeBanner] = useState(false);
+  const [isAccessRevoked, setIsAccessRevoked] = useState(false);
+  const [pendingInlineCapture, setPendingInlineCapture] = useState<TInlineCommentCaptureResult | null>(null);
+  const [activeCommentThreadId, setActiveCommentThreadId] = useState<string | null>(null);
   // translation
   const { t } = useTranslation();
+  const { allowPermissions } = useUserPermissions();
   // refs
   const editorRef = useRef<EditorRefApi>(null);
   // derived values
   const {
+    id: pageId,
     isContentEditable,
     editor: { setEditorRef },
   } = page;
-  // page fallback
+
+  const isGuest =
+    !allowPermissions(
+      [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+      EUserPermissionsLevel.PROJECT,
+      workspaceSlug,
+      projectId
+    ) && allowPermissions([EUserPermissions.GUEST], EUserPermissionsLevel.PROJECT, workspaceSlug, projectId);
+  const canComment = page.capabilities?.can_comment ?? (!isGuest && !page.archived_at);
+
+  useEffect(() => {
+    setIsAccessRevoked(false);
+    setPendingInlineCapture(null);
+    setActiveCommentThreadId(null);
+  }, [pageId]);
+
+  const isSchemaUpgradeRequired =
+    collaborationState?.stage.kind === "disconnected" &&
+    collaborationState.stage.error.type === "schema-upgrade-required";
+  const isReauthorizing = collaborationState?.stage.kind === "reauthorizing";
+  const hidePagePanes = isAccessRevoked || isSchemaUpgradeRequired || isReauthorizing;
+
+  useEffect(() => {
+    if (hidePagePanes) {
+      setPendingInlineCapture(null);
+      setActiveCommentThreadId(null);
+    }
+  }, [hidePagePanes]);
+
+  // Protocol 2 disables legacy REST 10s fallback polling, especially when revoked or re-checking
   const { isFetchingFallbackBinary } = usePageFallback({
     editorRef,
     fetchPageDescription: handlers.fetchDescriptionBinary,
     page,
     collaborationState,
     updatePageDescription: handlers.updateDescription,
+    protocol: 2,
+    isFallbackDisabled: isAccessRevoked || Boolean(collaborationState?.isTerminalRevoked) || isSchemaUpgradeRequired,
   });
 
   const handleEditorReady = useCallback(
     (status: boolean) => {
       setEditorReady(status);
-      if (editorRef.current && !page.editor.editorRef) {
-        setEditorRef(editorRef.current);
-      }
+      setEditorRef(status ? editorRef.current : null);
     },
-    [page.editor.editorRef, setEditorRef]
+    [setEditorRef]
   );
 
-  useEffect(() => {
-    const timer = setTimeout(() => setEditorRef(editorRef.current), 0);
-    return () => clearTimeout(timer);
-  }, [isContentEditable, setEditorRef]);
+  const handleClearPendingInlineCapture = useCallback(() => {
+    setPendingInlineCapture(null);
+  }, []);
 
   // Get extensions and navigation logic from hook
   const {
     editorExtensionHandlers,
     navigationPaneExtensions,
     handleOpenNavigationPane,
+    handleOpenCommentsPane,
     handleCloseNavigationPane,
     isNavigationPaneOpen,
   } = usePagesPaneExtensions({
     page,
     editorRef,
+    workspaceSlug,
+    canComment,
+    isRevoked: isAccessRevoked,
+    pendingInlineCapture,
+    onClearPendingInlineCapture: handleClearPendingInlineCapture,
+    activeThreadId: activeCommentThreadId,
+    onSelectThreadId: setActiveCommentThreadId,
   });
+
+  // Sync open inline comment decorations even while comments pane is collapsed
+  const { data: openThreadsPage } = useSWR<TWikiCursorPage<TPageCommentThread>>(
+    workspaceSlug && pageId && !hidePagePanes ? ["PAGE_COMMENT_THREADS", workspaceSlug, pageId, "open"] : null,
+    () => workspaceWikiService.listCommentThreads(workspaceSlug, pageId!, { state: "open" })
+  );
+
+  useEffect(() => {
+    if (!editorRef.current || !editorReady) return;
+    if (isAccessRevoked) {
+      editorRef.current.setInlineCommentHighlights?.([]);
+      editorRef.current.setActiveInlineCommentThread?.(null);
+      return;
+    }
+    const items: TInlineCommentHighlightItem[] = (openThreadsPage?.results ?? [])
+      .filter(
+        (item): item is TPageCommentThread & { anchor: NonNullable<TPageCommentThread["anchor"]> } =>
+          item.kind === "inline" && Boolean(item.anchor)
+      )
+      .map((item) => ({
+        id: item.id,
+        state: item.state,
+        anchor: item.anchor,
+      }));
+    editorRef.current.setInlineCommentHighlights?.(items);
+  }, [openThreadsPage?.results, editorReady, isAccessRevoked]);
+
+  const handleAddInlineComment = useCallback(
+    (capture: TInlineCommentCaptureResult) => {
+      setPendingInlineCapture(capture);
+      handleOpenCommentsPane();
+    },
+    [handleOpenCommentsPane]
+  );
+
+  const handleInlineThreadClick = useCallback(
+    (threadId: string) => {
+      setActiveCommentThreadId(threadId);
+      handleOpenCommentsPane();
+    },
+    [handleOpenCommentsPane]
+  );
 
   // Type-safe error handler for content too large errors
   const errorHandler: PageUpdateHandler<"error"> = (params) => {
     const { data } = params;
 
-    // Check if it's content too large error
     if (data.error_code === "content_too_large") {
       setShowContentTooLargeBanner(true);
     }
 
-    // Call original error handler if exists
     customRealtimeEventHandlers?.error?.(params);
   };
 
@@ -159,11 +257,13 @@ export const PageRoot = observer(function PageRoot(props: TPageRootProps) {
       <div className="flex size-full flex-col overflow-hidden">
         <PageVersionsOverlay
           editorComponent={PagesVersionEditor}
+          fetchAllVersions={handlers.fetchAllVersions}
           fetchVersionDetails={handlers.fetchVersionDetails}
           handleRestore={handleRestoreVersion}
-          pageId={page.id ?? ""}
-          restoreEnabled={isContentEditable}
+          pageId={pageId ?? ""}
+          restoreEnabled={isContentEditable && !hidePagePanes}
           storeType={storeType}
+          workspaceSlug={workspaceSlug}
         />
         {showContentTooLargeBanner && (
           <Banner placement="page" variant="warning" title={t("page_content_limit_banner.message")} />
@@ -176,6 +276,7 @@ export const PageRoot = observer(function PageRoot(props: TPageRootProps) {
             page={page}
           />
           <PageEditorBody
+            key={pageId}
             config={config}
             customRealtimeEventHandlers={mergedCustomEventHandlers}
             editorReady={editorReady}
@@ -192,20 +293,26 @@ export const PageRoot = observer(function PageRoot(props: TPageRootProps) {
             extendedEditorProps={extendedEditorProps}
             isFetchingFallbackBinary={isFetchingFallbackBinary}
             onCollaborationStateChange={setCollaborationState}
+            canComment={canComment}
+            onAddInlineComment={handleAddInlineComment}
+            onInlineThreadClick={handleInlineThreadClick}
+            onAccessRevokedChange={setIsAccessRevoked}
           />
         </div>
       </div>
-      <PageNavigationPaneRoot
-        storeType={storeType}
-        handleClose={handleCloseNavigationPane}
-        isNavigationPaneOpen={isNavigationPaneOpen}
-        page={page}
-        versionHistory={{
-          fetchAllVersions: handlers.fetchAllVersions,
-          fetchVersionDetails: handlers.fetchVersionDetails,
-        }}
-        extensions={navigationPaneExtensions}
-      />
+      {!hidePagePanes && (
+        <PageNavigationPaneRoot
+          storeType={storeType}
+          handleClose={handleCloseNavigationPane}
+          isNavigationPaneOpen={isNavigationPaneOpen}
+          page={page}
+          versionHistory={{
+            fetchAllVersions: handlers.fetchAllVersions,
+            fetchVersionDetails: handlers.fetchVersionDetails,
+          }}
+          extensions={navigationPaneExtensions}
+        />
+      )}
     </div>
   );
 });

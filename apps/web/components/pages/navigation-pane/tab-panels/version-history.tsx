@@ -26,7 +26,7 @@ import { useQueryParams } from "@/hooks/use-query-params";
 // store
 import type { TPageInstance } from "@/store/pages/base-page";
 // local imports
-import { PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM } from "..";
+import { PAGE_NAVIGATION_PANE_VERSION_DIFF_HEAD_PARAM, PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM } from "..";
 
 type Props = {
   handleClose: () => void;
@@ -42,6 +42,7 @@ type TVersionGroup = {
 
 type VersionRowProps = {
   href: string;
+  compareHref?: string;
   isActive: boolean;
   version?: TPageVersion;
 };
@@ -55,42 +56,61 @@ const getStartOfDay = (value: Date | string) => {
 };
 
 const VersionRow = observer(function VersionRow(props: VersionRowProps) {
-  const { href, isActive, version } = props;
+  const { href, compareHref, isActive, version } = props;
   // store hooks
   const { getUserDetails } = useMember();
   // translation
   const { t } = useTranslation();
   // derived values
   const versionCreator = version ? getUserDetails(version.owned_by) : undefined;
+  const actorName = version?.saved_by?.name ?? versionCreator?.display_name ?? t("common.deactivated_user");
+  const actorAvatar = version?.saved_by?.avatar_url ?? versionCreator?.avatar_url ?? "";
+  const contributors = version?.contributors ?? [];
 
   return (
     <li>
-      <Link
-        href={href}
+      <div
         className={cn("flex flex-col gap-1 rounded-md p-1.5 transition-colors", {
           "bg-layer-transparent-selected": isActive,
           "hover:bg-layer-transparent-hover": !isActive,
         })}
       >
-        <p className="text-body-sm-medium text-primary">
-          {version
-            ? `${renderFormattedDate(version.last_saved_at)}, ${renderFormattedTime(version.last_saved_at)}`
-            : t("page_navigation_pane.tabs.info.version_history.current_version")}
-        </p>
-        {version && (
-          <span className="flex items-center gap-1">
-            <Avatar
-              alt={versionCreator?.display_name}
-              fallback={versionCreator?.display_name?.[0]?.toUpperCase()}
-              size="2xs"
-              src={getFileURL(versionCreator?.avatar_url ?? "")}
-            />
-            <span className="truncate text-caption-sm-regular text-secondary">
-              {versionCreator?.display_name ?? t("common.deactivated_user")}
-            </span>
-          </span>
+        <Link href={href} className="flex flex-col gap-1">
+          <p className="text-body-sm-medium text-primary">
+            {version
+              ? `${renderFormattedDate(version.last_saved_at)}, ${renderFormattedTime(version.last_saved_at)}`
+              : t("page_navigation_pane.tabs.info.version_history.current_version")}
+          </p>
+          {version && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="flex items-center gap-1">
+                <Avatar
+                  alt={actorName}
+                  fallback={actorName?.[0]?.toUpperCase()}
+                  size="2xs"
+                  src={getFileURL(actorAvatar)}
+                />
+                <span className="truncate text-caption-sm-regular text-secondary">{actorName}</span>
+              </span>
+              {contributors.length > 1 && (
+                <span className="rounded bg-layer-2 px-1 py-0.5 text-[10px] text-tertiary">
+                  {t("wiki_versions.multiple_contributors")}
+                </span>
+              )}
+              {version.attribution_state === "legacy_unknown" && (
+                <span className="rounded bg-layer-2 px-1 py-0.5 text-[10px] text-tertiary">
+                  {t("wiki_versions.attribution_unknown")}
+                </span>
+              )}
+            </div>
+          )}
+        </Link>
+        {version && compareHref && (
+          <Link href={compareHref} className="w-fit text-caption-sm-medium text-accent-primary hover:underline">
+            {t("wiki_versions.compare_with_current")}
+          </Link>
         )}
-      </Link>
+      </div>
     </li>
   );
 });
@@ -117,10 +137,18 @@ export const PageNavigationPaneVersionHistoryPanel = observer(function PageNavig
   } = useSWR(id ? `PAGE_VERSIONS_LIST_${id}` : null, id ? () => versionHistory.fetchAllVersions(id) : null);
 
   const getVersionLink = useCallback(
-    (versionID?: string) =>
+    (versionID?: string, diffHead?: string) =>
       versionID
-        ? updateQueryParams({ paramsToAdd: { [PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM]: versionID } })
-        : updateQueryParams({ paramsToRemove: [PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM] }),
+        ? updateQueryParams({
+            paramsToAdd: {
+              [PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM]: versionID,
+              ...(diffHead ? { [PAGE_NAVIGATION_PANE_VERSION_DIFF_HEAD_PARAM]: diffHead } : {}),
+            },
+            ...(!diffHead ? { paramsToRemove: [PAGE_NAVIGATION_PANE_VERSION_DIFF_HEAD_PARAM] } : {}),
+          })
+        : updateQueryParams({
+            paramsToRemove: [PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM, PAGE_NAVIGATION_PANE_VERSION_DIFF_HEAD_PARAM],
+          }),
     [updateQueryParams]
   );
 
@@ -192,6 +220,7 @@ export const PageNavigationPaneVersionHistoryPanel = observer(function PageNavig
                   <VersionRow
                     key={version.id}
                     href={getVersionLink(version.id)}
+                    compareHref={getVersionLink(version.id, "current")}
                     isActive={activeVersion === version.id}
                     version={version}
                   />

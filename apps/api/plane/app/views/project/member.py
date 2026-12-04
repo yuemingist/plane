@@ -5,7 +5,9 @@
 # Third Party imports
 from rest_framework.response import Response
 from rest_framework import status
+from django.db import transaction
 from django.db.models import Min
+from plane.utils.page_access_fence import PageFenceError, begin_access_change, lock_transition, response_for_change
 
 # Module imports
 from .base import BaseViewSet, BaseAPIView
@@ -220,7 +222,9 @@ class ProjectMemberViewSet(BaseViewSet):
 
     # Only project admins (or workspace admins in the project) may edit membership rows
     @allow_permission([ROLE.ADMIN])
+    @transaction.atomic
     def partial_update(self, request, slug, project_id, pk):
+        fence = lock_transition(slug) if {"role", "is_active"} & request.data.keys() else None
         project_member = ProjectMember.objects.get(pk=pk, workspace__slug=slug, project_id=project_id, is_active=True)
 
         # Personal fields can only be changed by the member who owns them
@@ -307,6 +311,25 @@ class ProjectMemberViewSet(BaseViewSet):
         serializer = ProjectMemberSerializer(project_member, data=request.data, partial=True)
 
         if serializer.is_valid():
+            changes = {
+                key: serializer.validated_data[key] for key in ("role", "is_active") if key in serializer.validated_data
+            }
+            if fence and (
+                changes.get("role", project_member.role) < project_member.role or changes.get("is_active") is False
+            ):
+                if set(request.data) - {"role", "is_active"}:
+                    raise PageFenceError(409, "page_acl_requires_separate_change")
+                return response_for_change(
+                    begin_access_change(
+                        fence.workspace_id,
+                        request.user.pk,
+                        "project_member",
+                        {
+                            "member_id": str(project_member.pk),
+                            "changes": changes,
+                        },
+                    )
+                )
             serializer.save()
             return Response(
                 _without_personal_fields(serializer.data, project_member, request.user), status=status.HTTP_200_OK
@@ -314,7 +337,9 @@ class ProjectMemberViewSet(BaseViewSet):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @allow_permission([ROLE.ADMIN])
+    @transaction.atomic
     def destroy(self, request, slug, project_id, pk):
+        fence = lock_transition(slug)
         project_member = ProjectMember.objects.get(
             workspace__slug=slug,
             project_id=project_id,
@@ -342,12 +367,12 @@ class ProjectMemberViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        project_member.is_active = False
-        project_member.save()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return self.deactivate(fence, project_member, request.user)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
+    @transaction.atomic
     def leave(self, request, slug, project_id):
+        fence = lock_transition(slug)
         project_member = ProjectMember.objects.get(
             workspace__slug=slug,
             project_id=project_id,
@@ -369,7 +394,22 @@ class ProjectMemberViewSet(BaseViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # Deactivate the user
+        return self.deactivate(fence, project_member, request.user)
+
+    @staticmethod
+    def deactivate(fence, project_member, actor):
+        if fence:
+            return response_for_change(
+                begin_access_change(
+                    fence.workspace_id,
+                    actor.pk,
+                    "project_member",
+                    {
+                        "member_id": str(project_member.pk),
+                        "changes": {"is_active": False},
+                    },
+                )
+            )
         project_member.is_active = False
         project_member.save()
         return Response(status=status.HTTP_204_NO_CONTENT)

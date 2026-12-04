@@ -18,6 +18,7 @@ from drf_spectacular.utils import OpenApiExample, OpenApiRequest
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from plane.settings.storage import S3Storage
 from plane.utils.path_validator import sanitize_filename
+from plane.utils.page_asset_access import fenced_page_asset
 from plane.db.models import FileAsset, Project, ProjectMember, User, Workspace
 from plane.app.permissions import WorkspaceUserPermission
 from plane.api.views.base import BaseAPIView
@@ -437,6 +438,9 @@ class GenericAssetEndpoint(BaseAPIView):
 
             # Get the asset
             asset = FileAsset.objects.get(id=asset_id, workspace_id=workspace.id, is_deleted=False)
+            if fenced_page_asset(asset):
+                # The public API must never mint a bearer S3 URL for this entity.
+                return Response({"error": "Asset not found"}, status=status.HTTP_404_NOT_FOUND)
 
             # A project-bound asset requires active membership of its project.
             if not asset.is_project_accessible_to(request.user):

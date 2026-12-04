@@ -11,6 +11,11 @@ export enum ENotificationTab {
   MENTIONS = "mentions",
 }
 
+export enum ENotificationEntityFilter {
+  ALL = "all",
+  PAGE = "page",
+}
+
 export enum ENotificationFilterType {
   CREATED = "created",
   ASSIGNED = "assigned",

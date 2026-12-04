@@ -8,13 +8,13 @@ import type { Server as HttpServer } from "http";
 import type { Hocuspocus } from "@hocuspocus/server";
 import compression from "compression";
 import cors from "cors";
-import type { Express, Request, Response, Router } from "express";
+import type { Express, NextFunction, Request, Response, Router } from "express";
 import express from "express";
 import expressWs from "express-ws";
 import helmet from "helmet";
 // plane imports
 import { registerController } from "@plane/decorators";
-import { logger, loggerMiddleware } from "@plane/logger";
+import { logger } from "@plane/logger";
 // controllers
 import { CONTROLLERS } from "@/controllers";
 // env
@@ -22,6 +22,8 @@ import { env } from "@/env";
 // hocuspocus server
 import { HocusPocusServerManager } from "@/hocuspocus";
 import { drainCollaborationServer, withinShutdownDeadline } from "@/lib/drain-server";
+import { pageProtocol } from "@/lib/page-protocol";
+import { pageExportRenderer } from "@/lib/page-export";
 // redis
 import { redisManager } from "@/redis";
 
@@ -36,7 +38,21 @@ export class Server {
 
   constructor() {
     this.app = express();
-    expressWs(this.app);
+    expressWs(this.app, undefined, { wsOptions: { maxPayload: 16 * 1024 * 1024, perMessageDeflate: false } });
+    this.app.post(
+      `${env.LIVE_BASE_PATH.replace(/\/$/u, "")}/internal/page-selection/`,
+      express.raw({ type: "application/json", limit: "15mb" }),
+      (req, res) => {
+        void pageProtocol.resolveSelection(req, res);
+      }
+    );
+    this.app.post(
+      `${env.LIVE_BASE_PATH.replace(/\/$/u, "")}/internal/page-export/`,
+      express.raw({ type: "application/json", limit: "32mb" }),
+      (req, res) => {
+        void pageExportRenderer(req, res);
+      }
+    );
     this.setupMiddleware();
     this.router = express.Router();
     this.app.set("port", env.PORT || 3000);
@@ -50,6 +66,7 @@ export class Server {
       const manager = HocusPocusServerManager.getInstance();
       this.hocuspocusServer = await manager.initialize();
       logger.info("SERVER: HocusPocus setup completed");
+      await pageProtocol.start();
       this.setupRoutes(this.hocuspocusServer);
       this.setupNotFoundHandler();
     } catch (error) {
@@ -63,8 +80,19 @@ export class Server {
     this.app.use(helmet());
     // Middleware for response compression
     this.app.use(compression({ level: env.COMPRESSION_LEVEL, threshold: env.COMPRESSION_THRESHOLD }));
-    // Logging middleware
-    this.app.use(loggerMiddleware);
+    // Page collaboration and renderer requests carry sensitive cookies/signatures. Only log fixed route metadata.
+    this.app.use((request: Request, response: Response, next: NextFunction) => {
+      const start = performance.now();
+      response.once("finish", () => {
+        logger.info("Live HTTP request", {
+          method: request.method,
+          route: typeof request.route?.path === "string" ? request.route.path : "unmatched",
+          status: response.statusCode,
+          duration_ms: Math.round(performance.now() - start),
+        });
+      });
+      next();
+    });
     // Body parsing middleware
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
@@ -123,6 +151,7 @@ export class Server {
         const [httpError] = await Promise.all([
           httpClosed,
           this.hocuspocusServer ? drainCollaborationServer(this.hocuspocusServer, remainingMs()) : Promise.resolve(),
+          pageProtocol.stop(),
         ]);
         if (httpError) logger.error("SERVER: HTTP server close failed during shutdown:", httpError);
       }, SHUTDOWN_TIMEOUT_MS);

@@ -13,7 +13,8 @@ import type { NodeViewProps as TNodeViewProps } from "@tiptap/react";
 import type { TCustomComponentsMetaData } from "@plane/utils";
 // extension types
 import type { TTextAlign } from "@/extensions";
-// plane editor imports
+import type { TInlineCommentHighlightItem } from "@/extensions/inline-comment-highlight";
+import type { TInlineCommentAnchorInput, TInlineCommentCaptureResult } from "@/helpers/inline-comment-anchor";
 import type {
   IEditorPropsExtended,
   TExtendedEditorCommands,
@@ -63,7 +64,14 @@ export type TEditorCommands =
   | "background-color"
   | "text-align"
   | "callout"
+  | "columns"
+  | "tabs"
   | "attachment"
+  | "video"
+  | "mermaid"
+  | "equation"
+  | "equation-inline"
+  | "page-embed"
   | "emoji"
   | "external-embed"
   | TExtendedEditorCommands;
@@ -73,6 +81,9 @@ export type TCommandExtraProps = {
     savedSelection: Selection | null;
   };
   attachment: {
+    savedSelection: Selection | null;
+  };
+  video: {
     savedSelection: Selection | null;
   };
   "text-color": {
@@ -145,6 +156,12 @@ export type CoreEditorRefApi = {
   setFocusAtPosition: (position: number) => void;
   setProviderDocument: (value: Uint8Array) => void;
   undo: () => void;
+  captureInlineCommentSelection?: (contentRevision?: string) => TInlineCommentCaptureResult;
+  getInlineSelectionStatus?: (anchor: TInlineCommentAnchorInput) => "ready" | "pending" | "stale";
+  setInlineCommentHighlights?: (threads: TInlineCommentHighlightItem[]) => void;
+  setActiveInlineCommentThread?: (threadId: string | null) => void;
+  scrollToInlineComment?: (anchor: TInlineCommentAnchorInput) => boolean;
+  insertOpaqueEmbed?: (props: { ref_id: string; anchor: TInlineCommentAnchorInput }) => boolean;
 };
 
 export type EditorRefApi = CoreEditorRefApi & TExtendedEditorRefApi;
@@ -190,8 +207,50 @@ export type IRichTextEditorProps = IEditorProps & {
   dragDropEnabled?: boolean;
 };
 
+export type TCommentHandler = {
+  canComment: boolean;
+  onAddComment: (capture: TInlineCommentCaptureResult) => void;
+  onThreadClick?: (threadId: string) => void;
+};
+
+export type TEmbedRefKind = "issue" | "page";
+
+export type TEmbedRefResolvedItem =
+  | {
+      ref_id: string;
+      status: "ok";
+      target: {
+        id: string;
+        kind: TEmbedRefKind;
+        title: string;
+        project_id: string;
+        identifier?: string | null;
+        state_group?: string | null;
+        priority?: string | null;
+        href: string;
+      };
+    }
+  | {
+      ref_id: string;
+      status: "unavailable";
+    };
+
+export type TEmbedHandler = {
+  resolveEmbedRef: (refId: string) => Promise<TEmbedRefResolvedItem>;
+  pickEmbed?: (kind: TEmbedRefKind) => Promise<{ ref_id: string; kind: TEmbedRefKind } | null>;
+};
+
+export type TWorkItemFromSelectionHandler = {
+  canCreateWorkItem: boolean;
+  onCreateFromSelection: (capture: TInlineCommentCaptureResult) => void;
+};
+
 export type ICollaborativeDocumentEditorProps = Omit<IEditorProps, "initialValue" | "onEnterKeyPress" | "value"> & {
   aiHandler?: TAIHandler;
+  commentHandler?: TCommentHandler;
+  embedHandler?: TEmbedHandler;
+  workItemHandler?: TWorkItemFromSelectionHandler;
+  canWriteSchemaV2?: boolean;
   documentLoaderClassName?: string;
   dragDropEnabled?: boolean;
   editable: boolean;

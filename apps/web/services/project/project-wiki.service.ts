@@ -5,8 +5,15 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
-import type { TLogoProps } from "@plane/types";
+import type {
+  TLogoProps,
+  TPageAccessChangeStatus,
+  TWikiCollectionVisibility,
+  TWikiShareMember,
+  TWikiShareRole,
+} from "@plane/types";
 import { APIService } from "@/services/api.service";
+import { workspaceWikiService } from "@/services/wiki/workspace-wiki.service";
 
 export type TWikiCollectionCapabilities = {
   can_edit: boolean;
@@ -17,7 +24,7 @@ export type TWikiCollection = {
   id: string;
   name: string;
   position: number;
-  visibility: "project";
+  visibility: TWikiCollectionVisibility;
   capabilities: TWikiCollectionCapabilities;
 };
 
@@ -61,6 +68,11 @@ export type TWikiMovePagePayload = {
 export const projectWikiBasePath = (workspaceSlug: string, projectId: string) =>
   `/api/workspaces/${workspaceSlug}/projects/${projectId}/wiki`;
 
+const extractWorkspaceSlugFromBasePath = (basePath: string): string => {
+  const match = /^\/api\/workspaces\/([^/]+)\/projects\//.exec(basePath);
+  return match?.[1] ?? "";
+};
+
 const extractErrorInfo = (error: unknown): { status?: number; code?: string } => {
   if (!error || typeof error !== "object") return {};
   const err = error as {
@@ -98,8 +110,12 @@ class ProjectWikiService extends APIService {
     return data as TWikiCollection[];
   }
 
-  async createCollection(basePath: string, name: string): Promise<TWikiCollection> {
-    const { data } = await this.post(`${basePath}/collections/`, { name, visibility: "project" });
+  async createCollection(
+    basePath: string,
+    name: string,
+    visibility: TWikiCollectionVisibility = "project"
+  ): Promise<TWikiCollection> {
+    const { data } = await this.post(`${basePath}/collections/`, { name, visibility });
     return data as TWikiCollection;
   }
 
@@ -146,8 +162,60 @@ class ProjectWikiService extends APIService {
   }
 
   async movePage(basePath: string, pageId: string, payload: TWikiMovePagePayload): Promise<TWikiTreeNode> {
-    const { data } = await this.post(`${basePath}/pages/${pageId}/move/`, payload);
-    return data as TWikiTreeNode;
+    const response = await this.post(`${basePath}/pages/${pageId}/move/`, payload);
+    const workspaceSlug = extractWorkspaceSlugFromBasePath(basePath);
+    if (response.status === 202 && workspaceSlug) {
+      const pending = response.data as Partial<TPageAccessChangeStatus> | undefined;
+      if (pending?.operation_id) {
+        await workspaceWikiService.waitForAccessChange(workspaceSlug, pending.operation_id);
+      }
+      return {
+        id: pageId,
+        name: "",
+        logo_props: null,
+        parent_id: payload.parent_id,
+        collection_id: payload.collection_id,
+        position: 0,
+        capabilities: { can_edit: true, can_move: true },
+      };
+    }
+    return response.data as TWikiTreeNode;
+  }
+
+  async listCollectionMembers(basePath: string, collectionId: string): Promise<TWikiShareMember[]> {
+    const { data } = await this.get(`${basePath}/collections/${collectionId}/members/`);
+    if (Array.isArray(data)) return data as TWikiShareMember[];
+    return ((data as { members?: TWikiShareMember[]; results?: TWikiShareMember[] })?.members ??
+      (data as { results?: TWikiShareMember[] })?.results ??
+      []) as TWikiShareMember[];
+  }
+
+  async upsertCollectionMember(
+    basePath: string,
+    collectionId: string,
+    projectMemberId: string,
+    role: TWikiShareRole
+  ): Promise<TWikiShareMember | undefined> {
+    const response = await this.put(`${basePath}/collections/${collectionId}/members/${projectMemberId}/`, { role });
+    const workspaceSlug = extractWorkspaceSlugFromBasePath(basePath);
+    if (workspaceSlug) {
+      return workspaceWikiService.settleMaybePendingResponse<TWikiShareMember>(workspaceSlug, {
+        status: response.status,
+        data: response.data as TWikiShareMember | TPageAccessChangeStatus,
+      });
+    }
+    return response.data as TWikiShareMember;
+  }
+
+  async removeCollectionMember(basePath: string, collectionId: string, projectMemberId: string): Promise<void> {
+    const response = await this.delete(`${basePath}/collections/${collectionId}/members/${projectMemberId}/`);
+    const workspaceSlug = extractWorkspaceSlugFromBasePath(basePath);
+    if (workspaceSlug) {
+      await workspaceWikiService.settleMaybePendingResponse<void>(workspaceSlug, {
+        status: response.status,
+        data: response.data as TPageAccessChangeStatus,
+      });
+    }
   }
 }
 

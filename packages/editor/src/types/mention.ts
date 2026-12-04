@@ -28,4 +28,8 @@ export type TMentionHandler = {
   getMentionedEntityDetails?: (entity_identifier: string) => { display_name: string } | undefined;
   renderComponent: (props: TCallbackMentionComponentProps) => React.ReactNode;
   searchCallback?: (query: string) => Promise<TMentionSection[]>;
+  registerEmbed?: (
+    kind: "issue" | "page",
+    targetId: string
+  ) => Promise<{ ref_id: string; kind: "issue" | "page" } | null>;
 };

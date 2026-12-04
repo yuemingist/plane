@@ -107,7 +107,11 @@ def get_email_logs_queryset():
 def get_page_versions_queryset():
     """Get page versions beyond the maximum allowed (20 per page)."""
     subq = (
-        PageVersion.all_objects.annotate(
+        PageVersion.all_objects.filter(source_revision__isnull=True)
+        .exclude(
+            page__workspace__pageaccessfence__protocol_enabled=True,
+        )
+        .annotate(
             row_num=Window(
                 expression=RowNumber(),
                 partition_by=[F("page_id")],

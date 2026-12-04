@@ -5,8 +5,11 @@
  */
 
 import {
+  AttachOutline,
   ChatOutline,
   CodeOutline,
+  FormulaOutline,
+  GitBranchOutline,
   H1Outline,
   H2Outline,
   H3Outline,
@@ -20,14 +23,25 @@ import {
   QuoteOutline,
   ReactionOutline,
   TableEditorOutline,
+  TabsOutline,
   TextOutline,
+  ThreeColumnsOutline,
   ToDoOutline,
+  TwoColumnsOutline,
+  VideoOutline,
 } from "@makeplane/propel/icons";
 // constants
 import { COLORS_LIST } from "@/constants/common";
 // helpers
 import {
+  insertAttachment,
+  insertColumns,
+  insertEquationBlock,
+  insertEquationInline,
+  insertMermaid,
   insertTableCommand,
+  insertTabs,
+  insertVideo,
   toggleBlockquote,
   toggleBulletList,
   toggleOrderedList,
@@ -41,6 +55,9 @@ import {
   openEmojiPicker,
 } from "@/helpers/editor-commands";
 // plane editor extensions
+import type { Editor } from "@tiptap/core";
+import { getI18n } from "@plane/i18n";
+import { canWriteSchemaV2, SCHEMA_V2_COMMANDS } from "../schema-v2";
 import { coreEditorAdditionalSlashCommandOptions } from "@/extensions/additional-slash-command-options";
 // types
 import type { CommandProps, ISlashCommandItem, TSlashCommandSectionKeys } from "@/types";
@@ -55,8 +72,12 @@ export type TSlashCommandSection = {
 
 export const getSlashCommandFilteredSections =
   (args: TExtensionProps) =>
-  ({ query }: { query: string }): TSlashCommandSection[] => {
+  ({ query, editor: currentEditor }: { query: string; editor?: Editor }): TSlashCommandSection[] => {
     const { additionalOptions: externalAdditionalOptions, disabledExtensions, flaggedExtensions } = args;
+    const i18n = getI18n();
+    const translate = (key: string, fallback: string) => i18n?.t(key, { defaultValue: fallback }) ?? fallback;
+    const columnsLabel = translate("wiki_blocks.columns", "Columns");
+    const formatCount = (count: number) => new Intl.NumberFormat(i18n?.language).format(count);
     const SLASH_COMMAND_SECTIONS: TSlashCommandSection[] = [
       {
         key: "general",
@@ -208,6 +229,87 @@ export const getSlashCommandFilteredSections =
               openEmojiPicker(editor, range);
             },
           },
+          {
+            commandKey: "columns",
+            key: "columns-2",
+            title: `${formatCount(2)} · ${columnsLabel}`,
+            description: "",
+            searchTerms: ["columns", "layout", "grid", "split", "2"],
+            icon: <TwoColumnsOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertColumns(editor, 2, range),
+          },
+          {
+            commandKey: "columns",
+            key: "columns-3",
+            title: `${formatCount(3)} · ${columnsLabel}`,
+            description: "",
+            searchTerms: ["columns", "layout", "grid", "split", "3"],
+            icon: <ThreeColumnsOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertColumns(editor, 3, range),
+          },
+          {
+            commandKey: "columns",
+            key: "columns-4",
+            title: `${formatCount(4)} · ${columnsLabel}`,
+            description: "",
+            searchTerms: ["columns", "layout", "grid", "split", "4"],
+            icon: <ThreeColumnsOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertColumns(editor, 4, range),
+          },
+          {
+            commandKey: "tabs",
+            key: "tabs",
+            title: translate("wiki_blocks.tabs", "Tabs"),
+            description: "",
+            searchTerms: ["tabs", "panel", "sections"],
+            icon: <TabsOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertTabs(editor, 2, range),
+          },
+          {
+            commandKey: "attachment",
+            key: "attachment",
+            title: translate("common.attachment", "Attachment"),
+            description: "",
+            searchTerms: ["file", "attachment", "pdf", "upload", "download"],
+            icon: <AttachOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertAttachment(editor, range),
+          },
+          {
+            commandKey: "video",
+            key: "video",
+            title: translate("wiki_blocks.video", "Video"),
+            description: "",
+            searchTerms: ["video", "mp4", "webm", "media", "movie"],
+            icon: <VideoOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertVideo(editor, range),
+          },
+          {
+            commandKey: "mermaid",
+            key: "mermaid",
+            title: "Mermaid",
+            description: "",
+            searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "graph"],
+            icon: <GitBranchOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertMermaid(editor, range),
+          },
+          {
+            commandKey: "equation",
+            key: "equation-block",
+            title: translate("wiki_blocks.equation", "Equation"),
+            description: "",
+            searchTerms: ["math", "equation", "katex", "latex", "formula"],
+            icon: <FormulaOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertEquationBlock(editor, range),
+          },
+          {
+            commandKey: "equation-inline",
+            key: "equation-inline",
+            title: translate("wiki_blocks.equation_inline", "Inline equation"),
+            description: "",
+            searchTerms: ["math", "inline", "equation", "katex", "latex"],
+            icon: <FormulaOutline className="size-3.5" />,
+            command: ({ editor, range }) => insertEquationInline(editor, range),
+          },
         ],
       },
       {
@@ -318,10 +420,15 @@ export const getSlashCommandFilteredSections =
       }
     });
 
-    const filteredSlashSections = SLASH_COMMAND_SECTIONS.map((section) => ({
-      ...section,
-      items: section.items.filter((item) => {
-        if (typeof query !== "string") return;
+    const filteredSlashSections: TSlashCommandSection[] = [];
+    for (const section of SLASH_COMMAND_SECTIONS) {
+      const items = section.items.filter((item) => {
+        if (typeof query !== "string" || disabledExtensions?.some((key) => key === item.commandKey)) return false;
+        if (
+          SCHEMA_V2_COMMANDS.some((key) => key === item.commandKey) &&
+          (!currentEditor || !canWriteSchemaV2(currentEditor))
+        )
+          return false;
 
         const lowercaseQuery = query.toLowerCase();
         return (
@@ -329,8 +436,15 @@ export const getSlashCommandFilteredSections =
           item.description.toLowerCase().includes(lowercaseQuery) ||
           item.searchTerms.some((t) => t.includes(lowercaseQuery))
         );
-      }),
-    }));
+      });
+      if (items.length !== 0) {
+        filteredSlashSections.push({
+          key: section.key,
+          ...(section.title !== undefined ? { title: section.title } : {}),
+          items,
+        });
+      }
+    }
 
-    return filteredSlashSections.filter((s) => s.items.length !== 0);
+    return filteredSlashSections;
   };

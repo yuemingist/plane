@@ -8,6 +8,8 @@ import json
 
 # Django imports
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
+from plane.utils.page_access_fence import PageFenceError, begin_access_change, lock_transition, response_for_change
 from django.db.models import Exists, F, OuterRef, Prefetch, Q, Subquery, Count
 from django.utils import timezone
 
@@ -312,7 +314,9 @@ class ProjectViewSet(BaseViewSet):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    @transaction.atomic
     def partial_update(self, request, slug, pk=None):
+        fence = lock_transition(slug) if "guest_view_all_features" in request.data else None
         # try:
         is_workspace_admin = WorkspaceMember.objects.filter(
             member=request.user,
@@ -360,6 +364,24 @@ class ProjectViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
+            if (
+                fence
+                and project.guest_view_all_features
+                and serializer.validated_data.get("guest_view_all_features") is False
+            ):
+                if set(request.data) != {"guest_view_all_features"}:
+                    raise PageFenceError(409, "page_acl_requires_separate_change")
+                return response_for_change(
+                    begin_access_change(
+                        project.workspace_id,
+                        request.user.pk,
+                        "project_flags",
+                        {
+                            "project_id": str(project.pk),
+                            "changes": {"guest_view_all_features": False},
+                        },
+                    )
+                )
             serializer.save()
             if intake_view:
                 intake = Intake.objects.filter(project=project, is_default=True).first()
@@ -385,7 +407,9 @@ class ProjectViewSet(BaseViewSet):
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    @transaction.atomic
     def destroy(self, request, slug, pk):
+        fence = lock_transition(slug)
         if (
             WorkspaceMember.objects.filter(
                 member=request.user,
@@ -402,6 +426,18 @@ class ProjectViewSet(BaseViewSet):
             ).exists()
         ):
             project = Project.objects.get(pk=pk, workspace__slug=slug)
+            if fence:
+                return response_for_change(
+                    begin_access_change(
+                        project.workspace_id,
+                        request.user.pk,
+                        "project_flags",
+                        {
+                            "project_id": str(project.pk),
+                            "changes": {"remove": True},
+                        },
+                    )
+                )
             project.delete()
             webhook_activity.delay(
                 event="project",
@@ -432,8 +468,22 @@ class ProjectViewSet(BaseViewSet):
 
 class ProjectArchiveUnarchiveEndpoint(BaseAPIView):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    @transaction.atomic
     def post(self, request, slug, project_id):
+        fence = lock_transition(slug)
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
+        if fence and not project.archived_at:
+            return response_for_change(
+                begin_access_change(
+                    project.workspace_id,
+                    request.user.pk,
+                    "project_flags",
+                    {
+                        "project_id": str(project.pk),
+                        "changes": {"archived_at": timezone.now().isoformat()},
+                    },
+                )
+            )
         project.archived_at = timezone.now()
         project.save()
         UserFavorite.objects.filter(workspace__slug=slug, project=project_id).delete()

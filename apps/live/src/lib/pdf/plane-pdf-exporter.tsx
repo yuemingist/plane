@@ -51,7 +51,16 @@ Font.register({
 });
 
 export const createPdfDocument = (doc: TipTapDocument, options: PDFExportOptions = {}) => {
-  const { title, author, subject, pageSize = "A4", pageOrientation = "portrait", metadata, noAssets } = options;
+  const {
+    title,
+    author,
+    subject,
+    pageSize = "A4",
+    pageOrientation = "portrait",
+    metadata,
+    noAssets,
+    fontFamily,
+  } = options;
 
   // Merge noAssets into metadata for use in node renderers
   const mergedMetadata = { ...metadata, noAssets };
@@ -62,7 +71,11 @@ export const createPdfDocument = (doc: TipTapDocument, options: PDFExportOptions
 
   return (
     <Document title={title} author={author} subject={subject}>
-      <Page size={pageSize} orientation={pageOrientation} style={pdfStyles.page}>
+      <Page
+        size={pageSize}
+        orientation={pageOrientation}
+        style={fontFamily ? [pdfStyles.page, { fontFamily }] : pdfStyles.page}
+      >
         {title && <Text style={pdfStyles.title}>{title}</Text>}
         {renderedContent}
       </Page>

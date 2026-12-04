@@ -11,6 +11,8 @@ from plane.db.models import PageVersion
 from ..base import BaseAPIView
 from plane.app.serializers import PageVersionSerializer, PageVersionDetailSerializer
 from plane.app.permissions import ProjectPagePermission
+from plane.utils.page_access_fence import workspace_fence
+from plane.app.views.page.versions_v2 import safely_read, version_summary
 
 
 class PageVersionEndpoint(BaseAPIView):
@@ -39,7 +41,14 @@ class PageVersionEndpoint(BaseAPIView):
             )
             # Serialize the page version
             serializer = PageVersionDetailSerializer(page_version)
-            return Response(serializer.data, status=status.HTTP_200_OK)
+            data = serializer.data
+            fence = workspace_fence(slug)
+            if fence and fence.protocol_enabled:
+                # The v1 historical binary was not admitted through the trusted document writer.
+                data["description_json"], data["description_html"] = safely_read(page_version)
+                data["description_binary"] = None
+                data.update(version_summary(page_version.page, page_version))
+            return Response(data, headers={"Cache-Control": "private, no-store"}, status=status.HTTP_200_OK)
         # Return all page versions scoped to an active ProjectPage link for the
         # URL project (defense in depth).
         page_versions = PageVersion.objects.filter(

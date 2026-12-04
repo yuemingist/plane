@@ -17,10 +17,14 @@ export * from "@/constants/common";
 
 // helpers
 export * from "@/helpers/common";
+export * from "@/helpers/inline-comment-anchor";
+export * from "@/helpers/presence";
 export * from "@/helpers/yjs-utils";
 
 export { CORE_EXTENSIONS } from "@/constants/extension";
 export { ADDITIONAL_EXTENSIONS } from "@/constants/extensions";
+export type { TInlineCommentHighlightItem } from "@/extensions/inline-comment-highlight";
+export { RemotePresenceExtension } from "@/extensions/remote-presence";
 
 // types
 export * from "@/types";

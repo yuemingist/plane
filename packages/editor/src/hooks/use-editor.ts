@@ -5,7 +5,7 @@
  */
 
 import { useEditorState, useEditor as useTiptapEditor } from "@tiptap/react";
-import { useImperativeHandle, useEffect } from "react";
+import { useImperativeHandle, useEffect, useLayoutEffect, useRef } from "react";
 import type { MarkdownStorage } from "tiptap-markdown";
 // extensions
 import { CoreEditorExtensions } from "@/extensions";
@@ -22,9 +22,10 @@ declare module "@tiptap/core" {
   }
 }
 
-export const useEditor = (props: TEditorHookProps) => {
+export const useEditor = (props: TEditorHookProps & { canWriteSchemaV2?: boolean }) => {
   const {
     autofocus = false,
+    canWriteSchemaV2 = false,
     disabledExtensions,
     editable = true,
     editorClassName = "",
@@ -52,6 +53,10 @@ export const useEditor = (props: TEditorHookProps) => {
     value,
   } = props;
 
+  const providerDocKey = provider?.document?.guid ?? id;
+  const editorMetadata = useRef(getEditorMetaData);
+  editorMetadata.current = getEditorMetaData;
+
   const editor = useTiptapEditor(
     {
       editable,
@@ -68,6 +73,7 @@ export const useEditor = (props: TEditorHookProps) => {
       extensions: [
         ...CoreEditorExtensions({
           disabledExtensions,
+          canWriteSchemaV2,
           editable,
           enableHistory,
           extendedEditorProps,
@@ -96,8 +102,20 @@ export const useEditor = (props: TEditorHookProps) => {
       onDestroy: () => handleEditorReady?.(false),
       onFocus: onEditorFocus,
     },
-    [editable]
+    [providerDocKey, provider ? undefined : editable]
   );
+
+  // A ticket/session swap must bind a fresh Y.Doc, but permission changes on that
+  // document must not replace the editor or its plugins (and lose selection/mapping).
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const gate = editor.storage.schemaV2;
+    const policyChanged = gate?.canWrite !== canWriteSchemaV2 || editor.options.editable !== editable;
+    if (!policyChanged) return;
+    if (gate) gate.canWrite = canWriteSchemaV2;
+    if (editor.options.editable !== editable) editor.setEditable(editable, false);
+    editor.view.dispatch(editor.state.tr.setMeta("pageEditingPolicyChanged", true));
+  }, [editor, editable, canWriteSchemaV2]);
 
   // Effect for syncing SWR data
   useEffect(() => {
@@ -148,10 +166,10 @@ export const useEditor = (props: TEditorHookProps) => {
     () =>
       getEditorRefHelpers({
         editor,
-        getEditorMetaData,
+        getEditorMetaData: (html) => editorMetadata.current(html),
         provider,
       }),
-    [editor, getEditorMetaData, provider]
+    [editor, provider]
   );
 
   if (!editor) {

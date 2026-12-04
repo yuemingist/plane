@@ -8,7 +8,7 @@ import { observer } from "mobx-react";
 import { FilterOutline } from "@makeplane/propel/icons";
 // plane imports
 import type { ENotificationFilterType } from "@plane/constants";
-import { FILTER_TYPE_OPTIONS } from "@plane/constants";
+import { ENotificationEntityFilter, FILTER_TYPE_OPTIONS } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
@@ -46,6 +46,13 @@ export const NotificationFilter = observer(function NotificationFilter() {
         />
       </Tooltip>
       <MenuContent side="bottom" align="end">
+        <MenuCheckboxItem
+          label={t("wiki_notifications.filter_pages")}
+          checked={filters?.entity === ENotificationEntityFilter.PAGE}
+          onCheckedChange={(checked) =>
+            updateFilters("entity", checked ? ENotificationEntityFilter.PAGE : ENotificationEntityFilter.ALL)
+          }
+        />
         {FILTER_TYPE_OPTIONS.map((filter) => (
           <MenuCheckboxItem
             key={filter.value}

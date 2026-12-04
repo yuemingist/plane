@@ -30,6 +30,7 @@ from django.views.decorators.gzip import gzip_page
 
 # Third Party imports
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 # Module imports
@@ -224,6 +225,77 @@ class IssueListEndpoint(BaseAPIView):
             datetime_fields = ["created_at", "updated_at"]
             issues = user_timezone_converter(issues, datetime_fields, request.user.user_timezone)
         return Response(issues, status=status.HTTP_200_OK)
+
+
+def create_app_issue(request, project, payload, property_values, *, templated=False):
+    """Regular app creation shared by direct and transactional Page selection creation."""
+    project_id = project.pk
+    slug = project.workspace.slug
+    # 类型可用状态校验（Step02 段 5，技术方案 §2.4）：仅当新建显式携带 type 与 state
+    # 且两者组合时介入；未显式选 state（落项目默认状态）不校验（产品方案 A6）。
+    create_state_id = payload.get("state_id") or payload.get("state")
+    create_type_id = payload.get("type_id") or payload.get("type")
+    if create_state_id and create_type_id:
+        type_error = validate_state_allowed_for_type(project_id, create_type_id, create_state_id)
+        if type_error is not None:
+            raise ValidationError(type_error)
+
+    serializer = IssueCreateSerializer(
+        data=payload,
+        context={
+            "project_id": project_id,
+            "workspace_id": project.workspace_id,
+            "default_assignee_id": None if templated and "assignee_ids" in payload else project.default_assignee_id,
+        },
+    )
+
+    serializer.is_valid(raise_exception=True)
+    issue_type = serializer.validated_data.get("type")
+    type_id = issue_type.id if issue_type else None
+    with transaction.atomic():
+        if not templated:
+            property_values = normalize_property_values(project, type_id, property_values)
+        validate_required_properties(project, type_id, property_values)
+        created_issue = save_issue_from_create(serializer)
+        write_issue_property_values(created_issue, property_values, request.user.id)
+        actor_id = request.user.id
+        issue_id = str(created_issue.pk)
+        origin = base_host(request=request, is_app=True)
+        encoded_payload = json.dumps(payload, cls=DjangoJSONEncoder)
+        timestamp = int(timezone.now().timestamp())
+        transaction.on_commit(
+            lambda: issue_activity.delay(
+                type="issue.activity.created",
+                requested_data=encoded_payload,
+                actor_id=str(actor_id),
+                issue_id=issue_id,
+                project_id=str(project_id),
+                current_instance=None,
+                epoch=timestamp,
+                notification=True,
+                origin=origin,
+            ),
+            robust=True,
+        )
+        transaction.on_commit(
+            lambda: model_activity.delay(
+                model_name="issue",
+                model_id=issue_id,
+                requested_data=payload,
+                current_instance=None,
+                actor_id=actor_id,
+                slug=slug,
+                origin=origin,
+            ),
+            robust=True,
+        )
+        transaction.on_commit(
+            lambda: issue_description_version_task.delay(
+                updated_issue=encoded_payload, issue_id=issue_id, user_id=actor_id, is_creating=True
+            ),
+            robust=True,
+        )
+    return created_issue, property_values
 
 
 class IssueViewSet(BaseViewSet):
@@ -432,111 +504,52 @@ class IssueViewSet(BaseViewSet):
             payload = request.data.copy()
             property_values = payload.pop("issue_property_values", {})
 
-        # 类型可用状态校验（Step02 段 5，技术方案 §2.4）：仅当新建显式携带 type 与 state
-        # 且两者组合时介入；未显式选 state（落项目默认状态）不校验（产品方案 A6）。
-        create_state_id = payload.get("state_id") or payload.get("state")
-        create_type_id = payload.get("type_id") or payload.get("type")
-        if create_state_id and create_type_id:
-            type_error = validate_state_allowed_for_type(project_id, create_type_id, create_state_id)
-            if type_error is not None:
-                return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
-
-        serializer = IssueCreateSerializer(
-            data=payload,
-            context={
-                "project_id": project_id,
-                "workspace_id": project.workspace_id,
-                "default_assignee_id": None if templated and "assignee_ids" in payload else project.default_assignee_id,
-            },
+        created, property_values = create_app_issue(request, project, payload, property_values, templated=templated)
+        queryset = self.get_queryset()
+        queryset = self.apply_annotations(queryset)
+        issue = (
+            issue_queryset_grouper(
+                queryset=queryset.filter(pk=created.pk),
+                group_by=None,
+                sub_group_by=None,
+            )
+            .values(
+                "id",
+                "name",
+                "state_id",
+                "sort_order",
+                "completed_at",
+                "estimate_point",
+                "priority",
+                "start_date",
+                "target_date",
+                "sequence_id",
+                "project_id",
+                "parent_id",
+                "type_id",
+                "milestone_id",
+                "cycle_id",
+                "module_ids",
+                "label_ids",
+                "assignee_ids",
+                "sub_issues_count",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by",
+                "attachment_count",
+                "link_count",
+                "is_draft",
+                "archived_at",
+                "deleted_at",
+            )
+            .first()
         )
-
-        if serializer.is_valid():
-            issue_type = serializer.validated_data.get("type")
-            type_id = issue_type.id if issue_type else None
-            with transaction.atomic():
-                if not templated:
-                    property_values = normalize_property_values(project, type_id, property_values)
-                validate_required_properties(project, type_id, property_values)
-                created_issue = save_issue_from_create(serializer)
-                write_issue_property_values(created_issue, property_values, request.user.id)
-
-            # Track the issue
-            issue_activity.delay(
-                type="issue.activity.created",
-                requested_data=json.dumps(payload, cls=DjangoJSONEncoder),
-                actor_id=str(request.user.id),
-                issue_id=str(serializer.data.get("id", None)),
-                project_id=str(project_id),
-                current_instance=None,
-                epoch=int(timezone.now().timestamp()),
-                notification=True,
-                origin=base_host(request=request, is_app=True),
-            )
-            queryset = self.get_queryset()
-            queryset = self.apply_annotations(queryset)
-            issue = (
-                issue_queryset_grouper(
-                    queryset=queryset.filter(pk=serializer.data["id"]),
-                    group_by=None,
-                    sub_group_by=None,
-                )
-                .values(
-                    "id",
-                    "name",
-                    "state_id",
-                    "sort_order",
-                    "completed_at",
-                    "estimate_point",
-                    "priority",
-                    "start_date",
-                    "target_date",
-                    "sequence_id",
-                    "project_id",
-                    "parent_id",
-                    "type_id",
-                    "milestone_id",
-                    "cycle_id",
-                    "module_ids",
-                    "label_ids",
-                    "assignee_ids",
-                    "sub_issues_count",
-                    "created_at",
-                    "updated_at",
-                    "created_by",
-                    "updated_by",
-                    "attachment_count",
-                    "link_count",
-                    "is_draft",
-                    "archived_at",
-                    "deleted_at",
-                )
-                .first()
-            )
-            datetime_fields = ["created_at", "updated_at"]
-            issue = user_timezone_converter(issue, datetime_fields, request.user.user_timezone)
-            if (templated or "issue_property_values" in request.data) and isinstance(issue, dict):
-                issue["issue_property_values"] = {
-                    key: value for key, value in property_values.items() if value is not None
-                }
-            # Send the model activity
-            model_activity.delay(
-                model_name="issue",
-                model_id=str(serializer.data["id"]),
-                requested_data=payload,
-                current_instance=None,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
-            )
-            # updated issue description version
-            issue_description_version_task.delay(
-                updated_issue=json.dumps(payload, cls=DjangoJSONEncoder),
-                issue_id=str(serializer.data["id"]),
-                user_id=request.user.id,
-                is_creating=True,
-            )
-            return Response(issue, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        datetime_fields = ["created_at", "updated_at"]
+        issue = user_timezone_converter(issue, datetime_fields, request.user.user_timezone)
+        if (templated or "issue_property_values" in request.data) and isinstance(issue, dict):
+            issue["issue_property_values"] = {key: value for key, value in property_values.items() if value is not None}
+        return Response(issue, status=status.HTTP_201_CREATED)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], creator=True, model=Issue)
     def retrieve(self, request, slug, project_id, pk=None):

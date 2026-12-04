@@ -9,6 +9,7 @@
 a no-op and ``WorkSpaceMemberSerializer`` (``__all__``) returned full records.
 """
 
+import socket
 from uuid import uuid4
 
 import pytest
@@ -82,15 +83,36 @@ class TestDynamicFields:
 
 @pytest.mark.unit
 @pytest.mark.django_db
-def test_fields_restricts_output_not_input(create_user, workspace):
+def test_fields_restricts_output_not_input(create_user, workspace, monkeypatch):
     """fields= with data= must still validate and save every writable field."""
     webhook = Webhook.objects.create(workspace=workspace, url="https://example.com/old")
+    system_resolver = socket.getaddrinfo
+    resolved = []
+
+    def fixture_resolver(host, port, *args, **kwargs):
+        if host != "example.com":
+            return system_resolver(host, port, *args, **kwargs)
+        resolved.append((host, port))
+        # Only supply DNS records; the production URL and IP checks still run.
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("93.184.216.34", 0)),
+            (
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                socket.IPPROTO_TCP,
+                "",
+                ("2606:2800:220:1:248:1893:25c8:1946", 0, 0, 0),
+            ),
+        ]
+
+    monkeypatch.setattr("plane.utils.ip_address.socket.getaddrinfo", fixture_resolver)
     serializer = WebhookSerializer(
         webhook, data={"url": "https://example.com/new"}, partial=True, fields=("id",), context={}
     )
 
     assert serializer.is_valid(), serializer.errors
     serializer.save()
+    assert resolved == [("example.com", None)]
 
     webhook.refresh_from_db()
     assert webhook.url == "https://example.com/new"

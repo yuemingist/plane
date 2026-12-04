@@ -7,29 +7,35 @@
 import { action, makeObservable, observable, runInAction } from "mobx";
 // plane imports
 import type { EditorRefApi, TEditorAsset } from "@plane/editor";
+import type { TWikiPresenceEntry } from "@plane/types";
 
 export type TPageEditorInstance = {
   // observables
   assetsList: TEditorAsset[];
   editorRef: EditorRefApi | null;
+  onlinePresence: TWikiPresenceEntry[];
   // actions
   setEditorRef: (editorRef: EditorRefApi | null) => void;
   updateAssetsList: (assets: TEditorAsset[]) => void;
+  setOnlinePresence: (entries: TWikiPresenceEntry[]) => void;
 };
 
 export class PageEditorInstance implements TPageEditorInstance {
   // observables
   editorRef: EditorRefApi | null = null;
   assetsList: TEditorAsset[] = [];
+  onlinePresence: TWikiPresenceEntry[] = [];
 
   constructor() {
     makeObservable(this, {
       // observables
       editorRef: observable.ref,
       assetsList: observable,
+      onlinePresence: observable.ref,
       // actions
       setEditorRef: action,
       updateAssetsList: action,
+      setOnlinePresence: action,
     });
   }
 
@@ -42,6 +48,12 @@ export class PageEditorInstance implements TPageEditorInstance {
   updateAssetsList: TPageEditorInstance["updateAssetsList"] = (assets) => {
     runInAction(() => {
       this.assetsList = assets;
+    });
+  };
+
+  setOnlinePresence: TPageEditorInstance["setOnlinePresence"] = (entries) => {
+    runInAction(() => {
+      this.onlinePresence = entries;
     });
   };
 }

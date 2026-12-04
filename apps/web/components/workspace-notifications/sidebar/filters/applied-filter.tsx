@@ -6,7 +6,7 @@
 
 import { observer } from "mobx-react";
 // plane imports
-import { ENotificationFilterType, FILTER_TYPE_OPTIONS } from "@plane/constants";
+import { ENotificationEntityFilter, ENotificationFilterType, FILTER_TYPE_OPTIONS } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { Icon } from "@makeplane/propel/components/icon";
 import { Pill } from "@makeplane/propel/components/pill";
@@ -25,7 +25,8 @@ export const AppliedFilters = observer(function AppliedFilters(props: TAppliedFi
   const { filters, updateFilters } = useWorkspaceNotifications();
   const { t } = useTranslation();
   // derived values
-  const isFiltersEnabled = Object.entries(filters.type || {}).some(([, value]) => value);
+  const isPageFilterEnabled = filters.entity === ENotificationEntityFilter.PAGE;
+  const isFiltersEnabled = isPageFilterEnabled || Object.entries(filters.type || {}).some(([, value]) => value);
 
   const handleFilterTypeChange = (filterType: ENotificationFilterType, filterValue: boolean) =>
     updateFilters("type", {
@@ -34,6 +35,7 @@ export const AppliedFilters = observer(function AppliedFilters(props: TAppliedFi
     });
 
   const handleClearFilters = () => {
+    updateFilters("entity", ENotificationEntityFilter.ALL);
     updateFilters("type", {
       [ENotificationFilterType.ASSIGNED]: false,
       [ENotificationFilterType.CREATED]: false,
@@ -45,6 +47,15 @@ export const AppliedFilters = observer(function AppliedFilters(props: TAppliedFi
   return (
     <Header variant={EHeaderVariant.TERNARY}>
       <Header.LeftItem className="w-full">
+        {isPageFilterEnabled && (
+          <Pill
+            size="md"
+            variant="outline"
+            label={t("wiki_notifications.filter_pages")}
+            endIcon={<Icon icon={CloseOutline} />}
+            onClick={() => updateFilters("entity", ENotificationEntityFilter.ALL)}
+          />
+        )}
         {FILTER_TYPE_OPTIONS.map((filter) => {
           const isSelected = filters?.type?.[filter?.value] || false;
           if (!isSelected) return <></>;

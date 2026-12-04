@@ -10,7 +10,8 @@ from datetime import date
 import uuid
 
 from dateutil.relativedelta import relativedelta
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+from plane.utils.page_access_fence import begin_access_change, lock_transition, response_for_change
 from django.db.models import Count, F, Func, OuterRef, Prefetch, Q
 
 from django.db.models.fields import DateField
@@ -166,9 +167,12 @@ class WorkSpaceViewSet(BaseViewSet):
         return
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        # Get the workspace
         workspace = self.get_object()
+        fence = lock_transition(workspace.slug)
+        if fence:
+            return response_for_change(begin_access_change(workspace.pk, request.user.pk, "workspace_delete", {}))
         self.remove_last_workspace_ids_from_user_settings(workspace.id)
         return super().destroy(request, *args, **kwargs)
 

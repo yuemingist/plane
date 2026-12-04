@@ -24,13 +24,16 @@ import type { EditorRefApi, ICollaborativeDocumentEditorProps } from "@/types";
 function CollaborativeDocumentEditorInner(props: ICollaborativeDocumentEditorProps) {
   const {
     aiHandler,
+    commentHandler,
+    embedHandler,
+    workItemHandler,
     bubbleMenuEnabled = true,
     containerClassName,
     documentLoaderClassName,
     extensions = [],
     disabledExtensions,
     displayConfig = DEFAULT_DISPLAY_CONFIG,
-    editable,
+    editable: canEditPage,
     editorClassName = "",
     editorProps,
     extendedEditorProps,
@@ -54,10 +57,16 @@ function CollaborativeDocumentEditorInner(props: ICollaborativeDocumentEditorPro
     titleRef,
     updatePageProperties,
     isFetchingFallbackBinary,
+    realtimeConfig,
   } = props;
 
   // Get non-null provider from context
   const { provider, state, actions } = useCollaboration();
+  const isProtocol2 = realtimeConfig.protocol === 2;
+  const editable = canEditPage && (!isProtocol2 || state.mode === "editor");
+  const canWriteRichBlocks = isProtocol2 && state.isServerSynced && editable && state.canWriteSchemaV2 === true;
+  const presenceEnabled = isProtocol2;
+  const presenceMode: "viewer" | "editor" = state.mode === "editor" ? "editor" : "viewer";
 
   // Editor initialization with guaranteed non-null provider
   const { editor, titleEditor } = useCollaborativeEditor({
@@ -86,6 +95,11 @@ function CollaborativeDocumentEditorInner(props: ICollaborativeDocumentEditorPro
     titleRef,
     updatePageProperties,
     user,
+    commentHandler,
+    embedHandler,
+    canWriteSchemaV2: canWriteRichBlocks,
+    presenceEnabled,
+    presenceMode,
     actions,
   });
 
@@ -115,12 +129,15 @@ function CollaborativeDocumentEditorInner(props: ICollaborativeDocumentEditorPro
       >
         <PageRenderer
           aiHandler={aiHandler}
+          commentHandler={commentHandler}
+          workItemHandler={workItemHandler}
           bubbleMenuEnabled={bubbleMenuEnabled}
           displayConfig={displayConfig}
           documentLoaderClassName={documentLoaderClassName}
           disabledExtensions={disabledExtensions}
           extendedDocumentEditorProps={extendedDocumentEditorProps}
           editor={editor}
+          editable={editable}
           flaggedExtensions={flaggedExtensions}
           titleEditor={titleEditor}
           editorContainerClassName={cn(editorContainerClassNames, "document-editor")}
@@ -141,14 +158,28 @@ function CollaborativeDocumentEditorInner(props: ICollaborativeDocumentEditorPro
 function CollaborativeDocumentEditor(props: ICollaborativeDocumentEditorProps) {
   const { id, realtimeConfig, serverHandler, user } = props;
 
-  const token = useMemo(() => JSON.stringify(user), [user]);
+  const isProtocol2 = realtimeConfig.protocol === 2;
+  const docId = isProtocol2 ? (realtimeConfig.room ?? id) : id;
+  const token = useMemo(
+    () => (isProtocol2 ? (realtimeConfig.token ?? "") : JSON.stringify(user)),
+    [isProtocol2, realtimeConfig.token, user]
+  );
 
   return (
     <CollaborationProvider
-      docId={id}
+      docId={docId}
+      pageId={id}
       serverUrl={realtimeConfig.url}
       authToken={token}
+      mode={realtimeConfig.mode}
+      canWriteSchemaV2={realtimeConfig.canWriteSchemaV2 ?? props.canWriteSchemaV2}
+      protocol={realtimeConfig.protocol ?? 1}
+      disableIndexedDb={realtimeConfig.disableIndexedDb}
       onStateChange={serverHandler?.onStateChange}
+      onTokenRefresh={serverHandler?.onTokenRefresh}
+      onAccessRevoked={serverHandler?.onAccessRevoked}
+      onThreadChanged={serverHandler?.onThreadChanged}
+      onPresenceChange={serverHandler?.onPresenceChange}
     >
       <CollaborativeDocumentEditorInner {...props} />
     </CollaborationProvider>

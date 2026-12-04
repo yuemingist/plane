@@ -10,21 +10,29 @@ import { Underline } from "@tiptap/extension-underline";
 // plane editor imports
 import { CoreEditorAdditionalExtensionsWithoutProps } from "@/extensions/core/without-props";
 // extensions
+import { AttachmentExtensionConfig } from "./attachment/extension-config";
 import { CustomCalloutExtensionConfig } from "./callout/extension-config";
 import { CustomCodeBlockExtensionWithoutProps } from "./code/without-props";
 import { CustomCodeInlineExtension } from "./code-inline";
+import { ColumnExtensionConfig, ColumnsExtensionConfig } from "./columns/extension-config";
 import { CustomColorExtension } from "./custom-color";
 import { CustomImageExtensionConfig } from "./custom-image/extension-config";
 import { CustomLinkExtension } from "./custom-link";
 import { EmojiExtension } from "./emoji/extension";
+import { EquationBlockExtensionConfig, EquationInlineExtensionConfig } from "./equation/extension-config";
 import { CustomHorizontalRule } from "./horizontal-rule";
 import { ImageExtensionConfig } from "./image";
 import { CustomMentionExtensionConfig } from "./mentions/extension-config";
+import { MermaidExtensionConfig } from "./mermaid/extension-config";
 import { CustomQuoteExtension } from "./quote";
 import { CustomStarterKitExtension } from "./starter-kit";
+import { TabExtensionConfig, TabsExtensionConfig } from "./tabs/extension-config";
 import { TableHeader, TableCell, TableRow, Table } from "./table";
 import { CustomTextAlignExtension } from "./text-align";
 import { CustomTextStyle as TextStyle } from "./text-style";
+import { VideoExtensionConfig } from "./video/extension-config";
+import { PageEmbedExtensionConfig } from "./page-embed/extension-config";
+import { UniqueID } from "./unique-id/extension";
 import { WorkItemEmbedExtensionConfig } from "./work-item-embed/extension-config";
 
 export const CoreEditorExtensionsWithoutProps = [
@@ -59,8 +67,18 @@ export const CoreEditorExtensionsWithoutProps = [
   CustomMentionExtensionConfig,
   CustomTextAlignExtension,
   CustomCalloutExtensionConfig,
+  ColumnExtensionConfig,
+  ColumnsExtensionConfig,
+  TabExtensionConfig,
+  TabsExtensionConfig,
+  AttachmentExtensionConfig,
+  VideoExtensionConfig,
+  MermaidExtensionConfig,
+  EquationBlockExtensionConfig,
+  EquationInlineExtensionConfig,
   CustomColorExtension,
+  UniqueID.configure({ updateDocument: false }),
   ...CoreEditorAdditionalExtensionsWithoutProps,
 ];
 
-export const DocumentEditorExtensionsWithoutProps = [WorkItemEmbedExtensionConfig];
+export const DocumentEditorExtensionsWithoutProps = [WorkItemEmbedExtensionConfig, PageEmbedExtensionConfig];

@@ -5,11 +5,13 @@
  */
 
 import { observer } from "mobx-react";
+import { PageWorkItemLinks } from "@/components/pages/links/page-link-widgets";
 // store
 import type { TPageInstance } from "@/store/pages/base-page";
 // local imports
 import { PageNavigationPaneInfoTabActorsInfo } from "./actors-info";
 import { PageNavigationPaneInfoTabDocumentInfo } from "./document-info";
+import { PageNavigationPaneInfoTabSubscribers } from "./subscribers-info";
 
 type Props = {
   page: TPageInstance;
@@ -22,6 +24,8 @@ export const PageNavigationPaneInfoTabPanel = observer(function PageNavigationPa
       <div className="flex-1 overflow-y-auto">
         <PageNavigationPaneInfoTabDocumentInfo page={page} />
         <PageNavigationPaneInfoTabActorsInfo page={page} />
+        <PageNavigationPaneInfoTabSubscribers page={page} />
+        <PageWorkItemLinks page={page} />
       </div>
     </div>
   );
