@@ -5,6 +5,8 @@
  */
 
 import { ReactNodeViewRenderer } from "@tiptap/react";
+import type { TMentionSuggestion } from "@/types";
+import { insertRegisteredEmbed } from "../opaque-embed/insertion";
 // types
 import type { TMentionHandler } from "@/types";
 // extension config
@@ -37,6 +39,26 @@ export function CustomMentionExtension(props: TMentionHandler) {
         searchCallback,
       }),
       allowSpaces: true,
+      command: ({ editor, range, props: input }) => {
+        const item = input as unknown as TMentionSuggestion;
+        const kind = item.entity_name;
+        if (kind === "issue" || kind === "page") {
+          const register = props.registerEmbed;
+          if (register) void insertRegisteredEmbed(editor, range, kind, () => register(kind, item.entity_identifier));
+          return;
+        }
+        editor
+          .chain()
+          .focus()
+          .insertContentAt(range, [
+            {
+              type: CustomMentionExtensionConfig.name,
+              attrs: { id: item.id, entity_identifier: item.entity_identifier, entity_name: item.entity_name },
+            },
+            { type: "text", text: " " },
+          ])
+          .run();
+      },
     },
   });
 }

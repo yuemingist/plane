@@ -106,7 +106,7 @@ export const PageOptionsDropdown = observer(function PageOptionsDropdown(props: 
           action: () => setIsExportModalOpen(true),
           title: "Export",
           icon: ExportOutline,
-          shouldRender: true,
+          shouldRender: page.capabilities?.can_export ?? true,
         },
       ];
     },
@@ -120,6 +120,7 @@ export const PageOptionsDropdown = observer(function PageOptionsDropdown(props: 
       updateQueryParams,
       router,
       setIsExportModalOpen,
+      page.capabilities?.can_export,
     ]
   );
 
@@ -129,6 +130,7 @@ export const PageOptionsDropdown = observer(function PageOptionsDropdown(props: 
         editorRef={editorRef}
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
+        pageId={page.id}
         pageTitle={name ?? ""}
       />
       <PageActions

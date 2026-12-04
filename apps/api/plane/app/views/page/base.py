@@ -59,7 +59,18 @@ from plane.bgtasks.page_version_task import track_page_version
 from plane.bgtasks.recent_visited_task import recent_visited_task
 from plane.bgtasks.copy_s3_object import copy_s3_objects_of_description_and_assets
 from plane.app.permissions import ProjectPagePermission
+from plane.utils.page_access_fence import (
+    PageFenceError,
+    begin_access_change,
+    lock_transition,
+    page_write_guard,
+    registry_lock,
+    response_for_change,
+    workspace_fence,
+)
+from plane.utils.page_document_schema import mask_legacy_references
 from plane.utils.page_policy import accessible_page_links, accessible_pages
+from plane.utils.page_references import active_refs, explicit_links, readable_issues
 from plane.utils.wiki_tree import WikiConflict, lock_wiki_project
 
 
@@ -134,6 +145,12 @@ class PageViewSet(BaseViewSet):
         )
 
     def lock_for_write(self, page_id, intent="edit"):
+        fence = workspace_fence(self.workspace_slug)
+        if fence and fence.protocol_enabled:
+            registry_lock()
+            fence = type(fence).objects.select_for_update().get(pk=fence.pk)
+            if fence.pending_operation:
+                raise PageFenceError(503, "page_acl_pending")
         lock_wiki_project(self.workspace_slug, self.project_id)
         pages = accessible_pages(
             self.request.user, slug=self.workspace_slug, project_id=self.project_id, intent=intent
@@ -156,6 +173,13 @@ class PageViewSet(BaseViewSet):
 
     @transaction.atomic
     def create(self, request, slug, project_id):
+        fence = lock_transition(slug)
+        if fence and (
+            request.data.get("description_binary")
+            or request.data.get("description_json")
+            or request.data.get("description_html", "<p></p>") not in ("", "<p></p>")
+        ):
+            raise PageFenceError(409, "page_use_live_commit")
         serializer = PageSerializer(
             data=request.data,
             context={
@@ -186,6 +210,17 @@ class PageViewSet(BaseViewSet):
     @transaction.atomic
     def partial_update(self, request, slug, project_id, page_id):
         page = self.lock_for_write(page_id)
+        fence = workspace_fence(slug)
+        if (page.content_schema_version == 2 or (fence and fence.protocol_enabled)) and {
+            "name",
+            "description_html",
+            "description_json",
+            "description_binary",
+            "access",
+            "parent",
+            "labels",
+        } & request.data.keys():
+            raise PageFenceError(409, "page_use_live_commit")
         if page.is_locked:
             return Response({"error": "Page is locked"}, status=status.HTTP_400_BAD_REQUEST)
         if page.collection_id and page.archived_at:
@@ -228,11 +263,19 @@ class PageViewSet(BaseViewSet):
         if page is None:
             return Response({"error": "Page not found"}, status=status.HTTP_404_NOT_FOUND)
         else:
-            issue_ids = PageLog.objects.filter(page_id=page_id, entity_name="issue").values_list(
-                "entity_identifier", flat=True
+            issues = readable_issues(request.user, page.workspace_id).filter(project_id=project_id)
+            where = Q(pk__in=explicit_links(page.workspace_id).filter(page=page).values("issue_id")) | Q(
+                pk__in=active_refs(page.workspace_id).filter(source_page=page).values("target_issue_id")
             )
+            if page.content_schema_version != 2:
+                where |= Q(
+                    pk__in=PageLog.objects.filter(page_id=page_id, entity_name="issue").values("entity_identifier")
+                )
             data = PageDetailSerializer(page, context=self.get_serializer_context()).data
-            data["issue_ids"] = issue_ids
+            data["issue_ids"] = list(issues.filter(where).values_list("id", flat=True))
+            fence = workspace_fence(slug)
+            if fence and fence.protocol_enabled:
+                data["description_html"] = mask_legacy_references(data["description_html"])
             if track_visit:
                 recent_visited_task.delay(
                     slug=slug,
@@ -246,6 +289,18 @@ class PageViewSet(BaseViewSet):
     @transaction.atomic
     def lock(self, request, slug, project_id, page_id):
         page = self.lock_for_write(page_id)
+        if not page.is_locked and (
+            operation := begin_access_change(
+                page.workspace_id,
+                request.user.id,
+                "page_flags",
+                {
+                    "page_id": str(page.pk),
+                    "changes": {"is_locked": True},
+                },
+            )
+        ):
+            return response_for_change(operation)
         Page.objects.filter(pk=page.pk).update(is_locked=True, updated_by=request.user, updated_at=timezone.now())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -258,8 +313,8 @@ class PageViewSet(BaseViewSet):
     @transaction.atomic
     def access(self, request, slug, project_id, page_id):
         page = self.lock_for_write(page_id)
-        if page.collection_id:
-            raise WikiConflict("wiki_inherited_access", "Wiki pages inherit collection access.")
+        if page.collection_id or page.sharing_mode == "members":
+            raise WikiConflict("wiki_inherited_access", "This page has an explicit access scope.")
         if page.owned_by_id != request.user.id:
             return Response(
                 {"error": "Access cannot be updated since this page is owned by someone else"},
@@ -268,6 +323,19 @@ class PageViewSet(BaseViewSet):
         access = request.data.get("access", Page.PUBLIC_ACCESS)
         if access not in (Page.PUBLIC_ACCESS, Page.PRIVATE_ACCESS):
             raise ValidationError({"access": "Invalid access value."})
+        if (
+            access != page.access
+            and access == Page.PRIVATE_ACCESS
+            and (
+                operation := begin_access_change(
+                    page.workspace_id,
+                    request.user.id,
+                    "page_flags",
+                    {"page_id": str(page.pk), "changes": {"access": access}},
+                )
+            )
+        ):
+            return response_for_change(operation)
         Page.objects.filter(pk=page.pk).update(access=access, updated_by=request.user, updated_at=timezone.now())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -297,14 +365,27 @@ class PageViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        archived_at = timezone.localdate()
+        if not page.archived_at and (
+            operation := begin_access_change(
+                page.workspace_id,
+                request.user.id,
+                "page_flags",
+                {
+                    "page_id": str(page.pk),
+                    "project_id": str(project_id),
+                    "archive_legacy": page.collection_id is None,
+                    "changes": {"archived_at": archived_at.isoformat()},
+                },
+            )
+        ):
+            return response_for_change(operation)
         UserFavorite.objects.filter(
             entity_type="page",
             entity_identifier=page_id,
             project_id=project_id,
             workspace__slug=slug,
         ).delete()
-
-        archived_at = timezone.localdate()
         if page.collection_id:
             Page.objects.filter(pk=page.pk).update(archived_at=archived_at)
         else:
@@ -366,6 +447,16 @@ class PageViewSet(BaseViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        if operation := begin_access_change(
+            page.workspace_id,
+            request.user.id,
+            "page_delete",
+            {
+                "page_id": str(page.pk),
+                "project_id": str(project_id),
+            },
+        ):
+            return response_for_change(operation)
         # Preserve only existing legacy children. Wiki nodes may not be silently detached.
         Page.objects.filter(
             parent_id=page_id,
@@ -446,34 +537,53 @@ class PagesDescriptionViewSet(BaseViewSet):
     permission_classes = [ProjectPagePermission]
 
     def retrieve(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            Q(owned_by=self.request.user) | Q(access=0),
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
-        binary_data = page.description_binary
+        page = get_object_or_404(accessible_pages(request.user, slug=slug, project_id=project_id), pk=page_id)
+        fence = workspace_fence(slug)
+        if (
+            fence
+            and fence.protocol_enabled
+            and page.description_binary
+            and (
+                not page.content_schema_version
+                or mask_legacy_references(page.description_html) != page.description_html
+            )
+        ):
+            raise PageFenceError(409, "page_document_not_validated")
+        binary_data = memoryview(page.description_binary or b"")
 
         def stream_data():
-            if binary_data:
-                yield binary_data
-            else:
-                yield b""
+            for start in range(0, len(binary_data), 64 * 1024):
+                if (
+                    fence
+                    and fence.protocol_enabled
+                    and not accessible_pages(
+                        request.user,
+                        slug=slug,
+                        project_id=project_id,
+                    )
+                    .filter(pk=page_id)
+                    .exists()
+                ):
+                    return
+                yield binary_data[start : start + 64 * 1024]
 
         response = StreamingHttpResponse(stream_data(), content_type="application/octet-stream")
         response["Content-Disposition"] = 'attachment; filename="page_description.bin"'
+        response["Cache-Control"] = "private, no-store"
         return response
 
     def partial_update(self, request, slug, project_id, page_id):
-        page = Page.objects.get(
-            Q(owned_by=self.request.user) | Q(access=0),
-            pk=page_id,
-            workspace__slug=slug,
-            projects__id=project_id,
-            project_pages__deleted_at__isnull=True,
-        )
+        with transaction.atomic():
+            allowed = accessible_pages(request.user, slug=slug, project_id=project_id, intent="edit")
+            workspace_id = get_object_or_404(allowed.only("workspace_id"), pk=page_id).workspace_id
+            with page_write_guard(workspace_id):
+                page = get_object_or_404(allowed.select_for_update(of=("self",)), pk=page_id)
+                fence = workspace_fence(slug)
+                if page.content_schema_version == 2 or (fence and fence.protocol_enabled):
+                    raise PageFenceError(409, "page_use_live_commit")
+                return self.save_legacy(request, page, page_id)
 
+    def save_legacy(self, request, page, page_id):
         if page.is_locked:
             return Response(
                 {
@@ -505,17 +615,23 @@ class PagesDescriptionViewSet(BaseViewSet):
 
             # Capture the page transaction
             if request.data.get("description_html"):
-                page_transaction.delay(
-                    new_description_html=request.data.get("description_html", "<p></p>"),
-                    old_description_html=old_description_html,
-                    page_id=page_id,
+                transaction.on_commit(
+                    lambda: page_transaction.delay(
+                        new_description_html=request.data.get("description_html", "<p></p>"),
+                        old_description_html=old_description_html,
+                        page_id=page_id,
+                    ),
+                    robust=True,
                 )
 
             # Run background tasks
-            track_page_version.delay(
-                page_id=page_id,
-                existing_instance=existing_instance,
-                user_id=request.user.id,
+            transaction.on_commit(
+                lambda: track_page_version.delay(
+                    page_id=page_id,
+                    existing_instance=existing_instance,
+                    user_id=request.user.id,
+                ),
+                robust=True,
             )
             return Response({"message": "Updated successfully"})
         else:
@@ -531,7 +647,13 @@ class PageDuplicateEndpoint(BaseAPIView):
         page = get_object_or_404(
             accessible_pages(request.user, slug=slug, project_id=project_id, intent="edit"), pk=page_id
         )
-        if page.collection_id:
+        fence = workspace_fence(slug)
+        if (
+            page.collection_id
+            or page.sharing_mode == "members"
+            or page.content_schema_version == 2
+            or (fence and fence.protocol_enabled)
+        ):
             raise WikiConflict("wiki_duplicate_disabled", "Duplicating Wiki pages is not yet supported.")
 
         # check for permission

@@ -37,12 +37,19 @@ import { CoreEditorAdditionalExtensions } from "@/extensions/core";
 // types
 import type { IEditorProps } from "@/types";
 // local imports
+import { AttachmentExtension } from "./attachment/extension";
+import { CustomColumnExtension, CustomColumnsExtension } from "./columns/extension";
 import { CustomImageExtension } from "./custom-image/extension";
 import { EmojiExtension } from "./emoji/extension";
+import { EquationBlockExtension, EquationInlineExtension } from "./equation/extension";
+import { MermaidExtension } from "./mermaid/extension";
 import { CustomPlaceholderExtension } from "./placeholder";
+import { SchemaV2WriteGate } from "./schema-v2";
 import { CustomStarterKitExtension } from "./starter-kit";
+import { CustomTabExtension, CustomTabsExtension } from "./tabs/extension";
 import { CustomTextStyle as TextStyle } from "./text-style";
 import { UniqueID } from "./unique-id/extension";
+import { VideoExtension } from "./video/extension";
 
 type TArguments = Pick<
   IEditorProps,
@@ -58,6 +65,7 @@ type TArguments = Pick<
   | "extendedEditorProps"
 > & {
   enableHistory: boolean;
+  canWriteSchemaV2?: boolean;
   editable: boolean;
   provider: HocuspocusProvider | undefined;
 };
@@ -65,6 +73,7 @@ type TArguments = Pick<
 export const CoreEditorExtensions = (args: TArguments): Extensions => {
   const {
     disabledExtensions,
+    canWriteSchemaV2 = false,
     enableHistory,
     fileHandler,
     flaggedExtensions,
@@ -121,12 +130,22 @@ export const CoreEditorExtensions = (args: TArguments): Extensions => {
     CustomColorExtension,
     CustomTextAlignExtension,
     CustomCalloutExtension,
+    SchemaV2WriteGate.configure({ canWrite: canWriteSchemaV2 }),
+    CustomColumnExtension,
+    CustomColumnsExtension,
+    CustomTabExtension,
+    CustomTabsExtension,
+    AttachmentExtension({ fileHandler }),
+    VideoExtension({ fileHandler }),
+    MermaidExtension,
+    EquationBlockExtension,
+    EquationInlineExtension,
     UtilityExtension({
       disabledExtensions,
       flaggedExtensions,
       fileHandler,
       getEditorMetaData,
-      isEditable: editable,
+      isEditable: editable || !!provider,
       isTouchDevice,
     }),
     ...CoreEditorAdditionalExtensions({

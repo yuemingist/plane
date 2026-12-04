@@ -24,6 +24,11 @@ const envSchema = z.object({
   COMPRESSION_THRESHOLD: z.string().default("5000").transform(Number),
   // secret
   LIVE_SERVER_SECRET_KEY: z.string(),
+  PAGE_LIVE_INTERNAL_SECRET: z.string().min(32).optional(),
+  PAGE_LIVE_DEPLOYMENT: z
+    .string()
+    .regex(/^[a-z0-9_-]{1,64}$/)
+    .default("local"),
   // Redis configuration
   REDIS_HOST: z.string().optional(),
   REDIS_PORT: z.string().default("6379").transform(Number),

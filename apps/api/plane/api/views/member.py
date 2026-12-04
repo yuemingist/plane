@@ -19,7 +19,9 @@ from plane.api.serializers import (
     WorkspaceMemberLiteAPISerializer,
     ProjectMemberLiteAPISerializer,
 )
+from django.db import transaction
 from plane.db.models import User, Workspace, WorkspaceMember, Project, ProjectMember
+from plane.utils.page_access_fence import PageFenceError, begin_access_change, lock_transition, response_for_change
 from plane.utils.permissions import ProjectMemberPermission, WorkSpaceAdminPermission, ProjectAdminPermission, ROLE
 from plane.utils.openapi import (
     WORKSPACE_SLUG_PARAMETER,
@@ -223,7 +225,9 @@ class ProjectMemberDetailAPIEndpoint(ProjectMemberListCreateAPIEndpoint):
         responses={200: OpenApiResponse(description="Project member updated", response=ProjectMemberSerializer)},
         request=OpenApiRequest(request=ProjectMemberSerializer),
     )
+    @transaction.atomic
     def patch(self, request, slug, project_id, pk):
+        fence = lock_transition(slug)
         project_member = ProjectMember.objects.get(project_id=project_id, workspace__slug=slug, pk=pk)
         # A partial update may omit `member`, so check the existing target's workspace membership here.
         if not WorkspaceMember.objects.filter(
@@ -232,6 +236,24 @@ class ProjectMemberDetailAPIEndpoint(ProjectMemberListCreateAPIEndpoint):
             return Response({"member": ["Member not found in workspace"]}, status=status.HTTP_400_BAD_REQUEST)
         serializer = ProjectMemberSerializer(project_member, data=request.data, partial=True, context={"slug": slug})
         serializer.is_valid(raise_exception=True)
+        if fence:
+            if "member" in request.data:
+                raise PageFenceError(409, "page_acl_member_immutable")
+            changes = {
+                key: serializer.validated_data[key] for key in ("role", "is_active") if key in serializer.validated_data
+            }
+            if changes.get("role", project_member.role) < project_member.role or changes.get("is_active") is False:
+                return response_for_change(
+                    begin_access_change(
+                        fence.workspace_id,
+                        request.user.pk,
+                        "project_member",
+                        {
+                            "member_id": str(project_member.pk),
+                            "changes": changes,
+                        },
+                    )
+                )
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -243,8 +265,22 @@ class ProjectMemberDetailAPIEndpoint(ProjectMemberListCreateAPIEndpoint):
         parameters=[WORKSPACE_SLUG_PARAMETER, PROJECT_ID_PARAMETER],
         responses={204: OpenApiResponse(description="Project member deleted")},
     )
+    @transaction.atomic
     def delete(self, request, slug, project_id, pk):
+        fence = lock_transition(slug)
         project_member = ProjectMember.objects.get(project_id=project_id, workspace__slug=slug, pk=pk)
+        if fence and project_member.is_active:
+            return response_for_change(
+                begin_access_change(
+                    fence.workspace_id,
+                    request.user.pk,
+                    "project_member",
+                    {
+                        "member_id": str(project_member.pk),
+                        "changes": {"is_active": False},
+                    },
+                )
+            )
         project_member.is_active = False
         project_member.save()
         return Response(status=status.HTTP_204_NO_CONTENT)

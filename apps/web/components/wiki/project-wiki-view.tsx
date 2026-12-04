@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import { observer } from "mobx-react";
 import useSWR from "swr";
+import { Badge } from "@makeplane/propel/components/badge";
 import { Button } from "@makeplane/propel/components/button";
 import { setToast } from "@plane/blocks/toast";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
@@ -20,9 +21,12 @@ import {
   projectWikiBasePath,
   projectWikiService,
 } from "@/services/project/project-wiki.service";
+import { AccessChangePendingTimeoutError } from "@/services/wiki/workspace-wiki.service";
+import { CollectionMembersModal } from "./collection-members-modal";
 import type { TWikiTreeBranch } from "./project-wiki.utils";
 import { buildWikiTree, getSiblingBeforeIdAfterStep, swapOrderIds } from "./project-wiki.utils";
 import { CollectionNameDialog, CreateWikiPageDialog, DeleteCollectionDialog, MoveWikiPageDialog } from "./wiki-dialogs";
+import { WikiExportModal } from "./wiki-export-modal";
 
 type Props = {
   workspaceSlug: string;
@@ -33,8 +37,10 @@ type WikiModalState =
   | { type: "create-collection" }
   | { type: "rename-collection"; collection: TWikiCollection }
   | { type: "delete-collection"; collection: TWikiCollection }
+  | { type: "collection-members"; collection: TWikiCollection }
   | { type: "create-page"; parentNode?: TWikiTreeNode }
-  | { type: "move-page"; node: TWikiTreeNode };
+  | { type: "move-page"; node: TWikiTreeNode }
+  | { type: "export-pages"; pageIds: string[]; title?: string; defaultIncludeChildren?: boolean };
 
 function WikiTreeBranchRow({
   branch,
@@ -44,13 +50,16 @@ function WikiTreeBranchRow({
   workspaceSlug,
   projectId,
   collapsedIds,
+  selectedIds,
   canEditCollection,
   busy,
   onToggleCollapse,
+  onToggleSelect,
   onOpenPage,
   onCreateChild,
   onMoveStep,
   onOpenMoveModal,
+  onExportNode,
 }: {
   branch: TWikiTreeBranch;
   siblings: TWikiTreeBranch[];
@@ -59,16 +68,20 @@ function WikiTreeBranchRow({
   workspaceSlug: string;
   projectId: string;
   collapsedIds: Set<string>;
+  selectedIds: Set<string>;
   canEditCollection: boolean;
   busy: boolean;
   onToggleCollapse: (id: string) => void;
+  onToggleSelect: (id: string, checked: boolean) => void;
   onOpenPage: (href: string) => void;
   onCreateChild: (node: TWikiTreeNode) => void;
   onMoveStep: (node: TWikiTreeNode, siblings: TWikiTreeNode[], direction: "up" | "down") => void;
   onOpenMoveModal: (node: TWikiTreeNode) => void;
+  onExportNode: (node: TWikiTreeBranch) => void;
 }) {
   const { t } = useTranslation();
   const isCollapsed = collapsedIds.has(branch.id);
+  const isSelected = selectedIds.has(branch.id);
   const hasChildren = branch.children.length > 0;
   const pageHref = `/${workspaceSlug}/projects/${projectId}/pages/${branch.id}`;
   const title = branch.name || t("wiki_collections.list.untitled");
@@ -92,6 +105,13 @@ function WikiTreeBranchRow({
           ) : (
             <span className="inline-block size-5 shrink-0" aria-hidden="true" />
           )}
+          <input
+            type="checkbox"
+            aria-label={t("wiki_export.select_page", { name: title })}
+            checked={isSelected}
+            onChange={(event) => onToggleSelect(branch.id, event.target.checked)}
+            className="size-3.5 shrink-0 rounded border border-subtle"
+          />
           <a
             href={pageHref}
             className="truncate text-body-sm-medium text-primary hover:text-accent-primary hover:underline"
@@ -115,6 +135,15 @@ function WikiTreeBranchRow({
               onClick={() => onCreateChild(branch)}
             />
           )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            stretch="auto"
+            disabled={busy}
+            label={t(hasChildren ? "wiki_export.export_subtree" : "wiki_export.export_action")}
+            onClick={() => onExportNode(branch)}
+          />
           {branch.capabilities.can_move && (
             <>
               <Button
@@ -160,13 +189,16 @@ function WikiTreeBranchRow({
               workspaceSlug={workspaceSlug}
               projectId={projectId}
               collapsedIds={collapsedIds}
+              selectedIds={selectedIds}
               canEditCollection={canEditCollection}
               busy={busy}
               onToggleCollapse={onToggleCollapse}
+              onToggleSelect={onToggleSelect}
               onOpenPage={onOpenPage}
               onCreateChild={onCreateChild}
               onMoveStep={onMoveStep}
               onOpenMoveModal={onOpenMoveModal}
+              onExportNode={onExportNode}
             />
           ))}
         </ul>
@@ -184,6 +216,7 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
 
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>();
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const [selectedPageIds, setSelectedPageIds] = useState<Set<string>>(() => new Set());
   const [modal, setModal] = useState<WikiModalState>();
   const [busy, setBusy] = useState(false);
 
@@ -284,7 +317,13 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
       setToast({ type: "success", title: t("success"), message: t("wiki.project_tree.page_moved") });
       await refreshAll();
     } catch (error) {
-      if (isWikiTreeChangedError(error)) {
+      if (error instanceof AccessChangePendingTimeoutError) {
+        setToast({
+          type: "error",
+          title: t("error"),
+          message: t("wiki_acl.pending_timeout"),
+        });
+      } else if (isWikiTreeChangedError(error)) {
         await handleTreeConflict();
       } else {
         setToast({
@@ -392,6 +431,9 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
                           >
                             {collection.name}
                           </button>
+                          {collection.visibility === "restricted" && (
+                            <Badge size="sm" variant="neutral" label={t("wiki_acl.visibility.restricted")} />
+                          )}
                         </div>
                         {collection.capabilities.can_manage && (
                           <div className="flex flex-wrap items-center gap-1">
@@ -419,7 +461,7 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
                               size="sm"
                               stretch="auto"
                               disabled={busy}
-                              label={t("common.rename")}
+                              label={t("common.edit")}
                               onClick={() => setModal({ type: "rename-collection", collection })}
                             />
                             <Button
@@ -499,18 +541,53 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle pb-3">
-                  <h2 className="text-body-md-semibold break-words">{activeCollection.name}</h2>
-                  {activeCollection.capabilities.can_edit && (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      stretch="auto"
-                      disabled={busy}
-                      label={t("wiki.project_tree.create_root_page")}
-                      onClick={() => setModal({ type: "create-page" })}
-                    />
-                  )}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h2 className="text-body-md-semibold break-words">{activeCollection.name}</h2>
+                    {activeCollection.visibility === "restricted" && (
+                      <Badge size="sm" variant="neutral" label={t("wiki_acl.visibility.restricted")} />
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedPageIds.size > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        stretch="auto"
+                        disabled={busy}
+                        label={t("wiki_export.export_selected", { count: selectedPageIds.size })}
+                        onClick={() =>
+                          setModal({
+                            type: "export-pages",
+                            pageIds: Array.from(selectedPageIds),
+                            defaultIncludeChildren: false,
+                          })
+                        }
+                      />
+                    )}
+                    {activeCollection.visibility === "restricted" && activeCollection.capabilities.can_manage && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        stretch="auto"
+                        disabled={busy}
+                        label={t("wiki_acl.manage_members")}
+                        onClick={() => setModal({ type: "collection-members", collection: activeCollection })}
+                      />
+                    )}
+                    {activeCollection.capabilities.can_edit && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        stretch="auto"
+                        disabled={busy}
+                        label={t("wiki.project_tree.create_root_page")}
+                        onClick={() => setModal({ type: "create-page" })}
+                      />
+                    )}
+                  </div>
                 </div>
 
                 {treeError ? (
@@ -549,13 +626,30 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
                         workspaceSlug={workspaceSlug}
                         projectId={projectId}
                         collapsedIds={collapsedIds}
+                        selectedIds={selectedPageIds}
                         canEditCollection={activeCollection.capabilities.can_edit}
                         busy={busy}
                         onToggleCollapse={toggleCollapse}
+                        onToggleSelect={(nodeId, checked) => {
+                          setSelectedPageIds((prev) => {
+                            const next = new Set(prev);
+                            if (checked) next.add(nodeId);
+                            else next.delete(nodeId);
+                            return next;
+                          });
+                        }}
                         onOpenPage={(href) => router.push(href)}
                         onCreateChild={(node) => setModal({ type: "create-page", parentNode: node })}
                         onMoveStep={(node, siblings, direction) => void handleMoveStep(node, siblings, direction)}
                         onOpenMoveModal={(node) => setModal({ type: "move-page", node })}
+                        onExportNode={(node) =>
+                          setModal({
+                            type: "export-pages",
+                            pageIds: [node.id],
+                            title: node.name || undefined,
+                            defaultIncludeChildren: node.children.length > 0,
+                          })
+                        }
                       />
                     ))}
                   </ul>
@@ -569,12 +663,23 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
       {modal?.type === "create-collection" && (
         <CollectionNameDialog
           onClose={() => setModal(undefined)}
-          onSubmit={async (name) => {
-            const created = await projectWikiService.createCollection(basePath, name);
+          onSubmit={async (name, visibility) => {
+            const created = await projectWikiService.createCollection(basePath, name, visibility);
             setSelectedCollectionId(created.id);
             setToast({ type: "success", title: t("success"), message: t("wiki_collections.toasts.created") });
             await mutateCollections();
           }}
+        />
+      )}
+
+      {modal?.type === "collection-members" && (
+        <CollectionMembersModal
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          basePath={basePath}
+          collection={modal.collection}
+          onClose={() => setModal(undefined)}
+          onUpdated={refreshAll}
         />
       )}
 
@@ -628,6 +733,17 @@ export const ProjectWikiView = observer(function ProjectWikiView({ workspaceSlug
           canCrossCollection={canManageCollections}
           onClose={() => setModal(undefined)}
           onSubmit={(payload) => handleMovePage(modal.node, payload)}
+        />
+      )}
+
+      {modal?.type === "export-pages" && (
+        <WikiExportModal
+          isOpen
+          onClose={() => setModal(undefined)}
+          workspaceSlug={workspaceSlug}
+          pageIds={modal.pageIds}
+          title={modal.title}
+          defaultIncludeChildren={modal.defaultIncludeChildren}
         />
       )}
     </div>

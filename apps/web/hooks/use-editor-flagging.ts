@@ -34,7 +34,8 @@ export type TEditorFlaggingHookProps = {
  */
 export const useEditorFlagging = (_props: TEditorFlaggingHookProps): TEditorFlaggingHookReturnType => ({
   document: {
-    disabled: ["ai", "collaboration-cursor"],
+    // Protocol 2's trusted Presence extension is the document cursor implementation.
+    disabled: ["ai"],
     flagged: [],
   },
   liteText: {

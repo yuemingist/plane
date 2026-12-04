@@ -15,10 +15,12 @@ import { getEditorMenuItems } from "@/components/menus";
 // constants
 import { CORE_EXTENSIONS } from "@/constants/extension";
 import { CORE_EDITOR_META } from "@/constants/meta";
+import { canWriteSchemaV2 } from "@/extensions/schema-v2";
 // types
 import type { EditorRefApi, IEditorProps, TEditorCommands } from "@/types";
 // local imports
 import { getParagraphCount } from "./common";
+import { captureInlineCommentSelection, resolveInlineCommentRange } from "./inline-comment-anchor";
 import { insertContentAtSavedSelection } from "./insert-content-at-cursor-position";
 import { scrollSummary, scrollToNodeViaDOMCoordinates } from "./scroll-to-node";
 
@@ -282,5 +284,37 @@ export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
       Y.applyUpdate(document, value);
     },
     undo: () => editor?.commands.undo(),
+    captureInlineCommentSelection: (contentRevision) => {
+      if (!editor) return { ok: false, reason: "not_synced" };
+      return captureInlineCommentSelection(editor, contentRevision);
+    },
+    getInlineSelectionStatus: (anchor) => {
+      if (!editor || editor.isDestroyed || !provider) return "stale";
+      if (!provider.isSynced || provider.hasUnsyncedChanges) return "pending";
+      return resolveInlineCommentRange(editor, anchor, true) ? "ready" : "stale";
+    },
+    setInlineCommentHighlights: (threads) => {
+      if (!editor || editor.isDestroyed) return;
+      editor.commands.setInlineCommentHighlights?.(threads);
+    },
+    setActiveInlineCommentThread: (threadId) => {
+      if (!editor || editor.isDestroyed) return;
+      editor.commands.setActiveInlineCommentThread?.(threadId);
+    },
+    scrollToInlineComment: (anchor) => {
+      if (!editor || editor.isDestroyed) return false;
+      const resolved = resolveInlineCommentRange(editor, anchor);
+      if (!resolved) return false;
+      scrollToNodeViaDOMCoordinates(editor, resolved.from, "smooth");
+      return true;
+    },
+    insertOpaqueEmbed: ({ ref_id, anchor }) => {
+      if (!editor || !canWriteSchemaV2(editor)) return false;
+      const range = resolveInlineCommentRange(editor, anchor, true);
+      if (!range) return false;
+      const $end = editor.state.doc.resolve(range.to);
+      if (!$end.depth) return false;
+      return editor.commands.insertOpaqueWorkItemEmbed({ ref_id, pos: $end.after(1) });
+    },
   };
 };

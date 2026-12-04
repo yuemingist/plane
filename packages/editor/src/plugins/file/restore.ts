@@ -33,11 +33,12 @@ export const TrackFileRestorationPlugin = (editor: Editor, restoreHandler: TFile
       oldState.doc.descendants((node) => {
         const nodeType = node.type.name as keyof NodeFileMapType;
         const nodeFileSetDetails = NODE_FILE_MAP[nodeType];
-        if (nodeFileSetDetails) {
+        const fileSrc = node.attrs.asset_id ?? node.attrs.src;
+        if (nodeFileSetDetails && fileSrc) {
           if (oldFileSources[nodeType]) {
-            oldFileSources[nodeType].add(node.attrs.src);
+            oldFileSources[nodeType].add(fileSrc);
           } else {
-            oldFileSources[nodeType] = new Set([node.attrs.src]);
+            oldFileSources[nodeType] = new Set([fileSrc]);
           }
         }
       });
@@ -51,7 +52,8 @@ export const TrackFileRestorationPlugin = (editor: Editor, restoreHandler: TFile
           // if the node doesn't match, then return as no point in checking
           if (!isAValidNode) return;
           if (pos < 0 || pos > newState.doc.content.size) return;
-          if (oldFileSources[nodeType]?.has(node.attrs.src)) return;
+          const fileSrc = node.attrs.asset_id ?? node.attrs.src;
+          if (!fileSrc || oldFileSources[nodeType]?.has(fileSrc)) return;
           // update assets list storage value
           const assetMetaData = CORE_ASSETS_META_DATA_RECORD[nodeType]?.(node.attrs);
           if (assetMetaData) {
@@ -61,13 +63,19 @@ export const TrackFileRestorationPlugin = (editor: Editor, restoreHandler: TFile
           }
           // if the src is just a id (private bucket), then we don't need to handle restore from here but
           // only while it fails to load
-          if (nodeType === CORE_EXTENSIONS.CUSTOM_IMAGE && !node.attrs.src?.startsWith("http")) return;
+          if (
+            (nodeType === CORE_EXTENSIONS.CUSTOM_IMAGE ||
+              nodeType === CORE_EXTENSIONS.ATTACHMENT ||
+              nodeType === CORE_EXTENSIONS.VIDEO) &&
+            !fileSrc.startsWith("http")
+          )
+            return;
           addedFiles.push(node as TFileNode);
         });
 
         addedFiles.forEach(async (node) => {
           const nodeType = node.type.name as keyof NodeFileMapType;
-          const src = node.attrs.src;
+          const src = (node.attrs as Record<string, string | undefined>).asset_id ?? node.attrs.src;
           const nodeFileSetDetails = NODE_FILE_MAP[nodeType];
           if (!nodeFileSetDetails) return;
           const extensionFileSetStorage = editor.storage[nodeType]?.[nodeFileSetDetails.fileSetName];
@@ -75,7 +83,7 @@ export const TrackFileRestorationPlugin = (editor: Editor, restoreHandler: TFile
           if (!nodeFileSetDetails || !src) return;
           if (wasDeleted === undefined) {
             extensionFileSetStorage?.set(src, false);
-          } else if (wasDeleted === true) {
+          } else if (wasDeleted === true && editor.isEditable) {
             try {
               await restoreHandler(src);
               extensionFileSetStorage?.set(src, false);

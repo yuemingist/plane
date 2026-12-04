@@ -22,7 +22,11 @@ export function EditorContentWrapper(props: Props) {
   return (
     <div
       tabIndex={tabIndex}
-      onFocus={() => editor?.chain().focus(undefined, { scrollIntoView: false }).run()}
+      onFocus={(event) => {
+        // Only route focus from the wrapper itself; node view buttons and inputs
+        // must retain their own native focus (including roving focus in Tabs).
+        if (event.target === event.currentTarget) editor?.chain().focus(undefined, { scrollIntoView: false }).run();
+      }}
       className={className}
     >
       <EditorContent editor={editor} id={id} />

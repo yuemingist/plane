@@ -114,6 +114,16 @@ export enum CORE_EXTENSIONS {
   UNDERLINE = "underline",
   UTILITY = "utility",
   WORK_ITEM_EMBED = "issue-embed-component",
+  PAGE_EMBED = "page-embed-component",
+  COLUMNS = "columns",
+  COLUMN = "column",
+  TABS = "tabs",
+  TAB = "tab",
+  ATTACHMENT = "attachmentComponent",
+  VIDEO = "videoComponent",
+  MERMAID = "mermaidComponent",
+  EQUATION_BLOCK = "equationBlock",
+  EQUATION_INLINE = "equationInline",
   EMOJI = "emoji",
 }
 

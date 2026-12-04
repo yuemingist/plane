@@ -23,6 +23,7 @@ export const TrackFileDeletionPlugin = (editor: Editor, deleteHandler: TFileHand
   new Plugin({
     key: DELETE_PLUGIN_KEY,
     appendTransaction: (transactions: readonly Transaction[], oldState: EditorState, newState: EditorState) => {
+      if (!editor.isEditable) return null;
       const newFileSources: {
         [nodeType: string]: Set<string> | undefined;
       } = {};
@@ -32,11 +33,12 @@ export const TrackFileDeletionPlugin = (editor: Editor, deleteHandler: TFileHand
       newState.doc.descendants((node) => {
         const nodeType = node.type.name as keyof NodeFileMapType;
         const nodeFileSetDetails = NODE_FILE_MAP[nodeType];
-        if (nodeFileSetDetails) {
+        const fileSrc = node.attrs.asset_id ?? node.attrs.src;
+        if (nodeFileSetDetails && fileSrc) {
           if (newFileSources[nodeType]) {
-            newFileSources[nodeType].add(node.attrs.src);
+            newFileSources[nodeType].add(fileSrc);
           } else {
-            newFileSources[nodeType] = new Set([node.attrs.src]);
+            newFileSources[nodeType] = new Set([fileSrc]);
           }
         }
       });
@@ -49,15 +51,16 @@ export const TrackFileDeletionPlugin = (editor: Editor, deleteHandler: TFileHand
         const isAValidNode = NODE_FILE_MAP[nodeType];
         // if the node doesn't match, then return as no point in checking
         if (!isAValidNode) return;
+        const fileSrc = node.attrs.asset_id ?? node.attrs.src;
         // Check if the node has been deleted or replaced
-        if (!newFileSources[nodeType]?.has(node.attrs.src)) {
+        if (fileSrc && !newFileSources[nodeType]?.has(fileSrc)) {
           removedFiles.push(node as TFileNode);
         }
       });
 
       removedFiles.forEach(async (node) => {
         const nodeType = node.type.name as keyof NodeFileMapType;
-        const src = node.attrs.src;
+        const src = (node.attrs as Record<string, string | undefined>).asset_id ?? node.attrs.src;
         const nodeFileSetDetails = NODE_FILE_MAP[nodeType];
         if (!nodeFileSetDetails || !src) return;
         try {

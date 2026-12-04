@@ -135,5 +135,224 @@
       "page_moved": "页面移动成功。",
       "collection_deleted": "集合已删除。"
     }
+  },
+  "wiki_workspace": {
+    "title": "工作区 Wiki",
+    "subtitle": "跨项目浏览有权限的 Wiki 页面与集合。",
+    "tabs": {
+      "all": "全部",
+      "shared": "共享",
+      "private": "私密",
+      "archived": "已归档"
+    },
+    "search_placeholder": "按页面标题搜索...",
+    "filter_project": "按项目筛选",
+    "all_projects": "所有项目",
+    "filter_collection": "按集合筛选",
+    "all_collections": "所有集合",
+    "filter_labels": "按标签筛选",
+    "empty_title": "暂无匹配的 Wiki 页面",
+    "empty_description": "尝试调整筛选条件，或在项目内创建新页面。",
+    "load_more": "加载更多"
+  },
+  "wiki_labels": {
+    "manage_title": "管理标签",
+    "view_title": "Wiki 标签",
+    "name_placeholder": "标签名称",
+    "color_label": "标签颜色",
+    "invalid_color": "请输入有效的 6 位十六进制颜色（如 #2563EB）。",
+    "created": "标签已创建。",
+    "updated": "标签已更新。",
+    "deleted": "标签已删除。",
+    "empty": "暂无 Wiki 标签。",
+    "add_labels": "添加标签",
+    "search_labels": "搜索标签",
+    "max_per_page": "单个页面最多关联 20 个 Wiki 标签。"
+  },
+  "wiki_acl": {
+    "collection_visibility_label": "可见范围",
+    "visibility": {
+      "project": "项目内",
+      "restricted": "指定成员",
+      "project_description": "项目成员按各自角色可见。",
+      "restricted_description": "仅受邀成员和项目管理员可访问此集合。"
+    },
+    "manage_members": "成员管理",
+    "collection_members_title": "成员 · {name}",
+    "collection_members_updated": "集合成员权限已更新。",
+    "pending_apply": "正在异步应用权限变更...",
+    "pending_timeout": "权限变更正在后台生效，请稍后刷新确认。",
+    "select_member": "选择项目成员",
+    "guest_readonly": "项目访客（Guest）仅可授予只读（Viewer）权限。",
+    "role_label": "成员角色",
+    "roles": {
+      "viewer": "只读",
+      "editor": "可编辑"
+    },
+    "empty_members": "暂未添加指定成员。",
+    "share_button": "分享",
+    "share_page_title": "页面成员分享",
+    "sharing_enabled": "已开启独立成员分享。",
+    "sharing_members_updated": "页面分享成员已更新。",
+    "inherit_mode_title": "继承项目权限",
+    "inherit_mode_description": "开启独立成员权限列表后，可精确控制可查看或可编辑本页的成员。",
+    "enable_members_sharing": "开启成员分享列表",
+    "members_mode_title": "仅指定成员可访问",
+    "members_mode_description": "仅以下成员（及项目管理员）可查看或编辑此页面。",
+    "access_revoked_title": "你已失去该页面的访问权限",
+    "access_revoked_description": "你对此页面的访问权限已被变更或收回。",
+    "session_unavailable_title": "协同会话暂不可用",
+    "session_unavailable_description": "暂无法建立实时协同连接，请稍后重试。",
+    "retry_connection": "重试",
+    "back_to_wiki": "返回 Wiki"
+  },
+  "wiki_comments": {
+    "kind": {
+      "page": "页面评论",
+      "inline": "划词评论"
+    },
+    "state": {
+      "open": "未解决",
+      "resolved": "已解决",
+      "all": "全部"
+    },
+    "orphaned_badge": "锚点已失效",
+    "resolve": "标记为已解决",
+    "reopen": "重新打开",
+    "delete_thread": "删除讨论串",
+    "deleted_placeholder": "[已删除评论]",
+    "view_replies": "查看全部 {count} 条回复",
+    "reply_placeholder": "输入回复...",
+    "reply": "回复",
+    "reopen_to_reply": "重新打开后可继续回复。",
+    "anchor_stale": "当前选中文本已变化，无法锚定，请重新选择后再试。",
+    "selection_pending": "页面仍在保存。请稍候再提交。",
+    "filter_state": "筛选评论状态",
+    "inline_selected": "已关联划词选区",
+    "single_block_only": "当前仅支持单段落/单文本块内的划词评论，请勿跨段选区。",
+    "inline_placeholder": "输入划词评论...",
+    "page_placeholder": "输入页面评论...",
+    "submit": "发布评论",
+    "state_conflict": "讨论状态已被他人更新，已为你刷新最新状态。"
+  },
+  "wiki_presence": {
+    "online_count": "{count} 位协作者在线",
+    "viewer_badge": "只读"
+  },
+  "wiki_versions": {
+    "attribution_unknown": "作者归属未验证",
+    "block_only_notice": "差异超出字符对比预算，已自动降级为块级变更摘要。",
+    "block_summary": "块级变更 ({blockId})",
+    "compare_with": "对比目标",
+    "compare_with_current": "与当前落库版本对比",
+    "comparing_summary": "版本对比详情",
+    "current_persisted": "最近落库 ({time})",
+    "diff_too_large_fallback": "版本差异过大（413），已自动回退为单版本只读预览。",
+    "multiple_contributors": "多位贡献者",
+    "no_changes": "所选版本之间无实质变更。",
+    "single_preview": "单版本预览",
+    "truncated_notice": "差异内容因体积超限已被截断。",
+    "untitled_legacy": "无标题（历史快照）",
+    "ops": {
+      "keep": "未变更",
+      "insert": "新增",
+      "delete": "删除",
+      "update": "修改",
+      "move": "移动"
+    }
+  },
+  "wiki_notifications": {
+    "subscribe_button": "订阅",
+    "subscribed_button": "已订阅",
+    "unsubscribe_button": "退订",
+    "subscribed": "已订阅此页面通知。",
+    "unsubscribed": "已取消订阅此页面通知。",
+    "subscription_title": "页面通知订阅",
+    "subscription_description": "当正文、评论或协作者权限发生变更时接收站内通知。",
+    "subscribers_list_title": "当前订阅者 ({count})",
+    "no_subscribers": "暂无订阅成员。",
+    "remove_subscriber": "移除订阅",
+    "subscriber_removed": "已移除该成员的页面订阅。",
+    "filter_pages": "页面动态",
+    "aggregate_count": "{count} 次变更",
+    "kinds": {
+      "edited": "页面内容已更新",
+      "comment_changed": "页面评论有新动态",
+      "collaborator_changed": "页面协作权限已更新",
+      "access_granted": "获得页面访问权限",
+      "updated": "页面动态"
+    }
+  },
+  "wiki_export": {
+    "single_title": "导出页面",
+    "batch_title": "批量导出 {count} 个页面",
+    "format_label": "导出格式",
+    "include_children_label": "包含子页面（生成 ZIP 压缩包）",
+    "no_assets_label": "不含图片与附件资源（默认推荐）",
+    "export_action": "导出",
+    "export_subtree": "导出子树",
+    "export_selected": "导出所选 ({count})",
+    "select_page": "选择导出 {name}",
+    "start_export": "开始导出",
+    "exporting": "正在导出...",
+    "success": "导出文件已下载。",
+    "formats": {
+      "markdown": "Markdown (.md / .zip)",
+      "html": "HTML (.html / .zip)",
+      "pdf": "PDF (.pdf / .zip)"
+    },
+    "status": {
+      "queued": "正在排队导出...",
+      "processing": "正在服务端生成导出包...",
+      "completed": "即将开始下载...",
+      "failed": "导出失败。",
+      "expired": "导出任务已过期。"
+    },
+    "errors": {
+      "conflict": "导出请求与现有幂等任务冲突或尚未就绪。",
+      "expired": "该导出包已过期（410），请重新发起导出。",
+      "failed": "导出任务失败，请稍后重试。",
+      "failed_with_code": "导出失败（{code}），请调整导出范围后重试。",
+      "not_found": "导出任务不存在或页面权限已失效（404）。",
+      "not_ready": "导出任务尚未完成（409），请稍候。",
+      "timeout": "等待导出完成超时，请稍后重试。",
+      "too_many_roots": "单次导出最多支持 {max} 个根页面。"
+    }
+  },
+  "wiki_links": {
+    "work_items": "关联工作项",
+    "pages": "关联页面",
+    "empty_work_items": "暂无关联工作项。",
+    "unlink": "取消关联",
+    "sources": {
+      "manual": "手动关联",
+      "selection": "划词创建",
+      "embed": "正文嵌入"
+    },
+    "embed_page": "嵌入页面",
+    "embed_work_item": "嵌入工作项",
+    "unavailable": "引用不可用",
+    "copy_selected_text": "复制选中的文本",
+    "scope_mismatch": "无法将选中的文本复制到此项目。请输入标题，以便在不复制原文的情况下创建工作项。",
+    "stale_selection": "选区已失效。请重新选择文本。",
+    "created_work_item": "工作项已创建",
+    "upgrade_title": "刷新以打开此页面",
+    "upgrade_description": "打开此页面需要新版编辑器。",
+    "upgrade_version": "此页面需要编辑器内容架构版本 {version, number}。",
+    "invalid_source": "源码无效，或已在编辑期间发生变化。"
+  },
+  "wiki_blocks": {
+    "columns": "分栏",
+    "tabs": "标签页",
+    "tab_number": "标签页 {count, number}",
+    "add_column": "添加分栏",
+    "remove_column": "移除分栏",
+    "add_tab": "添加标签页",
+    "remove_tab": "移除标签页",
+    "rename_tab": "重命名标签页",
+    "default_tab": "设为默认标签页",
+    "video": "视频",
+    "equation": "公式",
+    "equation_inline": "行内公式"
   }
 }

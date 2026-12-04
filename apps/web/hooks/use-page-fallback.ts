@@ -20,16 +20,40 @@ type TArgs = {
   collaborationState: CollaborationState | null;
   updatePageDescription: (data: TDocumentPayload) => Promise<void>;
   page: TPageInstance;
+  protocol?: 1 | 2;
+  isFallbackDisabled?: boolean;
+};
+
+export const shouldAllowPageFallback = (
+  collaborationState: CollaborationState | null,
+  protocol?: 1 | 2,
+  isFallbackDisabled?: boolean
+): boolean => {
+  if (isFallbackDisabled) return false;
+  if ((collaborationState?.protocol ?? protocol) === 2) return false;
+  if (!collaborationState) return false;
+  if (collaborationState.isTerminalRevoked) return false;
+  if (collaborationState.stage.kind !== "disconnected") return false;
+  const errorType = collaborationState.stage.error.type;
+  return errorType === "max-retries" || errorType === "network-error";
 };
 
 export const usePageFallback = (args: TArgs) => {
-  const { editorRef, fetchPageDescription, collaborationState, updatePageDescription, page } = args;
+  const {
+    editorRef,
+    fetchPageDescription,
+    collaborationState,
+    updatePageDescription,
+    page,
+    protocol = 1,
+    isFallbackDisabled = false,
+  } = args;
   const hasShownFallbackToast = useRef(false);
 
   const [isFetchingFallbackBinary, setIsFetchingFallbackBinary] = useState(false);
 
-  // Derive connection failure from collaboration state
-  const hasConnectionFailed = collaborationState?.stage.kind === "disconnected";
+  // Only allow legacy REST fallback on protocol 1 transient network disconnects; never on protocol 2 or revocation
+  const hasConnectionFailed = shouldAllowPageFallback(collaborationState, protocol, isFallbackDisabled);
 
   const handleUpdateDescription = useCallback(async () => {
     if (!hasConnectionFailed) return;
@@ -67,7 +91,7 @@ export const usePageFallback = (args: TArgs) => {
         description_html: html,
         description_json: json,
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
     } finally {
       setIsFetchingFallbackBinary(false);
@@ -76,9 +100,9 @@ export const usePageFallback = (args: TArgs) => {
 
   useEffect(() => {
     if (hasConnectionFailed) {
-      handleUpdateDescription();
+      void handleUpdateDescription();
     } else {
-      // Reset toast flag when connection is restored
+      // Reset toast flag when connection is restored or fallback disabled
       hasShownFallbackToast.current = false;
     }
   }, [handleUpdateDescription, hasConnectionFailed]);

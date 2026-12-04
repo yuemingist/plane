@@ -60,16 +60,16 @@ function addSpacesToCheckboxes() {
               // Extract text content from the div, unwrapping any paragraph tags
               const textContent: ElementContent[] = [];
               if (contentDiv.children) {
-                for (const child of contentDiv.children) {
-                  if (child.type === "element" && child.tagName === "p") {
+                for (const divChild of contentDiv.children) {
+                  if (divChild.type === "element" && divChild.tagName === "p") {
                     // Unwrap paragraph - add its children directly
-                    const pElement = child;
+                    const pElement = divChild;
                     if (pElement.children) {
                       textContent.push(...pElement.children);
                     }
                   } else {
                     // Keep other elements as-is
-                    textContent.push(child);
+                    textContent.push(divChild);
                   }
                 }
               }
@@ -90,6 +90,56 @@ function addSpacesToCheckboxes() {
 
     helper(tree);
   };
+}
+
+const createTextNode = (value: string): ElementContent => ({ type: "text", value });
+
+const createElementNode = (tagName: string, children: ElementContent[]): HASTElement => ({
+  type: "element",
+  tagName,
+  properties: {},
+  children,
+});
+
+const escapeTabLabel = (value: string) => value.replace(/[\\[\]<>!#*_\x60]/gu, "\\$&").replace(/[\r\n]/gu, " ");
+
+// Export every panel in document order; never export source-bound ref IDs or private asset URLs.
+function flattenPageBlocks() {
+  const placeholders: Record<string, string> = {
+    "issue-embed-component": "Work item reference",
+    "page-embed-component": "Page reference",
+    attachment: "Attachment",
+    video: "Video",
+  };
+  function visit(node: HASTParent) {
+    // The input tree is HTML parsed by rehype; children can only be HAST nodes.
+    for (const child of node.children) {
+      if (child.type !== "element") continue;
+      const type = String(child.properties.dataType ?? "");
+      const placeholder = placeholders[child.tagName] ?? (child.tagName === "div" ? placeholders[type] : undefined);
+      if (typeof placeholder === "string") {
+        child.tagName = "p";
+        child.properties = {};
+        child.children = [createTextNode(placeholder)];
+        continue;
+      }
+      if (child.tagName === "div" && (type === "tabs" || type === "columns")) {
+        let index = 0;
+        for (const panel of child.children) {
+          if (panel.type !== "element" || !["tab", "column"].includes(String(panel.properties.dataType))) continue;
+          if (type === "tabs") {
+            const label = escapeTabLabel(String(panel.properties.dataLabel ?? "").slice(0, 80));
+            panel.children.unshift(createElementNode("h3", [createTextNode(label || String(index + 1))]));
+          } else if (index > 0) panel.children.unshift(createElementNode("hr", []));
+          panel.properties = {};
+          index++;
+        }
+        child.properties = {};
+      }
+      visit(child);
+    }
+  }
+  return visit;
 }
 
 type TArgs = {
@@ -124,6 +174,7 @@ export function convertHTMLToMarkdown(args: TArgs): string {
   const result = unified()
     .use(rehypeParse, { fragment: true })
     .use(addSpacesToCheckboxes)
+    .use(flattenPageBlocks)
     .use(rehypeRemark, {
       handlers: {
         ...parseCustomComponents({

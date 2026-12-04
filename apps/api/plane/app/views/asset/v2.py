@@ -33,6 +33,8 @@ from plane.db.models import (
 from plane.settings.storage import S3Storage
 from plane.app.permissions import allow_permission, ROLE
 from plane.utils.cache import invalidate_cache_directly
+from plane.utils.page_access_fence import PageFenceError, workspace_fence
+from plane.utils.page_asset_access import PAGE_ASSET_TYPES, confirm_page_asset, fenced_page_asset, proxy_page_asset
 from plane.utils.page_policy import accessible_pages
 from plane.utils.path_validator import sanitize_filename
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
@@ -423,6 +425,11 @@ class WorkspaceFileAssetEndpoint(BaseAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
+            fence = workspace_fence(slug)
+            if fence and fence.protocol_enabled:
+                raise PageFenceError(400, "page_asset_project_required")
+
         # WORKSPACE_LOGO may only be uploaded by workspace admins
         if entity_type == FileAsset.EntityTypeContext.WORKSPACE_LOGO:
             workspace_member = WorkspaceMember.objects.filter(
@@ -516,6 +523,9 @@ class WorkspaceFileAssetEndpoint(BaseAPIView):
                 {"error": "You don't have the required permissions."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        if fenced_page_asset(asset):
+            confirm_page_asset(request.user, asset)
+            return Response(status=status.HTTP_204_NO_CONTENT)
         # get the storage metadata
         asset.is_uploaded = True
         # get the storage metadata
@@ -559,6 +569,8 @@ class WorkspaceFileAssetEndpoint(BaseAPIView):
     def get(self, request, slug, asset_id):
         # get the asset id
         asset = FileAsset.objects.get(id=asset_id, workspace__slug=slug)
+        if response := proxy_page_asset(request, asset, inline=request.query_params.get("disposition") == "inline"):
+            return response
         # enforce project-level access for project-bound assets
         if not asset.is_project_accessible_to(request.user):
             return Response(
@@ -678,7 +690,10 @@ class ProjectAssetEndpoint(BaseAPIView):
     def post(self, request, slug, project_id):
         name = sanitize_filename(request.data.get("name")) or "unnamed"
         type = request.data.get("type", "image/jpeg")
-        size = int(request.data.get("size", settings.FILE_SIZE_LIMIT))
+        try:
+            size = int(request.data.get("size", settings.FILE_SIZE_LIMIT))
+        except (ValueError, TypeError, OverflowError):
+            raise PageFenceError(400, "invalid_asset_size") from None
         entity_type = request.data.get("entity_type", "")
         entity_identifier = request.data.get("entity_identifier")
 
@@ -689,27 +704,16 @@ class ProjectAssetEndpoint(BaseAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Check if the file type is allowed
-        allowed_types = [
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/jpg",
-            "image/gif",
-        ]
-        if type not in allowed_types:
-            return Response(
-                {
-                    "error": "Invalid file type. Only JPEG, PNG, WebP, JPG and GIF files are allowed.",
-                    "status": False,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Get the size limit
+        fence = workspace_fence(slug) if entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION else None
+        fenced = bool(fence and fence.protocol_enabled)
+        allowed_types = (
+            PAGE_ASSET_TYPES if fenced and fence.schema_v2_write_enabled else settings.INLINE_SAFE_MIME_TYPES
+        )
+        if not isinstance(type, str) or type not in allowed_types:
+            raise PageFenceError(400, "invalid_asset_type")
+        if size <= 0 or (fenced and (not entity_identifier or size > settings.FILE_SIZE_LIMIT)):
+            raise PageFenceError(400, "invalid_page_asset")
         size_limit = min(settings.FILE_SIZE_LIMIT, size)
-
-        # Get the workspace
         workspace = Workspace.objects.get(slug=slug)
 
         # The entity the asset is bound to must belong to this workspace and project
@@ -738,7 +742,9 @@ class ProjectAssetEndpoint(BaseAPIView):
         # Get the presigned URL
         storage = S3Storage(request=request)
         # Generate a presigned URL to share an S3 object
-        presigned_url = storage.generate_presigned_post(object_name=asset_key, file_type=type, file_size=size_limit)
+        presigned_url = storage.generate_presigned_post(
+            object_name=asset_key, file_type=type, file_size=size_limit, expiration=60 if fenced else None
+        )
         # Return the presigned URL
         return Response(
             {
@@ -758,6 +764,9 @@ class ProjectAssetEndpoint(BaseAPIView):
                 {"error": "You don't have the required permissions."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        if fenced_page_asset(asset):
+            confirm_page_asset(request.user, asset)
+            return Response(status=status.HTTP_204_NO_CONTENT)
         # get the storage metadata
         asset.is_uploaded = True
         # get the storage metadata
@@ -790,6 +799,8 @@ class ProjectAssetEndpoint(BaseAPIView):
     def get(self, request, slug, project_id, pk):
         # get the asset id
         asset = FileAsset.objects.get(workspace__slug=slug, project_id=project_id, pk=pk)
+        if response := proxy_page_asset(request, asset, inline=request.query_params.get("disposition") == "inline"):
+            return response
         # A restricted guest only reaches the assets of issues they created.
         if not asset.is_project_accessible_to(request.user):
             return Response(
@@ -975,7 +986,7 @@ class DuplicateAssetEndpoint(BaseAPIView):
             workspace=workspace,
         ).first()
 
-        if not original_asset:
+        if not original_asset or fenced_page_asset(original_asset):
             return Response({"error": "Asset not found"}, status=status.HTTP_404_NOT_FOUND)
 
         # A project-bound source asset requires active membership of its project.
@@ -1058,6 +1069,8 @@ class WorkspaceAssetDownloadEndpoint(BaseAPIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        if response := proxy_page_asset(request, asset, inline=request.query_params.get("disposition") == "inline"):
+            return response
         # A project-bound asset requires active membership of its project.
         if not asset.is_project_accessible_to(request.user):
             return Response(
@@ -1093,6 +1106,8 @@ class ProjectAssetDownloadEndpoint(BaseAPIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        if response := proxy_page_asset(request, asset, inline=request.query_params.get("disposition") == "inline"):
+            return response
         # A restricted guest only reaches the assets of issues they created.
         if not asset.is_project_accessible_to(request.user):
             return Response(

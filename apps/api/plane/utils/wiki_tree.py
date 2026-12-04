@@ -13,7 +13,7 @@ from rest_framework.exceptions import APIException, ValidationError
 
 from plane.db.models import Page, Project, ProjectPage
 from plane.db.models.project import ROLE
-from plane.utils.page_policy import ROLE_EDITOR, accessible_pages
+from plane.utils.page_policy import ROLE_EDITOR, accessible_page_links, accessible_pages
 
 MAX_TREE_DEPTH = 16
 MAX_TREE_NODES = 10_000
@@ -55,6 +55,7 @@ def legacy_wiki_roots(queryset):
         collection_id__isnull=True,
         parent_id__isnull=True,
         is_global=False,
+        sharing_mode="inherit",
         moved_to_page__isnull=True,
         moved_to_project__isnull=True,
         archived_at__isnull=True,
@@ -122,7 +123,7 @@ def write_sibling_order(ids):
 
 
 def tree_node(row, role, *, unfiled=False):
-    can_edit = role in ROLE_EDITOR and not row["is_locked"]
+    can_edit = role in ROLE_EDITOR and row["can_policy_edit"] and not row["is_locked"]
     can_move = can_edit and not row["hidden_parent"] and (not unfiled or role == ROLE.ADMIN.value)
     return {
         "id": row["id"],
@@ -141,10 +142,18 @@ def projected_tree_nodes(user, project_id, collection_id, role):
         visible = legacy_wiki_roots(visible).order_by("name", "id")
     else:
         visible = visible.filter(collection_id=collection_id).order_by("position", "id")
+    edit = accessible_page_links(user, project_id=project_id, intent="edit").filter(page_id=OuterRef("pk"))
     rows = list(
-        visible.values("id", "name", "logo_props", "parent_id", "collection_id", "position", "is_locked")[
-            : MAX_TREE_NODES + 1
-        ]
+        visible.annotate(can_policy_edit=Exists(edit)).values(
+            "id",
+            "name",
+            "logo_props",
+            "parent_id",
+            "collection_id",
+            "position",
+            "is_locked",
+            "can_policy_edit",
+        )[: MAX_TREE_NODES + 1]
     )
     if len(rows) > MAX_TREE_NODES:
         raise WikiConflict("wiki_tree_too_large", "Too many pages to render this tree.")
@@ -172,7 +181,9 @@ def projected_tree_nodes(user, project_id, collection_id, role):
 def read_tree(user, project_id, collection_id, role, cursor):
     nodes = projected_tree_nodes(user, project_id, collection_id, role)
     revision = sha256(
-        "|".join(f"{row['id']}:{row['parent_id']}:{row['position']}" for row in nodes).encode()
+        "|".join(
+            f"{row['id']}:{row['parent_id']}:{row['position']}:{row['capabilities']['can_edit']}" for row in nodes
+        ).encode()
     ).hexdigest()
     identity = [str(user.id), str(project_id), str(collection_id), revision]
     offset = 0

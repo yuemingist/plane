@@ -53,6 +53,11 @@ class Page(BaseModel):
     view_props = models.JSONField(default=get_view_props)
     logo_props = models.JSONField(default=dict)
     is_global = models.BooleanField(default=False)
+    sharing_mode = models.CharField(
+        max_length=7, choices=[("inherit", "Inherit"), ("members", "Members")], default="inherit"
+    )
+    content_revision = models.PositiveBigIntegerField(default=0)
+    content_schema_version = models.PositiveSmallIntegerField(null=True)
     projects = models.ManyToManyField("db.Project", related_name="pages", through="db.ProjectPage")
     moved_to_page = models.UUIDField(null=True, blank=True)
     moved_to_project = models.UUIDField(null=True, blank=True)
@@ -74,6 +79,11 @@ class Page(BaseModel):
             )
         ]
         indexes = [
+            models.Index(
+                fields=["workspace", "archived_at", "-updated_at", "-id"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="workspace_wiki_pages_idx",
+            ),
             models.Index(
                 fields=["collection", "parent", "position", "id"],
                 condition=models.Q(collection__isnull=False, deleted_at__isnull=True),
@@ -183,12 +193,24 @@ class PageVersion(BaseModel):
     description_stripped = models.TextField(blank=True, null=True)
     description_json = models.JSONField(default=dict, blank=True)
     sub_pages_data = models.JSONField(default=dict, blank=True)
+    title = models.TextField(null=True)
+    source_revision = models.PositiveBigIntegerField(null=True)
+    schema_version = models.PositiveSmallIntegerField(null=True)
+    attribution_state = models.CharField(max_length=14, default="legacy_unknown")
 
     class Meta:
         verbose_name = "Page Version"
         verbose_name_plural = "Page Versions"
         db_table = "page_versions"
         ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["page", "source_revision"],
+                condition=models.Q(source_revision__isnull=False, deleted_at__isnull=True),
+                name="page_version_source_once",
+            )
+        ]
+        indexes = [models.Index(fields=["page", "-last_saved_at", "-id"], name="page_versions_history_idx")]
 
     def save(self, *args, **kwargs):
         # Strip the html tags using html parser

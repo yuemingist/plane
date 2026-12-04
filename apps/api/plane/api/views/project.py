@@ -43,6 +43,7 @@ from plane.bgtasks.webhook_task import model_activity, webhook_activity
 from plane.utils.exception_logger import log_exception
 from .base import BaseAPIView
 from plane.utils.host import base_host
+from plane.utils.page_access_fence import PageFenceError, begin_access_change, lock_transition, response_for_change
 from plane.utils.order_queryset import PROJECT_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.api.serializers import (
     ProjectSerializer,
@@ -558,6 +559,7 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
             409: PROJECT_NAME_TAKEN_RESPONSE,
         },
     )
+    @transaction.atomic
     def patch(self, request, slug, pk):
         """Update project
 
@@ -565,8 +567,9 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
         Tracks changes in model activity logs for audit purposes.
         """
         try:
+            fence = lock_transition(slug) if "guest_view_all_features" in request.data else None
             workspace = Workspace.objects.get(slug=slug)
-            project = Project.objects.get(pk=pk)
+            project = Project.objects.get(pk=pk, workspace=workspace)
             current_instance = json.dumps(ProjectSerializer(project).data, cls=DjangoJSONEncoder)
 
             intake_view = request.data.get("intake_view", project.intake_view)
@@ -585,6 +588,24 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
             )
 
             if serializer.is_valid():
+                if (
+                    fence
+                    and project.guest_view_all_features
+                    and serializer.validated_data.get("guest_view_all_features") is False
+                ):
+                    if set(request.data) != {"guest_view_all_features"}:
+                        raise PageFenceError(409, "page_acl_requires_separate_change")
+                    return response_for_change(
+                        begin_access_change(
+                            project.workspace_id,
+                            request.user.pk,
+                            "project_flags",
+                            {
+                                "project_id": str(project.pk),
+                                "changes": {"guest_view_all_features": False},
+                            },
+                        )
+                    )
                 serializer.save()
                 if serializer.data["intake_view"]:
                     intake = Intake.objects.filter(project=project, is_default=True).first()
@@ -635,13 +656,27 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
             204: DELETED_RESPONSE,
         },
     )
+    @transaction.atomic
     def delete(self, request, slug, pk):
         """Delete project
 
         Permanently remove a project and all its associated data from the workspace.
         Only admins can delete projects and the action cannot be undone.
         """
+        fence = lock_transition(slug)
         project = Project.objects.get(pk=pk, workspace__slug=slug)
+        if fence:
+            return response_for_change(
+                begin_access_change(
+                    project.workspace_id,
+                    request.user.pk,
+                    "project_flags",
+                    {
+                        "project_id": str(project.pk),
+                        "changes": {"remove": True},
+                    },
+                )
+            )
         # Delete the user favorite cycle
         UserFavorite.objects.filter(entity_type="project", entity_identifier=pk, project_id=pk).delete()
         project.delete()
@@ -680,13 +715,27 @@ class ProjectArchiveUnarchiveAPIEndpoint(BaseAPIView):
             204: ARCHIVED_RESPONSE,
         },
     )
+    @transaction.atomic
     def post(self, request, slug, project_id):
         """Archive project
 
         Move a project to archived status, hiding it from active project lists.
         Archived projects remain accessible but are excluded from regular workflows.
         """
+        fence = lock_transition(slug)
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
+        if fence and not project.archived_at:
+            return response_for_change(
+                begin_access_change(
+                    project.workspace_id,
+                    request.user.pk,
+                    "project_flags",
+                    {
+                        "project_id": str(project.pk),
+                        "changes": {"archived_at": timezone.now().isoformat()},
+                    },
+                )
+            )
         project.archived_at = timezone.now()
         project.save()
         UserFavorite.objects.filter(workspace__slug=slug, project=project_id).delete()

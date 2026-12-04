@@ -13,10 +13,7 @@ export type TPageFlagHookReturnType = {
   isPageSharingEnabled: boolean;
 };
 
-export const usePageFlag = (args: TPageFlagHookArgs): TPageFlagHookReturnType => {
-  const {} = args;
-  return {
-    isMovePageEnabled: false,
-    isPageSharingEnabled: false,
-  };
-};
+export const usePageFlag = (_args: TPageFlagHookArgs): TPageFlagHookReturnType => ({
+  isMovePageEnabled: false,
+  isPageSharingEnabled: true,
+});

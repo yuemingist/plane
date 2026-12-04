@@ -7,6 +7,7 @@ from django.db.models import Exists, OuterRef, Q, Case, When, BooleanField
 from django.utils import timezone
 
 # Third party imports
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -19,10 +20,12 @@ from plane.db.models import (
     IssueAssignee,
     IssueSubscriber,
     Notification,
+    PageSubscription,
     UserNotificationPreference,
     WorkspaceMember,
 )
 from plane.utils.paginator import BasePaginator
+from plane.utils.page_notifications import notice_queryset
 from plane.utils.order_queryset import NOTIFICATION_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.app.permissions import allow_permission, ROLE
 
@@ -35,15 +38,22 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
     serializer_class = NotificationSerializer
 
     def get_queryset(self):
-        return (
-            super()
-            .get_queryset()
-            .filter(
-                workspace__slug=self.kwargs.get("slug"),
-                receiver_id=self.request.user.id,
-            )
-            .select_related("workspace", "project", "triggered_by", "receiver")
+        return notice_queryset(self.request.user, self.kwargs.get("slug")).select_related(
+            "workspace", "project", "triggered_by", "receiver"
         )
+
+    @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
+    def retrieve(self, request, slug, pk):
+        return Response(
+            self.get_serializer(get_object_or_404(self.get_queryset(), pk=pk)).data,
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+    @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
+    def destroy(self, request, slug, pk):
+        instance = get_object_or_404(self.get_queryset(), pk=pk)
+        Notification.objects.filter(pk=instance.pk).delete()
+        return Response(status=204)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def list(self, request, slug):
@@ -52,7 +62,8 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
         archived = request.GET.get("archived", "false")
         read = request.GET.get("read", None)
         type = request.GET.get("type", "all")
-        mentioned = request.GET.get("mentioned", False)
+        mentioned = request.GET.get("mentioned", "false") == "true"
+        entity = request.query_params.get("entity")
         q_filters = Q()
 
         intake_issue = Issue.objects.filter(
@@ -62,8 +73,8 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
         )
 
         notifications = (
-            Notification.objects.filter(workspace__slug=slug, receiver_id=request.user.id)
-            .filter(entity_name="issue")
+            notice_queryset(request.user, slug, entity)
+            .filter(entity_name__in=("issue", "page"))
             .annotate(is_inbox_issue=Exists(intake_issue))
             .annotate(is_intake_issue=Exists(intake_issue))
             .annotate(
@@ -113,14 +124,17 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
                 .filter(created=False, assigned=False)
                 .values_list("issue_id", flat=True)
             )
-            q_filters |= Q(entity_identifier__in=issue_ids)
+            pages = PageSubscription.objects.filter(workspace__slug=slug, user=request.user).values("page_id")
+            q_filters |= Q(entity_name="issue", entity_identifier__in=issue_ids) | Q(
+                entity_name="page", entity_identifier__in=pages
+            )
 
         # Assigned Issues
         if "assigned" in type:
             issue_ids = IssueAssignee.objects.filter(workspace__slug=slug, assignee_id=request.user.id).values_list(
                 "issue_id", flat=True
             )
-            q_filters |= Q(entity_identifier__in=issue_ids)
+            q_filters |= Q(entity_name="issue", entity_identifier__in=issue_ids)
 
         # Created issues
         if "created" in type:
@@ -132,14 +146,14 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
                 issue_ids = Issue.objects.filter(workspace__slug=slug, created_by=request.user).values_list(
                     "pk", flat=True
                 )
-                q_filters |= Q(entity_identifier__in=issue_ids)
+                q_filters |= Q(entity_name="issue", entity_identifier__in=issue_ids)
 
         # Apply the combined Q object filters
         notifications = notifications.filter(q_filters)
 
         # Pagination
         if request.GET.get("per_page", False) and request.GET.get("cursor", False):
-            return self.paginate(
+            response = self.paginate(
                 order_by=sanitize_order_by(
                     request.GET.get("order_by", "-created_at"),
                     NOTIFICATION_ORDER_BY_ALLOWLIST,
@@ -149,13 +163,15 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
                 queryset=(notifications),
                 on_results=lambda notifications: NotificationSerializer(notifications, many=True).data,
             )
+            response["Cache-Control"] = "private, no-store"
+            return response
 
         serializer = NotificationSerializer(notifications, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.data, status=status.HTTP_200_OK, headers={"Cache-Control": "private, no-store"})
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def partial_update(self, request, slug, pk):
-        notification = Notification.objects.get(workspace__slug=slug, pk=pk, receiver=request.user)
+        notification = get_object_or_404(self.get_queryset(), pk=pk)
         # Only read_at and snoozed_till can be updated
         notification_data = {"snoozed_till": request.data.get("snoozed_till", None)}
         serializer = NotificationSerializer(notification, data=notification_data, partial=True)
@@ -167,7 +183,7 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def mark_read(self, request, slug, pk):
-        notification = Notification.objects.get(receiver=request.user, workspace__slug=slug, pk=pk)
+        notification = get_object_or_404(self.get_queryset(), pk=pk)
         notification.read_at = timezone.now()
         notification.save()
         serializer = NotificationSerializer(notification)
@@ -175,7 +191,7 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def mark_unread(self, request, slug, pk):
-        notification = Notification.objects.get(receiver=request.user, workspace__slug=slug, pk=pk)
+        notification = get_object_or_404(self.get_queryset(), pk=pk)
         notification.read_at = None
         notification.save()
         serializer = NotificationSerializer(notification)
@@ -183,7 +199,7 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def archive(self, request, slug, pk):
-        notification = Notification.objects.get(receiver=request.user, workspace__slug=slug, pk=pk)
+        notification = get_object_or_404(self.get_queryset(), pk=pk)
         notification.archived_at = timezone.now()
         notification.save()
         serializer = NotificationSerializer(notification)
@@ -191,7 +207,7 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def unarchive(self, request, slug, pk):
-        notification = Notification.objects.get(receiver=request.user, workspace__slug=slug, pk=pk)
+        notification = get_object_or_404(self.get_queryset(), pk=pk)
         notification.archived_at = None
         notification.save()
         serializer = NotificationSerializer(notification)
@@ -199,15 +215,12 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
 
 
 class UnreadNotificationEndpoint(BaseAPIView):
-    use_read_replica = True
-
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")
     def get(self, request, slug):
         # Watching Issues Count
         unread_notifications_count = (
-            Notification.objects.filter(
-                workspace__slug=slug,
-                receiver_id=request.user.id,
+            notice_queryset(request.user, slug, request.query_params.get("entity"))
+            .filter(
                 read_at__isnull=True,
                 archived_at__isnull=True,
                 snoozed_till__isnull=True,
@@ -216,14 +229,16 @@ class UnreadNotificationEndpoint(BaseAPIView):
             .count()
         )
 
-        mention_notifications_count = Notification.objects.filter(
-            workspace__slug=slug,
-            receiver_id=request.user.id,
-            read_at__isnull=True,
-            archived_at__isnull=True,
-            snoozed_till__isnull=True,
-            sender__icontains="mentioned",
-        ).count()
+        mention_notifications_count = (
+            notice_queryset(request.user, slug, request.query_params.get("entity"))
+            .filter(
+                read_at__isnull=True,
+                archived_at__isnull=True,
+                snoozed_till__isnull=True,
+                sender__icontains="mentioned",
+            )
+            .count()
+        )
 
         return Response(
             {
@@ -242,7 +257,8 @@ class MarkAllReadNotificationViewSet(BaseViewSet):
         type = request.data.get("type", "all")
 
         notifications = (
-            Notification.objects.filter(workspace__slug=slug, receiver_id=request.user.id, read_at__isnull=True)
+            notice_queryset(request.user, slug, request.data.get("entity") or request.query_params.get("entity"))
+            .filter(read_at__isnull=True)
             .select_related("workspace", "project", "triggered_by", "receiver")
             .order_by("snoozed_till", "-created_at")
         )
@@ -264,14 +280,18 @@ class MarkAllReadNotificationViewSet(BaseViewSet):
             issue_ids = IssueSubscriber.objects.filter(workspace__slug=slug, subscriber_id=request.user.id).values_list(
                 "issue_id", flat=True
             )
-            notifications = notifications.filter(entity_identifier__in=issue_ids)
+            pages = PageSubscription.objects.filter(workspace__slug=slug, user=request.user).values("page_id")
+            notifications = notifications.filter(
+                Q(entity_name="issue", entity_identifier__in=issue_ids)
+                | Q(entity_name="page", entity_identifier__in=pages)
+            )
 
         # Assigned Issues
         if type == "assigned":
             issue_ids = IssueAssignee.objects.filter(workspace__slug=slug, assignee_id=request.user.id).values_list(
                 "issue_id", flat=True
             )
-            notifications = notifications.filter(entity_identifier__in=issue_ids)
+            notifications = notifications.filter(entity_name="issue", entity_identifier__in=issue_ids)
 
         # Created issues
         if type == "created":
@@ -283,7 +303,7 @@ class MarkAllReadNotificationViewSet(BaseViewSet):
                 issue_ids = Issue.objects.filter(workspace__slug=slug, created_by=request.user).values_list(
                     "pk", flat=True
                 )
-                notifications = notifications.filter(entity_identifier__in=issue_ids)
+                notifications = notifications.filter(entity_name="issue", entity_identifier__in=issue_ids)
 
         updated_notifications = []
         for notification in notifications:

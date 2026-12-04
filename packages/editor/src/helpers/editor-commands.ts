@@ -98,8 +98,8 @@ export const insertTableCommand = (editor: Editor, range?: Range) => {
     const selection = window.getSelection();
     if (selection) {
       if (selection.rangeCount !== 0) {
-        const range = selection.getRangeAt(0);
-        if (findTableAncestor(range.startContainer)) {
+        const domRange = selection.getRangeAt(0);
+        if (findTableAncestor(domRange.startContainer)) {
           return;
         }
       }
@@ -197,4 +197,39 @@ export const openEmojiPicker = (editor: Editor, range?: Range) => {
   const emojiStorage = editor.storage.emoji as ExtendedEmojiStorage;
   emojiStorage.forceOpen = true;
   editor.chain().focus().insertContent(":").run();
+};
+
+export const insertColumns = (editor: Editor, columnsCount = 2, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertColumns(columnsCount).run();
+  else editor.chain().focus().insertColumns(columnsCount).run();
+};
+
+export const insertTabs = (editor: Editor, tabsCount = 2, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertTabs(tabsCount).run();
+  else editor.chain().focus().insertTabs(tabsCount).run();
+};
+
+export const insertAttachment = (editor: Editor, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertAttachmentComponent().run();
+  else editor.chain().focus().insertAttachmentComponent().run();
+};
+
+export const insertVideo = (editor: Editor, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertVideoComponent().run();
+  else editor.chain().focus().insertVideoComponent().run();
+};
+
+export const insertMermaid = (editor: Editor, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertMermaid().run();
+  else editor.chain().focus().insertMermaid().run();
+};
+
+export const insertEquationBlock = (editor: Editor, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertEquationBlock().run();
+  else editor.chain().focus().insertEquationBlock().run();
+};
+
+export const insertEquationInline = (editor: Editor, range?: Range) => {
+  if (range) editor.chain().focus().deleteRange(range).insertEquationInline().run();
+  else editor.chain().focus().insertEquationInline().run();
 };

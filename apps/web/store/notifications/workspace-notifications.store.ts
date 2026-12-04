@@ -9,7 +9,12 @@ import { action, makeObservable, observable, runInAction } from "mobx";
 import { computedFn } from "mobx-utils";
 // plane imports
 import type { TNotificationTab } from "@plane/constants";
-import { ENotificationTab, ENotificationLoader, ENotificationQueryParamType } from "@plane/constants";
+import {
+  ENotificationTab,
+  ENotificationLoader,
+  ENotificationQueryParamType,
+  ENotificationEntityFilter,
+} from "@plane/constants";
 import type {
   TNotification,
   TNotificationFilter,
@@ -79,6 +84,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       created: false,
       subscribed: false,
     },
+    entity: ENotificationEntityFilter.ALL,
     snoozed: false,
     archived: false,
     read: false,
@@ -125,6 +131,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     );
     const workspaceNotificationIds = workspaceNotifications
       .filter((n) => n.workspace === workspaceId)
+      .filter((n) => (this.filters.entity === ENotificationEntityFilter.PAGE ? n.entity_name === "page" : true))
       .filter((n) =>
         this.currentNotificationTab === ENotificationTab.MENTIONS
           ? n.is_mentioned_notification
@@ -141,9 +148,9 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
           }
         } else {
           if (this.filters.snoozed) {
-            return n.snoozed_till ? true : false;
+            return Boolean(n.snoozed_till);
           } else if (this.filters.archived) {
-            return n.archived_at ? true : false;
+            return Boolean(n.archived_at);
           } else {
             return true;
           }
@@ -195,6 +202,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
 
     const queryParams: TNotificationPaginatedInfoQueryParams = {
       type: queryParamsType,
+      entity: this.filters.entity === ENotificationEntityFilter.PAGE ? "page" : undefined,
       snoozed: this.filters.snoozed || false,
       archived: this.filters.archived || false,
       read: undefined,

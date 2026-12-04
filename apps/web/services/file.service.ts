@@ -152,7 +152,11 @@ export class FileService extends APIService {
     file: File,
     uploadProgressHandler?: AxiosRequestConfig["onUploadProgress"]
   ): Promise<TFileSignedURLResponse> {
-    const fileMetaData = await getFileMetaDataForUpload(file);
+    const allowPagePlainText = data.entity_type === "PAGE_DESCRIPTION";
+    const fileMetaData = await getFileMetaDataForUpload(file, { allowPagePlainText });
+    if (allowPagePlainText && /\.txt$/iu.test(file.name) && !fileMetaData.type) {
+      throw new Error("Invalid plain-text page attachment");
+    }
     return this.post(`/api/assets/v2/workspaces/${workspaceSlug}/projects/${projectId}/`, {
       ...data,
       ...fileMetaData,

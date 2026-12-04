@@ -15,21 +15,36 @@ import { useQueryParams } from "@/hooks/use-query-params";
 // plane web imports
 import type { EPageStoreType } from "@/hooks/store";
 // local imports
-import { PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM, PAGE_NAVIGATION_PANE_WIDTH } from "../navigation-pane";
+import {
+  PAGE_NAVIGATION_PANE_VERSION_DIFF_HEAD_PARAM,
+  PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM,
+  PAGE_NAVIGATION_PANE_WIDTH,
+} from "../navigation-pane";
 import type { TVersionEditorProps } from "./editor";
 import { PageVersionsMainContent } from "./main-content";
 
 type Props = {
   editorComponent: React.FC<TVersionEditorProps>;
+  fetchAllVersions?: (pageId: string) => Promise<TPageVersion[] | undefined>;
   fetchVersionDetails: (pageId: string, versionId: string) => Promise<TPageVersion | undefined>;
   handleRestore: (descriptionHTML: string) => Promise<void>;
   pageId: string;
   restoreEnabled: boolean;
   storeType: EPageStoreType;
+  workspaceSlug?: string;
 };
 
 export const PageVersionsOverlay = observer(function PageVersionsOverlay(props: Props) {
-  const { editorComponent, fetchVersionDetails, handleRestore, pageId, restoreEnabled, storeType } = props;
+  const {
+    editorComponent,
+    fetchAllVersions,
+    fetchVersionDetails,
+    handleRestore,
+    pageId,
+    restoreEnabled,
+    storeType,
+    workspaceSlug,
+  } = props;
   // navigation
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -41,7 +56,7 @@ export const PageVersionsOverlay = observer(function PageVersionsOverlay(props: 
 
   const handleClose = useCallback(() => {
     const updatedRoute = updateQueryParams({
-      paramsToRemove: [PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM],
+      paramsToRemove: [PAGE_NAVIGATION_PANE_VERSION_QUERY_PARAM, PAGE_NAVIGATION_PANE_VERSION_DIFF_HEAD_PARAM],
     });
     router.push(updatedRoute);
   }, [router, updateQueryParams]);
@@ -61,12 +76,14 @@ export const PageVersionsOverlay = observer(function PageVersionsOverlay(props: 
       <PageVersionsMainContent
         activeVersion={activeVersion}
         editorComponent={editorComponent}
+        fetchAllVersions={fetchAllVersions}
         fetchVersionDetails={fetchVersionDetails}
         handleClose={handleClose}
         handleRestore={handleRestore}
         pageId={pageId}
         restoreEnabled={restoreEnabled}
         storeType={storeType}
+        workspaceSlug={workspaceSlug}
       />
     </div>
   );

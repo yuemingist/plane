@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import type { ENotificationFilterType } from "./enums";
+import type { ENotificationEntityFilter, ENotificationFilterType } from "./enums";
 import type { IUserLite } from "./users";
 
 // filters
@@ -12,6 +12,7 @@ export type TNotificationFilter = {
   type: {
     [key in ENotificationFilterType]: boolean;
   };
+  entity?: ENotificationEntityFilter;
   snoozed: boolean;
   archived: boolean;
   read: boolean;
@@ -27,9 +28,20 @@ export type TNotificationIssueLite = {
   state_group: string | undefined;
 };
 
+export type TNotificationPageKind =
+  | "page.edited"
+  | "page.comment_changed"
+  | "page.collaborator_changed"
+  | "page.access_granted";
+
+export type TNotificationPageLite = {
+  id?: string;
+  name?: string | null;
+};
+
 export type TNotificationData = {
-  issue: TNotificationIssueLite | undefined;
-  issue_activity: {
+  issue?: TNotificationIssueLite | undefined;
+  issue_activity?: {
     id: string | undefined;
     actor: string | undefined;
     field: string | undefined;
@@ -38,6 +50,10 @@ export type TNotificationData = {
     new_value: string | undefined;
     old_value: string | undefined;
   };
+  kind?: TNotificationPageKind | string;
+  count?: number;
+  latest_at?: string;
+  page?: TNotificationPageLite;
 };
 
 export type TNotification = {
@@ -69,6 +85,7 @@ export type TNotification = {
 // notification paginated information
 export type TNotificationPaginatedInfoQueryParams = {
   type?: string | undefined;
+  entity?: string | undefined;
   snoozed?: boolean;
   archived?: boolean;
   mentioned?: boolean;

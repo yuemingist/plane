@@ -8,7 +8,7 @@ import type { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Extensions } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
 import { useEditor } from "@tiptap/react";
-import { useImperativeHandle } from "react";
+import { useImperativeHandle, useLayoutEffect } from "react";
 // constants
 import { CORE_EDITOR_META } from "@/constants/meta";
 // extensions
@@ -71,8 +71,12 @@ export const useTitleEditor = (props: TUseTitleEditorProps) => {
       ],
       content: typeof initialValue === "string" && initialValue.trim() !== "" ? initialValue : "<h1></h1>",
     },
-    [editable, initialValue, docKey]
+    [initialValue, docKey]
   );
+
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed && editor.options.editable !== editable) editor.setEditable(editable, false);
+  }, [editor, editable]);
 
   useImperativeHandle(titleRef, () => ({
     ...getEditorRefHelpers({

@@ -14,6 +14,8 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 // plane imports
 import { Icon } from "@makeplane/propel/components/icon";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@makeplane/propel/elements/toolbar";
+import { ChatOutline, WorkItemsOutline } from "@makeplane/propel/icons";
+import { useTranslation } from "@plane/i18n";
 // components
 import type { EditorMenuItem } from "@/components/menus";
 import {
@@ -33,8 +35,16 @@ import { COLORS_LIST } from "@/constants/common";
 import { CORE_EXTENSIONS } from "@/constants/extension";
 // extensions
 import { isCellSelection } from "@/extensions/table/table/utilities/helpers";
+// helpers
+import { captureInlineCommentSelection } from "@/helpers/inline-comment-anchor";
 // types
-import type { IEditorPropsExtended, TEditorCommands, TExtensions } from "@/types";
+import type {
+  IEditorPropsExtended,
+  TCommentHandler,
+  TEditorCommands,
+  TExtensions,
+  TWorkItemFromSelectionHandler,
+} from "@/types";
 // local imports
 import { TextAlignmentSelector } from "./alignment-selector";
 import { BubbleMenuLinkSelector } from "./link-selector";
@@ -72,6 +82,8 @@ export type EditorStateType = {
 };
 
 type Props = {
+  commentHandler?: TCommentHandler;
+  workItemHandler?: TWorkItemFromSelectionHandler;
   disabledExtensions: TExtensions[];
   editor: Editor;
   extendedEditorProps: IEditorPropsExtended;
@@ -79,7 +91,8 @@ type Props = {
 };
 
 export function EditorBubbleMenu(props: Props) {
-  const { editor } = props;
+  const { commentHandler, workItemHandler, editor } = props;
+  const { t } = useTranslation();
   // states
   const [isSelecting, setIsSelecting] = useState(false);
   // refs
@@ -126,7 +139,7 @@ export function EditorBubbleMenu(props: Props) {
 
     if (
       empty ||
-      !editor.isEditable ||
+      (!editor.isEditable && !commentHandler?.canComment && !workItemHandler?.canCreateWorkItem) ||
       editor.isActive(CORE_EXTENSIONS.IMAGE) ||
       editor.isActive(CORE_EXTENSIONS.CUSTOM_IMAGE) ||
       isNodeSelection(selection) ||
@@ -136,7 +149,7 @@ export function EditorBubbleMenu(props: Props) {
       return false;
     }
     return true;
-  }, [editor]);
+  }, [editor, commentHandler?.canComment, workItemHandler?.canCreateWorkItem]);
 
   // memoized: BubbleMenu re-sends its options to the plugin whenever this object changes
   const options: EditorBubbleMenuProps["options"] = useMemo(
@@ -167,50 +180,66 @@ export function EditorBubbleMenu(props: Props) {
   );
 
   useEffect(() => {
-    const doc = editor.view.dom.ownerDocument;
-    let showFrame: number | undefined;
-
-    const clearDragListeners = () => {
-      doc.removeEventListener("mousemove", handleMouseMove);
-      doc.removeEventListener("mouseup", handleMouseUp);
+    let detach: (() => void) | undefined;
+    const unbind = () => {
+      detach?.();
+      detach = undefined;
     };
-    function handleMouseMove() {
-      if (!editor.isDestroyed && !editor.state.selection.empty) {
-        isSelectingRef.current = true;
-        setIsSelecting(true);
+    const bind = () => {
+      unbind();
+      if (editor.isDestroyed) return;
+      const view = editor.view;
+      const editorDom = view.dom;
+      const doc = editorDom.ownerDocument;
+      let showFrame: number | undefined;
+      const clearDragListeners = () => {
         doc.removeEventListener("mousemove", handleMouseMove);
-      }
-    }
-    function handleMouseUp() {
-      const wasSelecting = isSelectingRef.current;
-      isSelectingRef.current = false;
-      setIsSelecting(false);
-      clearDragListeners();
-      if (!wasSelecting) return;
-      // The selection may stop changing before mouseup, and v3 only re-evaluates on a selection or doc change,
-      // so show explicitly once React has restored the menu DOM.
-      showFrame = requestAnimationFrame(() => {
-        if (!editor.isDestroyed && canShowBubbleMenu()) {
-          editor.view.dispatch(editor.state.tr.setMeta(bubbleMenuPluginKey, "show"));
+        doc.removeEventListener("mouseup", handleMouseUp);
+      };
+      function handleMouseMove() {
+        if (!view.isDestroyed && !view.state.selection.empty) {
+          isSelectingRef.current = true;
+          setIsSelecting(true);
+          doc.removeEventListener("mousemove", handleMouseMove);
         }
-      });
-    }
-    function handleMouseDown(e: MouseEvent) {
-      const target = e.target as HTMLElement;
-      // Portal controls and selections in other editors must not start this editor's drag lifecycle.
-      if (e.button !== 0 || !editor.view.dom.contains(target) || menuRef.current?.contains(target)) return;
-      cancelAnimationFrame(showFrame ?? 0);
-      clearDragListeners();
-      doc.addEventListener("mousemove", handleMouseMove);
-      doc.addEventListener("mouseup", handleMouseUp);
-    }
-
-    doc.addEventListener("mousedown", handleMouseDown);
+      }
+      function handleMouseUp() {
+        const wasSelecting = isSelectingRef.current;
+        isSelectingRef.current = false;
+        setIsSelecting(false);
+        clearDragListeners();
+        if (!wasSelecting) return;
+        // TipTap only re-evaluates on selection/doc change; let React restore the menu first.
+        showFrame = requestAnimationFrame(() => {
+          if (!view.isDestroyed && canShowBubbleMenu()) {
+            view.dispatch(view.state.tr.setMeta(bubbleMenuPluginKey, "show"));
+          }
+        });
+      }
+      function handleMouseDown(event: MouseEvent) {
+        const target = event.target as HTMLElement;
+        if (view.isDestroyed || event.button !== 0 || !editorDom.contains(target) || menuRef.current?.contains(target))
+          return;
+        cancelAnimationFrame(showFrame ?? 0);
+        clearDragListeners();
+        doc.addEventListener("mousemove", handleMouseMove);
+        doc.addEventListener("mouseup", handleMouseUp);
+      }
+      doc.addEventListener("mousedown", handleMouseDown);
+      detach = () => {
+        doc.removeEventListener("mousedown", handleMouseDown);
+        clearDragListeners();
+        cancelAnimationFrame(showFrame ?? 0);
+        isSelectingRef.current = false;
+      };
+    };
+    editor.on("mount", bind);
+    editor.on("unmount", unbind);
+    bind();
     return () => {
-      doc.removeEventListener("mousedown", handleMouseDown);
-      clearDragListeners();
-      cancelAnimationFrame(showFrame ?? 0);
-      isSelectingRef.current = false;
+      editor.off("mount", bind);
+      editor.off("unmount", unbind);
+      unbind();
     };
   }, [editor, canShowBubbleMenu]);
 
@@ -225,47 +254,89 @@ export function EditorBubbleMenu(props: Props) {
       {!isSelecting && (
         <div ref={menuRef} className="horizontal-scrollbar scrollbar-xs flex overflow-x-scroll">
           <Toolbar size="sm" elevation="raised" role="group" aria-label="Formatting toolbar">
-            <div className="h-(--control-height-sm) px-2">
-              <BubbleMenuNodeSelector editor={editor} />
-            </div>
-            {!editorState.code && (
+            {editor.isEditable && (
               <>
-                <ToolbarSeparator aria-hidden="true" />
                 <div className="h-(--control-height-sm) px-2">
-                  <BubbleMenuLinkSelector editor={editor} />
+                  <BubbleMenuNodeSelector editor={editor} />
                 </div>
+                {!editorState.code && (
+                  <>
+                    <ToolbarSeparator aria-hidden="true" />
+                    <div className="h-(--control-height-sm) px-2">
+                      <BubbleMenuLinkSelector editor={editor} />
+                    </div>
+                  </>
+                )}
+                {!editorState.code && (
+                  <>
+                    <ToolbarSeparator aria-hidden="true" />
+                    <div className="h-(--control-height-sm) px-2">
+                      <BubbleMenuColorSelector editor={editor} editorState={editorState} />
+                    </div>
+                  </>
+                )}
+                <ToolbarSeparator aria-hidden="true" />
+                <ToolbarGroup role="group" aria-label="Text formatting">
+                  {basicFormattingOptions.map((item) => (
+                    <ToolbarButton
+                      key={item.key}
+                      type="button"
+                      size="sm"
+                      labeled={false}
+                      aria-label={item.name}
+                      aria-pressed={editorState[item.key]}
+                      data-pressed={editorState[item.key] ? "" : undefined}
+                      onClick={(e) => {
+                        item.command();
+                        e.stopPropagation();
+                      }}
+                    >
+                      <Icon icon={item.icon} />
+                    </ToolbarButton>
+                  ))}
+                </ToolbarGroup>
+                {!editorState.code && <ToolbarSeparator aria-hidden="true" />}
+                <TextAlignmentSelector editor={editor} editorState={editorState} />
               </>
             )}
-            {!editorState.code && (
+            {commentHandler?.canComment && (
               <>
-                <ToolbarSeparator aria-hidden="true" />
-                <div className="h-(--control-height-sm) px-2">
-                  <BubbleMenuColorSelector editor={editor} editorState={editorState} />
-                </div>
-              </>
-            )}
-            <ToolbarSeparator aria-hidden="true" />
-            <ToolbarGroup role="group" aria-label="Text formatting">
-              {basicFormattingOptions.map((item) => (
+                {editor.isEditable && <ToolbarSeparator aria-hidden="true" />}
                 <ToolbarButton
-                  key={item.key}
                   type="button"
                   size="sm"
-                  labeled={false}
-                  aria-label={item.name}
-                  aria-pressed={editorState[item.key]}
-                  data-pressed={editorState[item.key] ? "" : undefined}
+                  labeled
+                  aria-label="Comment"
                   onClick={(e) => {
-                    item.command();
                     e.stopPropagation();
+                    const capture = captureInlineCommentSelection(editor);
+                    commentHandler.onAddComment(capture);
                   }}
                 >
-                  <Icon icon={item.icon} />
+                  <Icon icon={ChatOutline} />
+                  <span>Comment</span>
                 </ToolbarButton>
-              ))}
-            </ToolbarGroup>
-            {!editorState.code && <ToolbarSeparator aria-hidden="true" />}
-            <TextAlignmentSelector editor={editor} editorState={editorState} />
+              </>
+            )}
+            {workItemHandler?.canCreateWorkItem && (
+              <>
+                {(editor.isEditable || commentHandler?.canComment) && <ToolbarSeparator aria-hidden="true" />}
+                <ToolbarButton
+                  type="button"
+                  size="sm"
+                  labeled
+                  aria-label={t("create_work_item")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const capture = captureInlineCommentSelection(editor);
+                    workItemHandler.onCreateFromSelection(capture);
+                  }}
+                >
+                  <Icon icon={WorkItemsOutline} />
+                  <span>{t("create_work_item")}</span>
+                </ToolbarButton>
+              </>
+            )}
           </Toolbar>
         </div>
       )}

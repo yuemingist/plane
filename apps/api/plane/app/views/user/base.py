@@ -9,6 +9,7 @@ import logging
 import secrets
 
 # Django imports
+from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, When
 from django.contrib.auth import logout
 from django.utils import timezone
@@ -50,6 +51,7 @@ from plane.utils.order_queryset import ACTIVITY_ORDER_BY_ALLOWLIST, sanitize_ord
 from plane.authentication.utils.host import user_ip
 from plane.bgtasks.user_deactivation_email_task import user_deactivation_email
 from plane.utils.host import base_host
+from plane.utils.page_access_fence import begin_access_change, lock_transition, response_for_change
 from plane.bgtasks.user_email_update_task import send_email_update_magic_code, send_email_update_confirmation
 from plane.authentication.rate_limit import AuthenticationThrottle, EmailVerificationThrottle
 from plane.authentication.provider.credentials.magic_code import MagicCodeProvider
@@ -276,6 +278,7 @@ class UserEndpoint(BaseViewSet):
         serialized_data = UserMeSerializer(user).data
         return Response(serialized_data, status=status.HTTP_200_OK)
 
+    @transaction.atomic
     def deactivate(self, request):
         # Check all workspace user is active
         user = self.get_object()
@@ -332,6 +335,21 @@ class UserEndpoint(BaseViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        # For fenced workspaces withdraw membership before invalidating the actor's own session.
+        # Retrying this action advances to the next workspace or completes the account deactivation.
+        for membership in sorted(workspaces_to_deactivate, key=lambda item: item.workspace_id):
+            if fence := lock_transition(membership.workspace.slug):
+                return response_for_change(
+                    begin_access_change(
+                        fence.workspace_id,
+                        user.pk,
+                        "workspace_member",
+                        {
+                            "member_id": str(membership.pk),
+                            "changes": {"is_active": False},
+                        },
+                    )
+                )
         ProjectMember.objects.bulk_update(projects_to_deactivate, ["is_active"], batch_size=100)
 
         WorkspaceMember.objects.bulk_update(workspaces_to_deactivate, ["is_active"], batch_size=100)

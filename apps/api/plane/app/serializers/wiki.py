@@ -9,7 +9,9 @@ from plane.db.models import PageCollection
 
 class CollectionInput(serializers.Serializer):
     name = serializers.CharField(max_length=255)
-    visibility = serializers.ChoiceField(choices=(PageCollection.PROJECT,), default=PageCollection.PROJECT)
+    visibility = serializers.ChoiceField(
+        choices=(PageCollection.PROJECT, PageCollection.RESTRICTED), default=PageCollection.PROJECT
+    )
 
     def validate(self, attrs):
         if "collaborators" in self.initial_data:

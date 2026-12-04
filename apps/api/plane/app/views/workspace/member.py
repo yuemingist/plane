@@ -24,6 +24,7 @@ from plane.app.serializers import (
 from plane.app.views.base import BaseAPIView
 from plane.db.models import Project, ProjectMember, WorkspaceMember, DraftIssue
 from plane.utils.cache import invalidate_cache
+from plane.utils.page_access_fence import begin_access_change, lock_transition, response_for_change
 
 from .. import BaseViewSet
 
@@ -96,6 +97,7 @@ class WorkSpaceMemberViewSet(BaseViewSet):
     @allow_permission(allowed_roles=[ROLE.ADMIN], level="WORKSPACE")
     @transaction.atomic
     def partial_update(self, request, slug, pk):
+        fence = lock_transition(slug)
         # Share grants lock workspace memberships before project memberships.
         # Keep the same order when a demotion changes both in one transaction.
         workspace_member = (
@@ -132,6 +134,8 @@ class WorkSpaceMemberViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if fence and role < workspace_member.role:
+            return self.defer_membership(fence, workspace_member, request.user, {"role": role})
         if is_guest:
             ProjectMember.objects.filter(
                 workspace_id=workspace_member.workspace_id, member_id=workspace_member.member_id
@@ -143,7 +147,9 @@ class WorkSpaceMemberViewSet(BaseViewSet):
         return Response(WorkSpaceMemberSerializer(workspace_member).data, status=status.HTTP_200_OK)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN], level="WORKSPACE")
+    @transaction.atomic
     def destroy(self, request, slug, pk):
+        fence = lock_transition(slug)
         # Check the user role who is deleting the user
         workspace_member = WorkspaceMember.objects.get(
             workspace__slug=slug, pk=pk, member__is_bot=False, is_active=True
@@ -174,6 +180,8 @@ class WorkSpaceMemberViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if fence:
+            return self.defer_membership(fence, workspace_member, request.user, {"is_active": False})
         # Deactivate the users from the projects where the user is part of
         _ = ProjectMember.objects.filter(
             workspace__slug=slug, member_id=workspace_member.member_id, is_active=True
@@ -192,7 +200,9 @@ class WorkSpaceMemberViewSet(BaseViewSet):
     )
     @invalidate_cache(path="/api/users/me/settings/")
     @invalidate_cache(path="api/users/me/workspaces/", user=False, multiple=True)
+    @transaction.atomic
     def leave(self, request, slug):
+        fence = lock_transition(slug)
         workspace_member = WorkspaceMember.objects.get(workspace__slug=slug, member=request.user, is_active=True)
 
         # Check if the leaving user is the only admin of the workspace
@@ -215,6 +225,8 @@ class WorkSpaceMemberViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if fence:
+            return self.defer_membership(fence, workspace_member, request.user, {"is_active": False})
         # # Deactivate the users from the projects where the user is part of
         _ = ProjectMember.objects.filter(
             workspace__slug=slug, member_id=workspace_member.member_id, is_active=True
@@ -224,6 +236,20 @@ class WorkSpaceMemberViewSet(BaseViewSet):
         workspace_member.is_active = False
         workspace_member.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @staticmethod
+    def defer_membership(fence, workspace_member, actor, changes):
+        return response_for_change(
+            begin_access_change(
+                fence.workspace_id,
+                actor.pk,
+                "workspace_member",
+                {
+                    "member_id": str(workspace_member.pk),
+                    "changes": changes,
+                },
+            )
+        )
 
 
 class WorkspaceMemberUserViewsEndpoint(BaseAPIView):

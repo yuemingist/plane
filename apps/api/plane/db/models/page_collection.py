@@ -13,8 +13,11 @@ class PageCollection(ProjectBaseModel):
 
     name = models.CharField(max_length=255)
     position = models.PositiveIntegerField()
-    # Restricted collections need end-to-end live revocation and are not a v1 mode.
-    visibility = models.CharField(max_length=12, choices=((PROJECT, "Project"),), default=PROJECT)
+    RESTRICTED = "restricted"
+
+    visibility = models.CharField(
+        max_length=12, choices=((PROJECT, "Project"), (RESTRICTED, "Restricted")), default=PROJECT
+    )
 
     class Meta:
         db_table = "page_collections"
@@ -26,4 +29,8 @@ class PageCollection(ProjectBaseModel):
                 name="page_collection_order_idx",
             ),
         ]
-        constraints = [models.CheckConstraint(condition=Q(visibility="project"), name="page_collection_project_only")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(visibility__in=["project", "restricted"]), name="page_collection_known_visibility"
+            )
+        ]

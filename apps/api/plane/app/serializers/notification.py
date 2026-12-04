@@ -17,6 +17,12 @@ class NotificationSerializer(BaseSerializer):
     is_intake_issue = serializers.BooleanField(read_only=True)
     is_mentioned_notification = serializers.BooleanField(read_only=True)
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.entity_name == "page":
+            data["title"] = getattr(instance, "live_page_title", None) or ""
+        return data
+
     class Meta:
         model = Notification
         fields = "__all__"

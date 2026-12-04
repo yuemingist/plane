@@ -44,6 +44,12 @@ app = Celery("plane")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 
 app.conf.beat_schedule = {
+    "flush-page-events-and-history": {"task": "plane.bgtasks.page_wave2_task.flush_page_events", "schedule": 30.0},
+    "recover-page-exports": {"task": "plane.bgtasks.page_wave2_task.recover_page_exports", "schedule": 120.0},
+    "prune-page-wave2-history": {
+        "task": "plane.bgtasks.page_wave2_task.prune_page_wave2_history",
+        "schedule": crontab(hour=3, minute=5),
+    },
     # Intra day recurring jobs
     "check-every-five-minutes-to-send-email-notifications": {
         "task": "plane.bgtasks.email_notification_task.stack_email_notification",

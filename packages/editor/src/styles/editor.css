@@ -511,3 +511,95 @@ span[data-name][data-type="emoji"] img {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* inline comment highlights (non-Yjs Decoration) */
+.plane-inline-comment-highlight {
+  background-color: rgba(245, 158, 11, 0.2);
+  border-bottom: 2px solid rgba(245, 158, 11, 0.65);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.plane-inline-comment-highlight:hover,
+.plane-inline-comment-highlight.is-active {
+  background-color: rgba(245, 158, 11, 0.36);
+  border-bottom-color: rgb(217, 119, 6);
+}
+
+/* remote presence cursors & selections (non-Yjs Decoration) */
+.plane-remote-caret {
+  position: relative;
+  display: inline-block;
+  border-left: 2px solid;
+  height: 1.2em;
+  margin-left: -1px;
+  margin-right: -1px;
+  vertical-align: text-bottom;
+  pointer-events: none;
+  user-select: none;
+}
+
+.plane-remote-caret-label {
+  position: absolute;
+  top: -1.35em;
+  left: -1px;
+  border-radius: 3px 3px 3px 0;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  z-index: 20;
+}
+
+.plane-remote-selection {
+  border-radius: 2px;
+}
+
+/* C07 advanced blocks */
+.editor-columns-grid,
+.editor-columns-block {
+  display: grid;
+  grid-template-columns: repeat(var(--plane-columns, 2), minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.editor-columns-block[data-columns="3"] {
+  --plane-columns: 3;
+}
+.editor-columns-block[data-columns="4"] {
+  --plane-columns: 4;
+}
+
+@media (max-width: 600px) {
+  .editor-columns-grid,
+  .editor-columns-block {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.editor-columns-grid > [data-node-view-content-react] {
+  display: contents;
+}
+
+.editor-column-block {
+  min-width: 0;
+  border: 1px dashed rgba(var(--color-border-200), 0.7);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.editor-tabs-content .editor-tab-panel[hidden] {
+  display: none;
+}
+
+@media print {
+  .editor-tabs-content .editor-tab-panel[hidden] {
+    display: block;
+  }
+}

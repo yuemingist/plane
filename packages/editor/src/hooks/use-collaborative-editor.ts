@@ -6,12 +6,14 @@
 
 import type { HocuspocusProvider } from "@hocuspocus/provider";
 import type { Extensions } from "@tiptap/core";
-import Collaboration from "@tiptap/extension-collaboration";
+import { Collaboration } from "@tiptap/extension-collaboration";
 // react
 import type React from "react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 // extensions
 import { HeadingListExtension, SideMenuExtension } from "@/extensions";
+import { InlineCommentHighlightExtension } from "@/extensions/inline-comment-highlight";
+import { RemotePresenceExtension } from "@/extensions/remote-presence";
 // hooks
 import { useEditor } from "@/hooks/use-editor";
 // plane editor extensions
@@ -32,6 +34,11 @@ import { useTitleEditor } from "./use-title-editor";
 type UseCollaborativeEditorArgs = Omit<TCollaborativeEditorHookProps, "realtimeConfig" | "serverHandler" | "user"> & {
   provider: HocuspocusProvider;
   user: TCollaborativeEditorHookProps["user"];
+  commentHandler?: ICollaborativeDocumentEditorProps["commentHandler"];
+  embedHandler?: ICollaborativeDocumentEditorProps["embedHandler"];
+  canWriteSchemaV2?: boolean;
+  presenceEnabled?: boolean;
+  presenceMode?: "viewer" | "editor";
   actions: {
     signalForcedClose: (value: boolean) => void;
   };
@@ -65,7 +72,15 @@ export const useCollaborativeEditor = (props: UseCollaborativeEditorArgs) => {
     titleRef,
     updatePageProperties,
     user,
+    commentHandler,
+    embedHandler,
+    canWriteSchemaV2,
+    presenceEnabled = false,
+    presenceMode = "viewer",
   } = props;
+
+  const onCommentThreadClickRef = useRef(commentHandler?.onThreadClick);
+  onCommentThreadClickRef.current = commentHandler?.onThreadClick;
 
   const { mainNavigationExtension, titleNavigationExtension, setMainEditor, setTitleEditor } = useEditorNavigation();
 
@@ -81,9 +96,18 @@ export const useCollaborativeEditor = (props: UseCollaborativeEditorArgs) => {
         document: provider.document,
         field: "default",
       }),
+      InlineCommentHighlightExtension.configure({
+        onThreadClick: (threadId) => onCommentThreadClickRef.current?.(threadId),
+      }),
+      RemotePresenceExtension.configure({
+        provider,
+        enabled: Boolean(presenceEnabled) && !disabledExtensions?.includes("collaboration-cursor"),
+        mode: presenceMode,
+      }),
       ...extensions,
       ...DocumentEditorAdditionalExtensions({
         disabledExtensions,
+        embedHandler,
         extendedEditorProps,
         fileHandler,
         flaggedExtensions,
@@ -97,6 +121,7 @@ export const useCollaborativeEditor = (props: UseCollaborativeEditorArgs) => {
       provider,
       disabledExtensions,
       dragDropEnabled,
+      embedHandler,
       extensions,
       extendedEditorProps,
       fileHandler,
@@ -104,6 +129,8 @@ export const useCollaborativeEditor = (props: UseCollaborativeEditorArgs) => {
       editable,
       user,
       mainNavigationExtension,
+      presenceEnabled,
+      presenceMode,
     ]
   );
 
@@ -160,7 +187,7 @@ export const useCollaborativeEditor = (props: UseCollaborativeEditorArgs) => {
     ]
   );
 
-  const editor = useEditor(editorConfig);
+  const editor = useEditor({ ...editorConfig, canWriteSchemaV2 });
 
   const titleExtensions = useMemo(
     () => [

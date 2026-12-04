@@ -9,9 +9,15 @@ import { Effect, Schema, Cause } from "effect";
 import { Controller, Post } from "@plane/decorators";
 import { logger } from "@plane/logger";
 import { AppError } from "@/lib/errors";
-import { PdfExportRequestBody, PdfValidationError, PdfAuthenticationError } from "@/schema/pdf-export";
+import {
+  PdfExportRequestBody,
+  PdfValidationError,
+  PdfAuthenticationError,
+  PdfContentFetchError,
+} from "@/schema/pdf-export";
 import { PdfExportService, exportToPdf } from "@/services/pdf-export";
 import type { PdfExportInput } from "@/services/pdf-export";
+import { UserService } from "@/services/user.service";
 
 @Controller("/pdf-export")
 export class PdfExportController {
@@ -99,7 +105,11 @@ export class PdfExportController {
       // Parse request
       const input = yield* this.parseRequest(req, requestId);
 
-      // Delegate to service
+      // This synchronous legacy renderer must not become an alternate ingress to a protocol-2 page.
+      yield* Effect.tryPromise({
+        try: () => new UserService().getPageAccess(input.cookie, input.workspaceSlug, input.pageId, "view"),
+        catch: () => new PdfContentFetchError({ message: "Page not found" }),
+      });
       return yield* exportToPdf(input);
     }).pipe(
       // Log errors before catching them

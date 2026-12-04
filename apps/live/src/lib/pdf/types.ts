@@ -50,6 +50,7 @@ export type PDFExportOptions = {
   pageSize?: "A4" | "A3" | "A2" | "LETTER" | "LEGAL" | "TABLOID";
   pageOrientation?: "portrait" | "landscape";
   metadata?: PDFExportMetadata;
+  fontFamily?: string;
   /** When true, images and other assets are excluded from the PDF */
   noAssets?: boolean;
 };

@@ -42,5 +42,27 @@ export const CORE_ASSETS_META_DATA_RECORD: Partial<
       type: CORE_EXTENSIONS.CUSTOM_IMAGE,
     };
   },
+  [CORE_EXTENSIONS.ATTACHMENT]: (attrs) => {
+    if (!attrs?.asset_id) return;
+    return {
+      href: `#${attrs?.id ?? attrs?.asset_id}`,
+      id: attrs?.id ?? attrs?.asset_id,
+      name: attrs?.caption || `attachment-${attrs?.asset_id}`,
+      size: 0,
+      src: attrs?.asset_id,
+      type: CORE_EXTENSIONS.ATTACHMENT,
+    };
+  },
+  [CORE_EXTENSIONS.VIDEO]: (attrs) => {
+    if (!attrs?.asset_id) return;
+    return {
+      href: `#${attrs?.id ?? attrs?.asset_id}`,
+      id: attrs?.id ?? attrs?.asset_id,
+      name: attrs?.caption || `video-${attrs?.asset_id}`,
+      size: 0,
+      src: attrs?.asset_id,
+      type: CORE_EXTENSIONS.VIDEO,
+    };
+  },
   ...ADDITIONAL_ASSETS_META_DATA_RECORD,
 };

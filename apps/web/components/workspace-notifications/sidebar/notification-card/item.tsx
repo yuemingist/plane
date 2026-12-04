@@ -6,16 +6,22 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
-import { ClockOutline } from "@makeplane/propel/icons";
+import { ClockOutline, DocumentationOutline } from "@makeplane/propel/icons";
 // plane imports
 import { Avatar } from "@makeplane/propel/components/avatar";
+import { Badge } from "@makeplane/propel/components/badge";
+import { setToast } from "@plane/blocks/toast";
 import { Row } from "@plane/blocks/layout";
+import { useTranslation } from "@plane/i18n";
 import { cn, calculateTimeAgo, renderFormattedDate, renderFormattedTime, getFileURL } from "@plane/utils";
 // hooks
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
 import { useNotification } from "@/hooks/store/notifications/use-notification";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useWorkspace } from "@/hooks/store/use-workspace";
+import { useAppRouter } from "@/hooks/use-app-router";
+// services
+import { extractWikiApiError, workspaceWikiService } from "@/services/wiki/workspace-wiki.service";
 // local imports
 import { NotificationContent } from "./content";
 import { NotificationOption } from "./options";
@@ -25,9 +31,26 @@ type TNotificationItem = {
   notificationId: string;
 };
 
+function getPageNotificationKindKey(kind: string | undefined): string {
+  switch (kind) {
+    case "page.edited":
+      return "wiki_notifications.kinds.edited";
+    case "page.comment_changed":
+      return "wiki_notifications.kinds.comment_changed";
+    case "page.collaborator_changed":
+      return "wiki_notifications.kinds.collaborator_changed";
+    case "page.access_granted":
+      return "wiki_notifications.kinds.access_granted";
+    default:
+      return "wiki_notifications.kinds.updated";
+  }
+}
+
 export const NotificationItem = observer(function NotificationItem(props: TNotificationItem) {
   const { workspaceSlug, notificationId } = props;
   // hooks
+  const router = useAppRouter();
+  const { t } = useTranslation();
   const { currentSelectedNotificationId, setCurrentSelectedNotificationId } = useWorkspaceNotifications();
   const { asJson: notification, markNotificationAsRead } = useNotification(notificationId);
   const { getIsIssuePeeked, setPeekIssue } = useIssueDetail();
@@ -37,15 +60,48 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
   const [customSnoozeModal, setCustomSnoozeModal] = useState(false);
 
   // derived values
+  const isPageNotification = notification?.entity_name === "page";
+  const pageId = notification?.entity_identifier || notification?.data?.page?.id || undefined;
   const projectId = notification?.project || undefined;
   const issueId = notification?.data?.issue?.id || undefined;
   const isUnread = notification.read_at === null;
   const workspace = getWorkspaceBySlug(workspaceSlug);
 
-  const notificationField = notification?.data?.issue_activity.field || undefined;
+  const notificationField = notification?.data?.issue_activity?.field || undefined;
   const notificationTriggeredBy = notification.triggered_by_details || undefined;
 
+  const handlePageNotificationClick = async () => {
+    if (!workspaceSlug || !pageId || isSnoozeStateModalOpen || customSnoozeModal) return;
+    setCurrentSelectedNotificationId(notificationId);
+    if (notification.read_at === null) {
+      try {
+        await markNotificationAsRead(workspaceSlug);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    try {
+      await workspaceWikiService.fetchPageDetail(workspaceSlug, pageId);
+      router.push(`/${workspaceSlug}/wiki/${pageId}`);
+    } catch (error) {
+      const parsed = extractWikiApiError(error);
+      if (parsed.status === 404 || parsed.status === 403 || parsed.code === "page_access_revoked") {
+        setToast({
+          type: "error",
+          title: t("common.error.label"),
+          message: t("wiki_acl.access_revoked_description"),
+        });
+        return;
+      }
+      router.push(`/${workspaceSlug}/wiki/${pageId}`);
+    }
+  };
+
   const handleNotificationIssuePeekOverview = async () => {
+    if (isPageNotification) {
+      await handlePageNotificationClick();
+      return;
+    }
     if (workspaceSlug && projectId && issueId && !isSnoozeStateModalOpen && !customSnoozeModal) {
       setPeekIssue(undefined);
       setCurrentSelectedNotificationId(notificationId);
@@ -67,8 +123,16 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
     }
   };
 
-  if (!workspaceSlug || !notificationId || !notification?.id || !notificationField || !workspace?.id || !projectId)
+  if (!workspaceSlug || !notificationId || !notification?.id || !workspace?.id) return <></>;
+  if (isPageNotification) {
+    if (!pageId) return <></>;
+  } else if (!notificationField || !projectId) {
     return <></>;
+  }
+
+  const pageActivityTime = notification?.data?.latest_at || notification.created_at;
+  const aggregateCount = notification?.data?.count ?? 0;
+  const pageDisplayTitle = notification?.data?.page?.name || notification?.title || t("wiki_collections.list.untitled");
 
   return (
     <Row
@@ -86,7 +150,7 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
 
       <div className="relative flex w-full gap-2">
         <div className="relative flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-layer-1">
-          {notificationTriggeredBy && (
+          {notificationTriggeredBy ? (
             <Avatar
               alt={notificationTriggeredBy.display_name || notificationTriggeredBy?.first_name}
               fallback={(notificationTriggeredBy.display_name ||
@@ -94,6 +158,8 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
               src={getFileURL(notificationTriggeredBy.avatar_url)}
               size="xl"
             />
+          ) : (
+            isPageNotification && <DocumentationOutline className="size-5 text-secondary" />
           )}
         </div>
 
@@ -105,13 +171,26 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
                 isUnread ? "text-body-xs-semibold text-primary" : "text-body-xs-regular text-secondary"
               )}
             >
-              <NotificationContent
-                notification={notification}
-                workspaceId={workspace.id}
-                workspaceSlug={workspaceSlug}
-                projectId={projectId}
-                isUnread={isUnread}
-              />
+              {isPageNotification ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate">{t(getPageNotificationKindKey(notification?.data?.kind))}</span>
+                  {aggregateCount > 1 && (
+                    <Badge
+                      size="sm"
+                      variant="neutral"
+                      label={t("wiki_notifications.aggregate_count", { count: aggregateCount })}
+                    />
+                  )}
+                </div>
+              ) : (
+                <NotificationContent
+                  notification={notification}
+                  workspaceId={workspace.id}
+                  workspaceSlug={workspaceSlug}
+                  projectId={projectId!}
+                  isUnread={isUnread}
+                />
+              )}
             </div>
             <NotificationOption
               workspaceSlug={workspaceSlug}
@@ -125,8 +204,14 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
 
           <div className="relative flex items-center gap-3 text-caption-sm-regular text-secondary">
             <div className="line-clamp-1 w-full truncate overflow-hidden break-words whitespace-normal">
-              {notification?.data?.issue?.identifier}-{notification?.data?.issue?.sequence_id}&nbsp;
-              {notification?.data?.issue?.name}
+              {isPageNotification ? (
+                <span>{pageDisplayTitle}</span>
+              ) : (
+                <>
+                  {notification?.data?.issue?.identifier}-{notification?.data?.issue?.sequence_id}&nbsp;
+                  {notification?.data?.issue?.name}
+                </>
+              )}
             </div>
             <div className="flex-shrink-0">
               {notification?.snoozed_till ? (
@@ -139,7 +224,8 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
                 </p>
               ) : (
                 <p className="mt-auto flex-shrink-0 text-tertiary">
-                  {notification.created_at && calculateTimeAgo(notification.created_at)}
+                  {(isPageNotification ? pageActivityTime : notification.created_at) &&
+                    calculateTimeAgo((isPageNotification ? pageActivityTime : notification.created_at)!)}
                 </p>
               )}
             </div>

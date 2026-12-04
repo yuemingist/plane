@@ -47,6 +47,13 @@ export type TUserDetails = {
 
 export type TRealtimeConfig = {
   url: string;
+  protocol?: 1 | 2;
+  room?: string;
+  token?: string;
+  epoch?: string;
+  mode?: "viewer" | "editor";
+  canWriteSchemaV2?: boolean;
+  disableIndexedDb?: boolean;
 };
 
 export type IMarking = {

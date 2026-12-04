@@ -11,7 +11,7 @@ import type { ExtensionFileSetStorageKey } from "@/types/storage";
 
 export type NodeFileMapType = Partial<
   Record<
-    CORE_EXTENSIONS.IMAGE | CORE_EXTENSIONS.CUSTOM_IMAGE,
+    CORE_EXTENSIONS.IMAGE | CORE_EXTENSIONS.CUSTOM_IMAGE | CORE_EXTENSIONS.ATTACHMENT | CORE_EXTENSIONS.VIDEO,
     {
       fileSetName: ExtensionFileSetStorageKey;
     }
@@ -23,6 +23,12 @@ export const NODE_FILE_MAP: NodeFileMapType = {
     fileSetName: "deletedImageSet",
   },
   [CORE_EXTENSIONS.CUSTOM_IMAGE]: {
+    fileSetName: "deletedImageSet",
+  },
+  [CORE_EXTENSIONS.ATTACHMENT]: {
+    fileSetName: "deletedImageSet",
+  },
+  [CORE_EXTENSIONS.VIDEO]: {
     fileSetName: "deletedImageSet",
   },
 };

@@ -59,6 +59,30 @@ from .module import Module, ModuleIssue, ModuleLink, ModuleMember, ModuleUserPro
 from .notification import EmailNotificationLog, Notification, UserNotificationPreference
 from .page import Page, PageLabel, PageLog, ProjectPage, PageVersion
 from .page_collection import PageCollection
+from .page_wave2 import (
+    PageEventOutbox,
+    PageExportJob,
+    PageNoticeBucket,
+    PageNoticeDelivery,
+    PageSubscription,
+    PageVersionCheckpoint,
+)
+from .page_collaboration import (
+    LiveNodeRegistration,
+    PageAccessAck,
+    PageAccessChange,
+    PageAccessFence,
+    PageACLRole,
+    PageCollectionMember,
+    PageComment,
+    PageCommentThread,
+    PageContentCommit,
+    PageLiveSession,
+    PageLiveTicket,
+    PageShareMember,
+    WikiPageLabel,
+    WikiPageLabelAssignment,
+)
 from .project import (
     Project,
     ProjectBaseModel,
@@ -91,6 +115,7 @@ from .workspace import (
 )
 
 from .favorite import UserFavorite
+from .page_wave3 import LinkCreationRequest, PageEmbedRef, PageWorkItemLink
 
 from .issue_type import IssueType, ProjectIssueType
 from .issue_time_log import IssueTimeLog
