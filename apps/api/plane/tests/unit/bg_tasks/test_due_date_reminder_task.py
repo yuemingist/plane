@@ -3,10 +3,11 @@
 # See the LICENSE file for details.
 
 from datetime import datetime, timedelta, timezone as dt_timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from django.db import OperationalError
 from django.utils import timezone
 
 from plane.bgtasks.due_date_reminder_task import (
@@ -17,6 +18,7 @@ from plane.bgtasks.due_date_reminder_task import (
     SENDER_DUE_TODAY,
     SENDER_OVERDUE,
     SMTP_TIMEOUT_SECONDS,
+    _cas_update_delivery,
     _default_send_email,
     claim_due_date_email_deliveries,
     due_date_reminder,
@@ -789,3 +791,95 @@ def test_pre_smtp_crash_recovers_for_retry_while_in_smtp_crash_marks_unknown(wor
     assert d_pre.attempt_count == 2
     assert d_in_smtp.status == ReminderDeliveryStatus.UNKNOWN
     assert d_in_smtp.error_code == "lease_expired"
+
+
+def test_phase_cas_operational_error_closes_connection_skips_send_and_retries_safely(workspace, create_user):
+    project = Project.objects.create(
+        name="PhaseCAS",
+        workspace=workspace,
+        identifier=f"PC{str(workspace.id)[:4].upper()}",
+        timezone="UTC",
+    )
+    ProjectMember.objects.create(project=project, workspace=workspace, member=create_user, role=20, is_active=True)
+    ProjectDueDateReminderSetting.objects.create(
+        workspace=workspace,
+        project=project,
+        enabled=True,
+        lead_days=1,
+        in_app_enabled=False,
+        email_enabled=True,
+    )
+    state = State.objects.create(project=project, name="Todo", group="unstarted", color="#000000")
+    user = make_user("phasecas@rmd.test")
+    add_member(workspace, project, user, role=15)
+    UserNotificationPreference.objects.create(user=user, due_date_reminder_email=True)
+
+    t0 = datetime(2026, 12, 8, 10, 0, tzinfo=dt_timezone.utc)
+    today = t0.date()
+    issue = make_issue(project, "CAS failure item", state, target_date=today, created_by=create_user)
+    assign(issue, user)
+
+    delivery = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue,
+        recipient=user,
+        kind=ReminderKind.DUE_TODAY,
+        target_date=today,
+        occurrence_day=today,
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.PENDING,
+        next_retry_at=t0,
+    )
+
+    real_cas = _cas_update_delivery
+    mock_connection = MagicMock()
+    mock_connection.send_messages.return_value = 1
+
+    def flaky_phase_cas(delivery_id, attempt_id, **fields):
+        if fields.get("error_code") == PHASE_SMTP_SUBMITTING:
+            raise OperationalError("transient DB error during phase transition")
+        return real_cas(delivery_id, attempt_id, **fields)
+
+    with (
+        patch("plane.bgtasks.due_date_reminder_task.timezone.now", return_value=t0),
+        patch(
+            "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+            return_value=("smtp.test", "u", "p", 587, "1", "0", "Team <a@b.c>"),
+        ),
+        patch("plane.bgtasks.due_date_reminder_task.get_connection", return_value=mock_connection),
+        patch("plane.bgtasks.due_date_reminder_task._cas_update_delivery", side_effect=flaky_phase_cas),
+    ):
+        stats = process_due_date_email_outbox()
+
+    mock_connection.open.assert_called_once()
+    mock_connection.close.assert_called_once()
+    mock_connection.send_messages.assert_not_called()
+    assert stats["failed"] == 1
+    assert stats["unknown"] == 0
+
+    delivery.refresh_from_db()
+    assert delivery.status == ReminderDeliveryStatus.FAILED
+    assert delivery.error_code == "pre_smtp_phase_update_failed"
+    assert delivery.next_retry_at is not None
+
+    # Once transient DB error clears and retry time is reached, outbox retries and sends cleanly
+    t1 = delivery.next_retry_at + timedelta(seconds=1)
+    mock_connection.reset_mock()
+    with (
+        patch("plane.bgtasks.due_date_reminder_task.timezone.now", return_value=t1),
+        patch(
+            "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+            return_value=("smtp.test", "u", "p", 587, "1", "0", "Team <a@b.c>"),
+        ),
+        patch("plane.bgtasks.due_date_reminder_task.get_connection", return_value=mock_connection),
+    ):
+        retry_stats = process_due_date_email_outbox()
+
+    mock_connection.open.assert_called_once()
+    mock_connection.send_messages.assert_called_once()
+    mock_connection.close.assert_called_once()
+    assert retry_stats["sent"] == 1
+    delivery.refresh_from_db()
+    assert delivery.status == ReminderDeliveryStatus.SENT
+    assert delivery.attempt_count == 2

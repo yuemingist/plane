@@ -471,14 +471,9 @@ def _default_send_email(msg: EmailMultiAlternatives, email_config: dict, on_befo
     except Exception as exc:
         raise PreSendEmailError("smtp_connect_failed") from exc
 
-    if on_before_send is not None and not on_before_send():
-        try:
-            connection.close()
-        except Exception:
-            pass
-        raise PreSendEmailError("lease_lost")
-
     try:
+        if on_before_send is not None and not on_before_send():
+            raise PreSendEmailError("lease_lost")
         sent_count = connection.send_messages([msg])
     finally:
         try:
@@ -536,12 +531,16 @@ def deliver_due_date_email(delivery_id, attempt_id, email_sender=None) -> str:
         return ReminderDeliveryStatus.FAILED
 
     def _enter_smtp_phase() -> bool:
-        return _cas_update_delivery(
-            delivery_id,
-            attempt_id,
-            error_code=PHASE_SMTP_SUBMITTING,
-            lease_expires_at=timezone.now() + LEASE_DURATION,
-        )
+        try:
+            return _cas_update_delivery(
+                delivery_id,
+                attempt_id,
+                error_code=PHASE_SMTP_SUBMITTING,
+                lease_expires_at=timezone.now() + LEASE_DURATION,
+            )
+        except Exception as exc:
+            logger.warning("Pre-SMTP phase CAS failed for delivery_id=%s (%s)", delivery_id, type(exc).__name__)
+            raise PreSendEmailError("pre_smtp_phase_update_failed") from exc
 
     try:
         if email_sender is not None:
