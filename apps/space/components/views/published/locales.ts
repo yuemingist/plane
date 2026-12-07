@@ -44,6 +44,7 @@ export interface IPublishedViewStrings {
   emptySnapshotDescription: string;
   noFilterMatchesTitle: string;
   noFilterMatchesDescription: string;
+  noFilterMatchesWithMoreDescription: string;
   clearFilters: string;
   notFoundTitle: string;
   notFoundDescription: string;
@@ -90,6 +91,8 @@ const EN_STRINGS: IPublishedViewStrings = {
   emptySnapshotDescription: "This public view snapshot currently contains no work items.",
   noFilterMatchesTitle: "No work items match the current filters",
   noFilterMatchesDescription: "Try adjusting your search or clearing the active filters.",
+  noFilterMatchesWithMoreDescription:
+    "No loaded items match the current filters. Matching items may be on later pages—you can load more items below or clear the filters.",
   clearFilters: "Clear filters",
   notFoundTitle: "This public view link is invalid or has been unpublished",
   notFoundDescription: "The link may have been revoked, set to private, or removed.",
@@ -147,6 +150,8 @@ const ZH_CN_STRINGS: IPublishedViewStrings = {
   emptySnapshotDescription: "该视图在发布快照时不包含任何符合条件的工作项。",
   noFilterMatchesTitle: "没有符合当前筛选条件的工作项",
   noFilterMatchesDescription: "请尝试调整关键词或清除筛选条件。",
+  noFilterMatchesWithMoreDescription:
+    "当前已加载项中没有符合筛选条件的工作项。匹配项可能位于尚未加载的下一页，您可以点击下方「加载更多」继续加载或清除筛选。",
   clearFilters: "清除筛选",
   notFoundTitle: "该公开视图链接无效或已取消发布",
   notFoundDescription: "链接可能已被撤销、视图已设为私有或已被删除。",
@@ -204,6 +209,8 @@ const ZH_TW_STRINGS: IPublishedViewStrings = {
   emptySnapshotDescription: "該檢視在發佈快照時不包含任何符合條件的工作項。",
   noFilterMatchesTitle: "沒有符合目前篩選條件的工作項",
   noFilterMatchesDescription: "請嘗試調整關鍵字或清除篩選條件。",
+  noFilterMatchesWithMoreDescription:
+    "目前已載入項目中沒有符合篩選條件的工作項。符合項目可能位於尚未載入的下一頁，您可以點擊下方「載入更多」繼續載入或清除篩選。",
   clearFilters: "清除篩選",
   notFoundTitle: "此公開檢視連結無效或已取消發佈",
   notFoundDescription: "連結可能已被撤銷、檢視已設為私人或已被刪除。",

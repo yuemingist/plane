@@ -409,4 +409,127 @@ describe("PublishedViewRoot", () => {
       Object.defineProperty(navigator, "languages", { value: originalLanguages, configurable: true });
     }
   });
+
+  it("keeps Load more visible when local filter matches 0 loaded items and next_page_results is true", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+        if (url.endsWith("/view/issues/?per_page=50")) {
+          return jsonResponse({
+            next_cursor: "cursor-page-2",
+            next_page_results: true,
+            total_results: 3,
+            results: PAGE_1_ITEMS,
+          });
+        }
+        if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-page-2")) {
+          return jsonResponse({
+            next_cursor: null,
+            next_page_results: false,
+            total_results: 3,
+            results: [
+              {
+                id: "uuid-secret-3",
+                name: "Hotfix on page 2",
+                sequence_id: 103,
+                priority: "low",
+                state_group: "backlog",
+                start_date: null,
+                target_date: null,
+              },
+            ],
+          });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-empty-filter-more" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+    });
+
+    // Apply a filter that matches 0 items on page 1, while page 2 exists
+    fireEvent.change(screen.getByTestId("published-view-state-filter"), { target: { value: "backlog" } });
+
+    expect(screen.getByTestId("published-view-empty-filter")).toBeTruthy();
+    const loadMoreBtn = screen.getByTestId("published-view-load-more");
+    expect(loadMoreBtn).toBeTruthy();
+
+    // Clicking Load more fetches page 2 and reveals the matching item
+    fireEvent.click(loadMoreBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Hotfix on page 2")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("published-view-empty-filter")).toBeNull();
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(1);
+    expect(screen.queryByTestId("published-view-load-more")).toBeNull();
+  });
+
+  it("refreshes and replaces loaded snapshot pages on focus and visibilitychange to drop archived/moved items", async () => {
+    let backendRemovedItem = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+        if (url.endsWith("/view/issues/?per_page=50")) {
+          return jsonResponse({
+            next_cursor: "cursor-page-2",
+            next_page_results: true,
+            total_results: backendRemovedItem ? 2 : 3,
+            results: backendRemovedItem ? [PAGE_1_ITEMS[0]] : PAGE_1_ITEMS,
+          });
+        }
+        if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-page-2")) {
+          return jsonResponse({
+            next_cursor: null,
+            next_page_results: false,
+            total_results: backendRemovedItem ? 2 : 3,
+            results: [
+              {
+                id: "uuid-secret-3",
+                name: "Page 2 remaining item",
+                sequence_id: 103,
+                priority: "medium",
+                state_group: "unstarted",
+                start_date: null,
+                target_date: null,
+              },
+            ],
+          });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-revalidate-replace" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Verify rollback plan")).toBeTruthy();
+    });
+
+    // Load page 2 so two pages are active
+    fireEvent.click(screen.getByTestId("published-view-load-more"));
+    await waitFor(() => {
+      expect(screen.getByText("Page 2 remaining item")).toBeTruthy();
+    });
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(3);
+
+    // Backend archives/moves "Verify rollback plan"; trigger visibilitychange to visible
+    backendRemovedItem = true;
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Verify rollback plan")).toBeNull();
+    });
+    expect(screen.getByText("Release <script>alert(1)</script> checklist")).toBeTruthy();
+    expect(screen.getByText("Page 2 remaining item")).toBeTruthy();
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+  });
 });

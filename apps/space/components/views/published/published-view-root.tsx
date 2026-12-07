@@ -31,6 +31,7 @@ interface SnapshotState {
   nextCursor: string | null;
   hasNextPage: boolean;
   totalResults: number | null;
+  pagesLoaded: number;
   isLoadingMore: boolean;
   loadMoreError: string | null;
 }
@@ -44,6 +45,7 @@ function createEmptySnapshotState(anchor: string | undefined, status: ViewStatus
     nextCursor: null,
     hasNextPage: false,
     totalResults: null,
+    pagesLoaded: 0,
     isLoadingMore: false,
     loadMoreError: null,
   };
@@ -70,14 +72,62 @@ function mergeUniqueItems(existing: IPublishedViewItem[], incoming: IPublishedVi
   return merged;
 }
 
+interface RefreshedPagesResult {
+  items: IPublishedViewItem[];
+  nextCursor: string | null;
+  hasNextPage: boolean;
+  totalResults: number | null;
+  pagesLoaded: number;
+}
+
+async function fetchSnapshotPages(
+  anchor: string,
+  targetPages: number,
+  signal: AbortSignal,
+  shouldAbort: () => boolean
+): Promise<RefreshedPagesResult | null> {
+  const step = async (
+    pageIndex: number,
+    cursor: string | null,
+    accItems: IPublishedViewItem[],
+    accTotalResults: number | null
+  ): Promise<RefreshedPagesResult | null> => {
+    const page = await fetchPublishedViewIssues(anchor, {
+      perPage: DEFAULT_PUBLISHED_VIEW_PER_PAGE,
+      cursor,
+      signal,
+    });
+    if (signal.aborted || shouldAbort()) {
+      return null;
+    }
+
+    const items = mergeUniqueItems(accItems, page.results);
+    const nextCursor = page.next_cursor;
+    const hasNextPage = page.next_page_results && Boolean(page.next_cursor);
+    const totalResults = page.total_results ?? accTotalResults;
+    const pagesLoaded = pageIndex + 1;
+
+    if (pagesLoaded >= targetPages || !hasNextPage || !nextCursor) {
+      return { items, nextCursor, hasNextPage, totalResults, pagesLoaded };
+    }
+
+    return step(pagesLoaded, nextCursor, items, totalResults);
+  };
+
+  return step(0, null, [], null);
+}
+
 export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
   const { strings } = usePublishedViewStrings();
   const [snapshot, setSnapshot] = useState<SnapshotState>(() => createEmptySnapshotState(anchor, "loading"));
   const [filters, setFilters] = useState<IPublishedViewLocalFilters>(DEFAULT_PUBLISHED_VIEW_LOCAL_FILTERS);
 
   const requestEpochRef = useRef(0);
+  const revalidateSeqRef = useRef(0);
   const activeAbortRef = useRef<AbortController | null>(null);
   const revalidateAbortRef = useRef<AbortController | null>(null);
+  const pagesLoadedRef = useRef(0);
+  pagesLoadedRef.current = snapshot.pagesLoaded;
 
   const clearToNotFound = useCallback((targetAnchor: string | undefined) => {
     setSnapshot(createEmptySnapshotState(targetAnchor, "not_found"));
@@ -120,6 +170,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           nextCursor: firstPage.next_cursor,
           hasNextPage: firstPage.next_page_results && Boolean(firstPage.next_cursor),
           totalResults: firstPage.total_results,
+          pagesLoaded: 1,
           isLoadingMore: false,
           loadMoreError: null,
         });
@@ -145,7 +196,8 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
     };
   }, [anchor, loadSnapshot]);
 
-  // Revalidate on focus / back-forward cache restore so revoked views clear immediately
+  // Revalidate meta + loaded snapshot pages on focus / visibility / bfcache restore
+  // so revoked views clear immediately and moved/archived/deleted items disappear
   useEffect(() => {
     if (!isValidPublishedViewAnchor(anchor) || snapshot.status !== "ready") return;
 
@@ -154,15 +206,51 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       const controller = new AbortController();
       revalidateAbortRef.current = controller;
       const epoch = requestEpochRef.current;
+      revalidateSeqRef.current += 1;
+      const revalidateSeq = revalidateSeqRef.current;
+      const targetPages = Math.max(1, pagesLoadedRef.current);
 
       try {
         const freshMeta = await fetchPublishedViewMeta(anchor, controller.signal);
-        if (controller.signal.aborted || requestEpochRef.current !== epoch) return;
+        if (
+          controller.signal.aborted ||
+          requestEpochRef.current !== epoch ||
+          revalidateSeqRef.current !== revalidateSeq
+        ) {
+          return;
+        }
+
+        const refreshed = await fetchSnapshotPages(
+          anchor,
+          targetPages,
+          controller.signal,
+          () => requestEpochRef.current !== epoch || revalidateSeqRef.current !== revalidateSeq
+        );
+        if (!refreshed) return;
+
         setSnapshot((prev) =>
-          prev.anchor === anchor && prev.status === "ready" ? { ...prev, meta: freshMeta } : prev
+          prev.anchor === anchor && prev.status === "ready"
+            ? {
+                ...prev,
+                meta: freshMeta,
+                items: refreshed.items,
+                nextCursor: refreshed.nextCursor,
+                hasNextPage: refreshed.hasNextPage,
+                totalResults: refreshed.totalResults,
+                pagesLoaded: refreshed.pagesLoaded,
+                loadMoreError: null,
+              }
+            : prev
         );
       } catch (error) {
-        if (controller.signal.aborted || isAbortError(error) || requestEpochRef.current !== epoch) return;
+        if (
+          controller.signal.aborted ||
+          isAbortError(error) ||
+          requestEpochRef.current !== epoch ||
+          revalidateSeqRef.current !== revalidateSeq
+        ) {
+          return;
+        }
         if (isNotFoundError(error)) {
           clearToNotFound(anchor);
         }
@@ -173,6 +261,12 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       void revalidatePublication();
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void revalidatePublication();
+      }
+    };
+
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {
         void loadSnapshot(anchor);
@@ -180,10 +274,12 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
     };
 
     window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pageshow", handlePageShow);
     };
   }, [anchor, snapshot.status, clearToNotFound, loadSnapshot]);
@@ -200,6 +296,8 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       return;
     }
 
+    revalidateAbortRef.current?.abort();
+    revalidateSeqRef.current += 1;
     const epoch = requestEpochRef.current;
     const cursor = snapshot.nextCursor;
     const controller = new AbortController();
@@ -224,6 +322,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           nextCursor: nextPage.next_cursor,
           hasNextPage: nextPage.next_page_results && Boolean(nextPage.next_cursor),
           totalResults: nextPage.total_results ?? prev.totalResults,
+          pagesLoaded: prev.pagesLoaded + 1,
           isLoadingMore: false,
           loadMoreError: null,
         };
