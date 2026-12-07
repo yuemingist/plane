@@ -136,6 +136,7 @@ describe("Markdown copy clipboard feedback", () => {
       title: "Success!",
       message: "Markdown copied to clipboard.",
     });
+    expect(mocks.setToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
   });
 
   it("DescriptionVersionsModal emits error toast instead of success toast when copyMarkdownToClipboard returns false", () => {
@@ -171,5 +172,6 @@ describe("Markdown copy clipboard feedback", () => {
       title: "toast.success",
       message: "Markdown copied to clipboard.",
     });
+    expect(mocks.setToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
   });
 });

@@ -52,6 +52,27 @@ const { getEditorRefHelpers } = await import("@/helpers/editor-ref");
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
+const dispatchCopyWithData = (setData: ReturnType<typeof vi.fn>) => {
+  const event = new Event("copy", { cancelable: true }) as Event & {
+    clipboardData?: { setData: typeof setData };
+  };
+  event.clipboardData = { setData };
+  document.dispatchEvent(event);
+};
+
+const createWebkitSelectionAwareExec = (targetSetData: ReturnType<typeof vi.fn>, onTempSeen: () => void) =>
+  vi.fn(() => {
+    const currentSelection = document.getSelection();
+    if (!currentSelection || currentSelection.rangeCount === 0 || currentSelection.isCollapsed) {
+      return false;
+    }
+    if (document.body.querySelector("span[aria-hidden='true']") !== null) {
+      onTempSeen();
+    }
+    dispatchCopyWithData(targetSetData);
+    return true;
+  });
+
 describe("Non-secure HTTP context compatibility", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -65,6 +86,7 @@ describe("Non-secure HTTP context compatibility", () => {
   });
 
   afterEach(async () => {
+    document.getSelection()?.removeAllRanges();
     await act(async () => {
       root.unmount();
     });
@@ -273,7 +295,7 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(container.querySelector("button[aria-label='Copy code']")).not.toBeNull();
   });
 
-  it("returns boolean and cleans up copy event listener in getEditorRefHelpers().copyMarkdownToClipboard with multi-MIME payload", () => {
+  it("accepts multi-MIME copy signal instead of raw execCommand return value and restores selection for WebKit empty-selection copy", () => {
     const addSpy = vi.spyOn(document, "addEventListener");
     const removeSpy = vi.spyOn(document, "removeEventListener");
 
@@ -285,15 +307,11 @@ describe("Non-secure HTTP context compatibility", () => {
       >[0]["getEditorMetaData"],
     });
 
-    // 1. Success path: execCommand dispatches copy event with multi-MIME data and returns true.
+    // 1. Success path: copy event receives all 3 MIMEs -> returns true.
     const setData = vi.fn();
     Object.defineProperty(document, "execCommand", {
       value: vi.fn(() => {
-        const event = new Event("copy", { cancelable: true }) as Event & {
-          clipboardData?: { setData: typeof setData };
-        };
-        event.clipboardData = { setData };
-        document.dispatchEvent(event);
+        dispatchCopyWithData(setData);
         return true;
       }),
       configurable: true,
@@ -303,11 +321,118 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(setData).toHaveBeenCalledWith("text/html", "<p>hello</p>");
     expect(setData).toHaveBeenCalledWith("text/plane-editor-html", "<p>hello</p>");
 
-    // 2. Return false path: execCommand returns false -> returns false and cleans up listener.
-    Object.defineProperty(document, "execCommand", { value: vi.fn(() => false), configurable: true });
+    // 2. Inconsistent case 1a: execCommand returns true without dispatching copy event -> must return false.
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => true), configurable: true });
     expect(helpers.copyMarkdownToClipboard()).toBe(false);
+    expect(document.body.querySelector("span[aria-hidden='true']")).toBeNull();
 
-    // 3. Throw path: execCommand throws -> returns false and still removes listener.
+    // 3. Inconsistent case 1b: execCommand returns true & dispatches copy without clipboardData -> returns false (single execCommand call).
+    const missingClipboardExec = vi.fn(() => {
+      document.dispatchEvent(new Event("copy", { cancelable: true }));
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", { value: missingClipboardExec, configurable: true });
+    expect(helpers.copyMarkdownToClipboard()).toBe(false);
+    expect(missingClipboardExec).toHaveBeenCalledTimes(1);
+
+    // 4. Inconsistent case 1c: execCommand returns true & setData throws midway -> returns false (single execCommand call).
+    const throwingSetDataExec = vi.fn(() => {
+      dispatchCopyWithData(
+        vi.fn((mime: string) => {
+          if (mime === "text/html") throw new Error("setData blocked");
+        })
+      );
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", { value: throwingSetDataExec, configurable: true });
+    expect(helpers.copyMarkdownToClipboard()).toBe(false);
+    expect(throwingSetDataExec).toHaveBeenCalledTimes(1);
+
+    // 5. Inconsistent case 2: copy event succeeds with 3 MIMEs even though execCommand returns false -> returns true (single call).
+    const setDataWhenExecFalse = vi.fn();
+    const falseReturnExec = vi.fn(() => {
+      dispatchCopyWithData(setDataWhenExecFalse);
+      return false;
+    });
+    Object.defineProperty(document, "execCommand", { value: falseReturnExec, configurable: true });
+    expect(helpers.copyMarkdownToClipboard()).toBe(true);
+    expect(falseReturnExec).toHaveBeenCalledTimes(1);
+    expect(setDataWhenExecFalse).toHaveBeenCalledTimes(3);
+
+    // 6. WebKit empty selection (rangeCount === 0): first execCommand suppresses copy without ranges,
+    //    temporary off-screen non-collapsed selection triggers copy -> returns true and leaves 0 ranges + clean DOM.
+    const selection = document.getSelection();
+    expect(selection).not.toBeNull();
+    selection?.removeAllRanges();
+    expect(selection?.rangeCount).toBe(0);
+
+    const webkitEmptySetData = vi.fn();
+    let sawNonCollapsedFromEmpty = false;
+    const webkitEmptyExec = createWebkitSelectionAwareExec(webkitEmptySetData, () => {
+      sawNonCollapsedFromEmpty = true;
+    });
+    Object.defineProperty(document, "execCommand", { value: webkitEmptyExec, configurable: true });
+
+    expect(helpers.copyMarkdownToClipboard()).toBe(true);
+    expect(webkitEmptyExec).toHaveBeenCalledTimes(2);
+    expect(sawNonCollapsedFromEmpty).toBe(true);
+    expect(webkitEmptySetData).toHaveBeenCalledTimes(3);
+    expect(document.body.querySelector("span[aria-hidden='true']")).toBeNull();
+    expect(selection?.rangeCount).toBe(0);
+
+    // 7. WebKit collapsed caret selection fallback: first execCommand suppresses copy when collapsed,
+    //    temporary off-screen non-collapsed selection triggers copy -> returns true and restores DOM + caret selection.
+    const hostText = document.createTextNode("caret anchor");
+    container.appendChild(hostText);
+    const caretRange = document.createRange();
+    caretRange.setStart(hostText, 3);
+    caretRange.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(caretRange);
+    expect(selection?.isCollapsed).toBe(true);
+
+    const webkitCollapsedSetData = vi.fn();
+    let sawNonCollapsedFromCaret = false;
+    const webkitCollapsedExec = createWebkitSelectionAwareExec(webkitCollapsedSetData, () => {
+      sawNonCollapsedFromCaret = true;
+    });
+    Object.defineProperty(document, "execCommand", { value: webkitCollapsedExec, configurable: true });
+
+    expect(helpers.copyMarkdownToClipboard()).toBe(true);
+    expect(webkitCollapsedExec).toHaveBeenCalledTimes(2);
+    expect(sawNonCollapsedFromCaret).toBe(true);
+    expect(webkitCollapsedSetData).toHaveBeenCalledTimes(3);
+    expect(document.body.querySelector("span[aria-hidden='true']")).toBeNull();
+    expect(selection?.rangeCount).toBe(1);
+    expect(selection?.isCollapsed).toBe(true);
+    expect(selection?.getRangeAt(0).startContainer).toBe(hostText);
+    expect(selection?.getRangeAt(0).startOffset).toBe(3);
+
+    // 8. Non-collapsed existing selection when execCommand still fails to dispatch copy -> does not duplicate execCommand call.
+    const expandedRange = document.createRange();
+    expandedRange.setStart(hostText, 0);
+    expandedRange.setEnd(hostText, 5);
+    selection?.removeAllRanges();
+    selection?.addRange(expandedRange);
+    expect(selection?.isCollapsed).toBe(false);
+    const blockedNonCollapsedExec = vi.fn(() => false);
+    Object.defineProperty(document, "execCommand", { value: blockedNonCollapsedExec, configurable: true });
+    expect(helpers.copyMarkdownToClipboard()).toBe(false);
+    expect(blockedNonCollapsedExec).toHaveBeenCalledTimes(1);
+
+    // 9. WebKit blocked even with temporary non-collapsed selection -> returns false & restores DOM + caret selection.
+    selection?.removeAllRanges();
+    selection?.addRange(caretRange);
+    const blockedExec = vi.fn(() => false);
+    Object.defineProperty(document, "execCommand", { value: blockedExec, configurable: true });
+    expect(helpers.copyMarkdownToClipboard()).toBe(false);
+    expect(blockedExec).toHaveBeenCalledTimes(2);
+    expect(document.body.querySelector("span[aria-hidden='true']")).toBeNull();
+    expect(selection?.rangeCount).toBe(1);
+    expect(selection?.getRangeAt(0).startContainer).toBe(hostText);
+    expect(selection?.getRangeAt(0).startOffset).toBe(3);
+
+    // 10. Throw path during execCommand -> returns false and cleans up temp node + selection + listener.
     Object.defineProperty(document, "execCommand", {
       value: vi.fn(() => {
         throw new Error("copy blocked");
@@ -315,14 +440,15 @@ describe("Non-secure HTTP context compatibility", () => {
       configurable: true,
     });
     expect(helpers.copyMarkdownToClipboard()).toBe(false);
+    expect(document.body.querySelector("span[aria-hidden='true']")).toBeNull();
 
     const addedHandlers = addSpy.mock.calls.filter(([type]) => type === "copy").map(([, handler]) => handler);
-    expect(addedHandlers).toHaveLength(3);
+    expect(addedHandlers).toHaveLength(10);
     for (const handler of addedHandlers) {
       expect(removeSpy).toHaveBeenCalledWith("copy", handler);
     }
 
-    // 4. Null editor path: returns false cleanly.
+    // 11. Null editor / missing execCommand path -> returns false cleanly.
     const emptyHelpers = getEditorRefHelpers({
       editor: null,
       provider: undefined,
