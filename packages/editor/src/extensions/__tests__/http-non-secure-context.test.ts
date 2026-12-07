@@ -273,15 +273,9 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(container.querySelector("button[aria-label='Copy code']")).not.toBeNull();
   });
 
-  it("cleans up copy event listener in getEditorRefHelpers().copyMarkdownToClipboard even when execCommand fails or throws", () => {
+  it("returns boolean and cleans up copy event listener in getEditorRefHelpers().copyMarkdownToClipboard with multi-MIME payload", () => {
     const addSpy = vi.spyOn(document, "addEventListener");
     const removeSpy = vi.spyOn(document, "removeEventListener");
-    Object.defineProperty(document, "execCommand", {
-      value: vi.fn(() => {
-        throw new Error("copy blocked");
-      }),
-      configurable: true,
-    });
 
     const helpers = getEditorRefHelpers({
       editor: { getHTML: () => "<p>hello</p>" } as unknown as Parameters<typeof getEditorRefHelpers>[0]["editor"],
@@ -291,9 +285,49 @@ describe("Non-secure HTTP context compatibility", () => {
       >[0]["getEditorMetaData"],
     });
 
-    expect(() => helpers.copyMarkdownToClipboard()).not.toThrow();
-    const addedCopyHandler = addSpy.mock.calls.find(([type]) => type === "copy")?.[1];
-    expect(addedCopyHandler).toBeDefined();
-    expect(removeSpy).toHaveBeenCalledWith("copy", addedCopyHandler);
+    // 1. Success path: execCommand dispatches copy event with multi-MIME data and returns true.
+    const setData = vi.fn();
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => {
+        const event = new Event("copy", { cancelable: true }) as Event & {
+          clipboardData?: { setData: typeof setData };
+        };
+        event.clipboardData = { setData };
+        document.dispatchEvent(event);
+        return true;
+      }),
+      configurable: true,
+    });
+    expect(helpers.copyMarkdownToClipboard()).toBe(true);
+    expect(setData).toHaveBeenCalledWith("text/plain", expect.stringContaining("hello"));
+    expect(setData).toHaveBeenCalledWith("text/html", "<p>hello</p>");
+    expect(setData).toHaveBeenCalledWith("text/plane-editor-html", "<p>hello</p>");
+
+    // 2. Return false path: execCommand returns false -> returns false and cleans up listener.
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => false), configurable: true });
+    expect(helpers.copyMarkdownToClipboard()).toBe(false);
+
+    // 3. Throw path: execCommand throws -> returns false and still removes listener.
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => {
+        throw new Error("copy blocked");
+      }),
+      configurable: true,
+    });
+    expect(helpers.copyMarkdownToClipboard()).toBe(false);
+
+    const addedHandlers = addSpy.mock.calls.filter(([type]) => type === "copy").map(([, handler]) => handler);
+    expect(addedHandlers).toHaveLength(3);
+    for (const handler of addedHandlers) {
+      expect(removeSpy).toHaveBeenCalledWith("copy", handler);
+    }
+
+    // 4. Null editor path: returns false cleanly.
+    const emptyHelpers = getEditorRefHelpers({
+      editor: null,
+      provider: undefined,
+      getEditorMetaData: vi.fn() as unknown as Parameters<typeof getEditorRefHelpers>[0]["getEditorMetaData"],
+    });
+    expect(emptyHelpers.copyMarkdownToClipboard()).toBe(false);
   });
 });

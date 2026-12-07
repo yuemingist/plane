@@ -98,7 +98,7 @@ export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
       return markdown;
     },
     copyMarkdownToClipboard: () => {
-      if (!editor) return;
+      if (!editor || typeof document === "undefined") return false;
 
       const html = editor.getHTML();
       const metaData = getEditorMetaData(html);
@@ -117,9 +117,9 @@ export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
 
       document.addEventListener("copy", copyHandler);
       try {
-        document.execCommand("copy");
+        return Boolean(typeof document.execCommand === "function" && document.execCommand("copy"));
       } catch {
-        // Ignore execCommand failures when clipboard copy is blocked.
+        return false;
       } finally {
         document.removeEventListener("copy", copyHandler);
       }

@@ -277,13 +277,13 @@ class InternalPageLiveEndpoint(APIView):
             raise serializers.ValidationError({"code": "invalid_request"})
         if action == "register":
             return self.register(boot_id, data)
+        if action == "retire":
+            return self.retire(boot_id)
         node = LiveNodeRegistration.objects.filter(
             pk=boot_id, deployment=settings.PAGE_LIVE_DEPLOYMENT, retired_at__isnull=True
         ).first()
         if not node:
             raise Http404
-        if action == "retire":
-            return self.retire(node)
         if action == "check":
             return self.check(node, data)
         if action == "ack":
@@ -314,10 +314,23 @@ class InternalPageLiveEndpoint(APIView):
                 raise Http404
         return Response(status=204)
 
-    def retire(self, node):
+    def retire(self, boot_id):
+        now = timezone.now()
         with transaction.atomic():
             registry_lock()
-            LiveNodeRegistration.objects.filter(pk=node.pk).update(retired_at=timezone.now())
+            node, _ = LiveNodeRegistration.objects.get_or_create(
+                boot_id=boot_id,
+                defaults={
+                    "deployment": settings.PAGE_LIVE_DEPLOYMENT,
+                    "schema_version": 1,
+                    "retired_at": now,
+                },
+            )
+            if node.deployment != settings.PAGE_LIVE_DEPLOYMENT:
+                raise Http404
+            if not node.retired_at:
+                node.retired_at = now
+                node.save(update_fields=["retired_at"])
         return Response(status=204)
 
     def check(self, node, data):
