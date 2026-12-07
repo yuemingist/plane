@@ -107,6 +107,14 @@ export const PROJECT_SETTINGS: Record<TProjectSettingsTabs, TProjectSettingsItem
     access: [EUserProjectRoles.ADMIN, EUserProjectRoles.MEMBER],
     highlight: (pathname: string, baseUrl: string) => pathname.startsWith(`${baseUrl}/work-item-types/`),
   },
+  templates: {
+    key: "templates",
+    i18n_label: "templates.settings.title",
+    href: `/templates`,
+    access: [EUserProjectRoles.ADMIN, EUserProjectRoles.MEMBER],
+    highlight: (pathname: string, baseUrl: string) =>
+      pathname.startsWith(`${baseUrl}/templates`) || pathname === `${baseUrl}/issue-templates/`,
+  },
   issue_templates: {
     key: "issue_templates",
     i18n_label: "project_settings.issue_templates.label",
@@ -166,7 +174,7 @@ export const GROUPED_PROJECT_SETTINGS: Record<PROJECT_SETTINGS_CATEGORY, TProjec
   ],
   [PROJECT_SETTINGS_CATEGORY.WORK_STRUCTURE]: [
     PROJECT_SETTINGS["work_item_types"],
-    PROJECT_SETTINGS["issue_templates"],
+    PROJECT_SETTINGS["templates"],
     PROJECT_SETTINGS["states"],
     PROJECT_SETTINGS["workflows"],
     PROJECT_SETTINGS["automations"],

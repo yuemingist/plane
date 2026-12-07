@@ -46,10 +46,12 @@
               "validation": {
                 "required": "模板名稱為必填項",
                 "maxLength": "模板名稱應少於255個字符"
-              }
+              },
+              "label": "範本名稱"
             },
             "description": {
-              "placeholder": "描述何時以及如何使用此模板。"
+              "placeholder": "描述何時以及如何使用此模板。",
+              "label": "範本描述"
             }
           },
           "name": {
@@ -57,14 +59,58 @@
             "validation": {
               "required": "專案標題為必填項",
               "maxLength": "專案標題應少於255個字符"
-            }
+            },
+            "label": "預設專案名稱"
           },
           "description": {
-            "placeholder": "描述此專案的目的和目標。"
+            "placeholder": "描述此專案的目的和目標。",
+            "label": "預設專案描述"
           },
           "button": {
             "create": "創建專案模板",
             "update": "更新專案模板"
+          },
+          "network": {
+            "label": "可見性",
+            "public": "公開",
+            "secret": "私人"
+          },
+          "features": {
+            "label": "功能開關",
+            "cycles": "週期",
+            "modules": "模組",
+            "views": "檢視",
+            "pages": "頁面",
+            "intake": "收集",
+            "time_tracking": "時間追蹤",
+            "milestones": "里程碑"
+          },
+          "states": {
+            "label": "狀態設定",
+            "add": "新增狀態",
+            "default_badge": "預設",
+            "set_default": "設為預設",
+            "validation": {
+              "required": "至少需要 1 個狀態且有且僅有 1 個預設狀態",
+              "duplicate": "狀態名稱不能重複"
+            }
+          },
+          "labels": {
+            "label": "標籤設定",
+            "add": "新增標籤",
+            "validation": {
+              "duplicate": "標籤名稱不能重複"
+            }
+          },
+          "issue_types": {
+            "label": "啟用工作項目類型",
+            "add": "新增工作項目類型"
+          },
+          "starter_items": {
+            "label": "啟動工作項目",
+            "add": "新增啟動工作項目",
+            "title_placeholder": "工作項目標題",
+            "description_placeholder": "選填描述"
           }
         },
         "work_item": {
@@ -102,21 +148,31 @@
               "validation": {
                 "required": "模板名稱為必填項",
                 "maxLength": "模板名稱應少於255個字符"
-              }
+              },
+              "label": "範本名稱"
             },
             "description": {
-              "placeholder": "描述何時以及如何使用此模板。"
+              "placeholder": "描述何時以及如何使用此模板。",
+              "label": "範本描述"
             }
           },
           "name": {
             "placeholder": "未命名頁面",
             "validation": {
               "maxLength": "頁面名稱應少於255個字符"
-            }
+            },
+            "label": "預設頁面標題"
           },
           "button": {
             "create": "創建頁面模板",
             "update": "更新頁面模板"
+          },
+          "content": {
+            "label": "頁面內容",
+            "placeholder": "編寫頁面範本內容...",
+            "validation": {
+              "required": "頁面內容為必填項"
+            }
           }
         },
         "publish": {
@@ -222,6 +278,34 @@
             }
           }
         }
+      },
+      "edit_page_template": "編輯頁面範本",
+      "edit_project_template": "編輯專案範本",
+      "preview": "預覽",
+      "states_count": "{count} 個狀態",
+      "labels_count": "{count} 個標籤",
+      "starter_items_count": "{count} 筆啟動工作項目",
+      "work_item_project_label": "選擇專案",
+      "no_accessible_projects": "暫無有權限的專案。",
+      "delete_confirmation": {
+        "safe_note": "刪除範本不會影響已基於此範本建立的頁面或專案。"
+      },
+      "use_page_template": {
+        "title": "從範本建立頁面",
+        "create_from_template": "從範本建立",
+        "select_project": "目標專案",
+        "select_project_placeholder": "選擇專案",
+        "page_title": "頁面標題",
+        "access_label": "頁面可見性",
+        "search_placeholder": "搜尋頁面範本...",
+        "project_section": "本專案範本",
+        "workspace_section": "工作區範本"
+      },
+      "use_project_template": {
+        "title": "從範本建立專案",
+        "select_template": "從範本建立",
+        "no_template": "從空白建立（不使用範本）",
+        "summary": "將自動初始化：{states} 個狀態、{labels} 個標籤、{starterItems} 筆啟動工作項目及 {features} 項功能設定"
       }
     },
     "empty_state": {

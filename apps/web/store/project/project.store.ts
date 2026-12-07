@@ -12,9 +12,10 @@ import type { TFetchStatus, TLoader, TProjectAnalyticsCount, TProjectAnalyticsCo
 // helpers
 import { orderProjects, shouldFilterProject } from "@plane/utils";
 // services
-import type { TProject, TPartialProject } from "@plane/types";
+import type { IProjectTemplateInstantiateInput, TProject, TPartialProject } from "@plane/types";
 import { IssueLabelService, IssueService } from "@/services/issue";
 import { ProjectService, ProjectStateService, ProjectArchiveService } from "@/services/project";
+import { projectTemplateService } from "@/services/template/project-template.service";
 // store
 import type { CoreRootStore } from "../root.store";
 
@@ -69,6 +70,12 @@ export interface IProjectStore {
   updateProjectView: (workspaceSlug: string, projectId: string, viewProps: any) => Promise<any>;
   // CRUD actions
   createProject: (workspaceSlug: string, data: Partial<TProject>) => Promise<TProject>;
+  createProjectFromTemplate: (
+    workspaceSlug: string,
+    templateId: string,
+    data: IProjectTemplateInstantiateInput,
+    idempotencyKey?: string
+  ) => Promise<TProject>;
   updateProject: (workspaceSlug: string, projectId: string, data: Partial<TProject>) => Promise<TProject>;
   deleteProject: (workspaceSlug: string, projectId: string) => Promise<void>;
   // archive actions
@@ -129,6 +136,7 @@ export class ProjectStore implements IProjectStore {
       updateProjectView: action,
       // CRUD actions
       createProject: action,
+      createProjectFromTemplate: action,
       updateProject: action,
       // collapsible actions
       setOpenCollapsibleSection: action,
@@ -543,6 +551,22 @@ export class ProjectStore implements IProjectStore {
     }
   };
 
+  createProjectFromTemplate = async (
+    workspaceSlug: string,
+    templateId: string,
+    data: IProjectTemplateInstantiateInput,
+    idempotencyKey?: string
+  ) => {
+    const response = (await projectTemplateService.instantiate(
+      workspaceSlug,
+      templateId,
+      data,
+      idempotencyKey
+    )) as unknown as TProject;
+    this.processProjectAfterCreation(workspaceSlug, response);
+    return response;
+  };
+
   /**
    * Updates a details of a project and updates it in the store
    * @param workspaceSlug
@@ -607,6 +631,7 @@ export class ProjectStore implements IProjectStore {
           set(this.projectMap, [projectId, "archived_at"], response.archived_at);
           this.rootStore.favorite.removeFavoriteFromStore(projectId);
         });
+        return response;
       })
       .catch((error) => {
         console.log("Failed to archive project from project store");
@@ -627,6 +652,7 @@ export class ProjectStore implements IProjectStore {
         runInAction(() => {
           set(this.projectMap, [projectId, "archived_at"], null);
         });
+        return undefined;
       })
       .catch((error) => {
         console.log("Failed to restore project from project store");

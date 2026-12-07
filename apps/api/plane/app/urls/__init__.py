@@ -17,6 +17,7 @@ from .page import urlpatterns as page_urls
 from .project import urlpatterns as project_urls
 from .search import urlpatterns as search_urls
 from .state import urlpatterns as state_urls
+from .template import urlpatterns as template_urls
 from .user import urlpatterns as user_urls
 from .views import urlpatterns as view_urls
 from .webhook import urlpatterns as webhook_urls
@@ -48,6 +49,7 @@ urlpatterns = [
     *project_urls,
     *search_urls,
     *state_urls,
+    *template_urls,
     *user_urls,
     *view_urls,
     *workspace_urls,

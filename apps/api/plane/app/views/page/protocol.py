@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 
 from plane.app.serializers import PageBinaryUpdateSerializer
 from plane.app.views.base import BaseAPIView
+from plane.app.views.template.sanitization import sanitize_template_html
 from plane.db.models import (
     FileAsset,
     LiveNodeRegistration,
@@ -35,6 +36,7 @@ from plane.db.models import (
     PageContentCommit,
     PageLiveSession,
     PageLiveTicket,
+    PageTemplateSeed,
     Session,
 )
 from plane.utils.content_validator import MAX_SIZE, validate_html_content
@@ -498,16 +500,36 @@ class InternalPageLiveEndpoint(APIView):
             if not fence or not fence.protocol_enabled or fence.epoch != session.epoch:
                 raise Http404
             page = Page.objects.get(pk=page_id)
-            project_access(session.actor, page, session.project_id)
+            _, mode = project_access(session.actor, page, session.project_id)
             require_client_schema(page.content_schema_version, min(session.schema_version, node.schema_version))
             binary = base64.b64encode(page.description_binary).decode() if page.description_binary else None
             if page.content_schema_version == 2 and not binary:
                 raise PageFenceError(409, "page_document_not_validated")
+            description_html = None
+            if not binary:
+                seed = None
+                if (
+                    session.mode == "editor"
+                    and mode == "editor"
+                    and page.content_schema_version is None
+                    and page.description_html in ("", "<p></p>")
+                    and not PageContentCommit.objects.filter(page=page).exists()
+                ):
+                    seed = PageTemplateSeed.objects.filter(
+                        page=page,
+                        workspace_id=page.workspace_id,
+                        consumed_at__isnull=True,
+                        expected_revision=page.content_revision,
+                    ).first()
+                if seed is not None:
+                    description_html = sanitize_template_html(seed.description_html, allow_empty=True)
+                else:
+                    description_html = legacy_seed_html(page)
             return no_store(
                 Response(
                     {
                         "description_binary": binary,
-                        "description_html": legacy_seed_html(page) if not binary else None,
+                        "description_html": description_html,
                         "title": page.name,
                         "content_revision": str(page.content_revision),
                         "schema_version": page.content_schema_version or 1,
@@ -610,6 +632,12 @@ class InternalPageLiveEndpoint(APIView):
                 fingerprint=fingerprint,
                 changed_blocks=changed,
             )
+            PageTemplateSeed.objects.filter(
+                page=page,
+                workspace_id=page.workspace_id,
+                consumed_at__isnull=True,
+                expected_revision=base_revision,
+            ).update(consumed_at=commit.committed_at, consumed_by=session.actor)
             record_checkpoint(page, session.actor, commit.committed_at)
             if edited:
                 page_event(page, EDITED, session.actor_id, commit.revision, now=commit.committed_at)
