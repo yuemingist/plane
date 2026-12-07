@@ -86,6 +86,9 @@ type Socket = {
 
 export class DocumentWorker {
   private worker?: Worker;
+  private workerReady = false;
+  private warmup?: Promise<DocumentResult>;
+  private activeCount = 0;
   private sequence = 0;
   private pending = new Map<
     number,
@@ -108,10 +111,64 @@ export class DocumentWorker {
   }
 
   async run(request: DocumentRequest): Promise<DocumentResult> {
-    if (this.pending.size > 32) throw new ApiError(503);
-    const worker = this.worker ?? this.start();
-    // Only schema-probe carries the cold-start budget; business operations fail fast within requestTimeoutMs.
-    const timeoutMs = request.kind === "schema-probe" ? this.startupTimeoutMs : this.requestTimeoutMs;
+    if (this.activeCount > 32) throw new ApiError(503);
+    this.activeCount += 1;
+    try {
+      const worker = this.worker ?? this.start();
+      if (request.kind === "schema-probe") {
+        if (this.warmup) return await this.warmup;
+        return await this.dispatch(worker, request, this.startupTimeoutMs);
+      }
+      if (this.workerReady) {
+        return await this.dispatch(worker, request, this.requestTimeoutMs);
+      }
+      return await this.runAfterWarmup(worker, request);
+    } finally {
+      this.activeCount -= 1;
+    }
+  }
+
+  private async runAfterWarmup(worker: Worker, request: DocumentRequest): Promise<DocumentResult> {
+    const deadline = Date.now() + this.requestTimeoutMs;
+    const warmup = this.warmup;
+    if (warmup) {
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        // Timeout of a business request during warmup only fails this request with 503;
+        // it must not stop() the worker that is still cold-starting in the background.
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new ApiError(503));
+        }, this.requestTimeoutMs);
+        void warmup.then(
+          () => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve();
+            }
+            return undefined;
+          },
+          (error: unknown) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(error instanceof Error ? error : new ApiError(503));
+            }
+          }
+        );
+      });
+    }
+    const remainingMs = deadline - Date.now();
+    if (!this.workerReady || this.worker !== worker || remainingMs <= 0) {
+      throw new ApiError(503);
+    }
+    return this.dispatch(worker, request, remainingMs);
+  }
+
+  private dispatch(worker: Worker, request: DocumentRequest, timeoutMs: number): Promise<DocumentResult> {
+    if (this.worker !== worker) return Promise.reject(new ApiError(503));
     return new Promise<DocumentResult>((resolve, reject) => {
       const id = ++this.sequence;
       const timer = setTimeout(() => this.stop(worker), timeoutMs);
@@ -126,22 +183,44 @@ export class DocumentWorker {
       resourceLimits: { maxOldGenerationSizeMb: 128, stackSizeMb: 4 },
     });
     this.worker = worker;
+    this.workerReady = false;
     worker.on("message", ({ id, result }: { id: number; result?: DocumentResult }) => {
       const ticket = this.pending.get(id);
       if (!ticket) return;
       this.pending.delete(id);
       clearTimeout(ticket.timer);
-      if (result) ticket.resolve(result);
-      else ticket.reject(new ApiError(400, "invalid_document"));
+      if (result) {
+        if (this.worker === worker) this.workerReady = true;
+        ticket.resolve(result);
+      } else {
+        ticket.reject(new ApiError(400, "invalid_document"));
+      }
     });
     worker.on("error", () => this.stop(worker));
     worker.on("exit", () => this.stop(worker));
+    const warmup = this.dispatch(worker, { kind: "schema-probe" }, this.startupTimeoutMs)
+      .then((result) => {
+        if (this.worker === worker) this.workerReady = true;
+        return result;
+      })
+      .catch((error: unknown) => {
+        this.stop(worker);
+        throw error;
+      })
+      .finally(() => {
+        if (this.warmup === warmup) this.warmup = undefined;
+      });
+    // Observe background warmup rejections so an unawaited warmup failure never triggers unhandledRejection.
+    warmup.catch(() => {});
+    this.warmup = warmup;
     return worker;
   }
 
   stop(worker = this.worker) {
     if (!worker || this.worker !== worker) return;
     this.worker = undefined;
+    this.workerReady = false;
+    this.warmup = undefined;
     for (const { reject, timer } of this.pending.values()) {
       clearTimeout(timer);
       reject(new ApiError(503));
@@ -186,6 +265,7 @@ export class PageProtocol {
   private subscriber?: Redis;
   private timer?: NodeJS.Timeout;
   private ready = false;
+  private registered = false;
   private polling = false;
   private subscribing = false;
   private stopped = false;
@@ -324,6 +404,7 @@ export class PageProtocol {
         this.schemaVersion = probe.schemaVersion;
       }
       await this.api("nodes/register", { boot_id: this.bootId, protocol: 2, schema_version: this.schemaVersion });
+      this.registered = true;
       this.ready = !this.stopped && sub.status === "ready";
       void this.poll();
     } finally {
@@ -339,7 +420,8 @@ export class PageProtocol {
   async stop(): Promise<void> {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
-    const wasRegistered = !!this.subscriber;
+    const wasRegistered = this.registered;
+    this.registered = false;
     const sockets = [...this.clients];
     this.freeze();
     await Promise.all(sockets.map((socket) => socket.closed));

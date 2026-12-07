@@ -10,7 +10,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { copyTextToClipboard, generateRandomUUID } from "@plane/utils";
+import { copyTextToClipboard, copyTextToClipboardStrict, generateRandomUUID } from "@plane/utils";
 
 const mocks = vi.hoisted(() => ({
   mermaidInitialize: vi.fn(),
@@ -89,7 +89,7 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(fromMathRandom).toMatch(UUID_V4_RE);
   });
 
-  it("falls back to execCommand('copy') when navigator.clipboard is unavailable or rejects", async () => {
+  it("returns true via execCommand('copy') fallback when navigator.clipboard is unavailable or rejects", async () => {
     const copiedValues: string[] = [];
     const execCommand = vi.fn((command: string) => {
       if (command === "copy") {
@@ -101,7 +101,7 @@ describe("Non-secure HTTP context compatibility", () => {
     Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
     vi.stubGlobal("navigator", {});
 
-    await expect(copyTextToClipboard("http://192.168.1.10/page")).resolves.toBeUndefined();
+    await expect(copyTextToClipboard("http://192.168.1.10/page")).resolves.toBe(true);
     expect(execCommand).toHaveBeenCalledWith("copy");
     expect(copiedValues).toEqual(["http://192.168.1.10/page"]);
     expect(document.body.querySelector("textarea")).toBeNull();
@@ -113,11 +113,11 @@ describe("Non-secure HTTP context compatibility", () => {
         }),
       },
     });
-    await expect(copyTextToClipboard("fallback-after-reject")).resolves.toBeUndefined();
+    await expect(copyTextToClipboard("fallback-after-reject")).resolves.toBe(true);
     expect(copiedValues).toEqual(["http://192.168.1.10/page", "fallback-after-reject"]);
   });
 
-  it("rejects when both navigator.clipboard.writeText and execCommand('copy') fail", async () => {
+  it("returns false from copyTextToClipboard without rejecting, while copyTextToClipboardStrict rejects on double failure", async () => {
     const execCommand = vi.fn(() => false);
     Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
     vi.stubGlobal("navigator", {
@@ -128,12 +128,14 @@ describe("Non-secure HTTP context compatibility", () => {
       },
     });
 
-    await expect(copyTextToClipboard("unwritable")).rejects.toThrow("Copy command failed");
-    expect(execCommand).toHaveBeenCalledWith("copy");
+    await expect(copyTextToClipboard("unwritable")).resolves.toBe(false);
+    await expect(copyTextToClipboardStrict("unwritable")).rejects.toThrow("Copy command failed");
+    expect(execCommand).toHaveBeenCalledTimes(2);
     expect(document.body.querySelector("textarea")).toBeNull();
 
     vi.stubGlobal("navigator", {});
-    await expect(copyTextToClipboard("no-clipboard-and-false")).rejects.toThrow("Copy command failed");
+    await expect(copyTextToClipboard("no-clipboard-and-false")).resolves.toBe(false);
+    await expect(copyTextToClipboardStrict("no-clipboard-and-false")).rejects.toThrow("Copy command failed");
     expect(document.body.querySelector("textarea")).toBeNull();
   });
 
@@ -239,7 +241,7 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(execCommand).toHaveBeenCalledWith("copy");
     expect(container.querySelector("button[aria-label='Copied code']")).not.toBeNull();
 
-    // Re-render fresh block and simulate double failure.
+    // Mount fresh block and simulate double failure.
     execCommand.mockReturnValue(false);
     vi.stubGlobal("navigator", {
       clipboard: {

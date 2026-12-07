@@ -69,12 +69,16 @@ export const createSimilarString = (str: string) => {
  * @example
  * await copyUrlToClipboard("issues/123") // copies "https://example.com/issues/123"
  */
-export const copyUrlToClipboard = async (path: string) => {
-  // get origin or default to empty string if not in browser
-  const originUrl = typeof window !== "undefined" ? window.location.origin : "";
-  // create URL object and ensure proper path formatting
-  const url = new URL(path, originUrl);
-  await copyTextToClipboard(url.toString());
+export const copyUrlToClipboard = async (path: string): Promise<boolean> => {
+  try {
+    // get origin or default to empty string if not in browser
+    const originUrl = typeof window !== "undefined" ? window.location.origin : "";
+    // create URL object and ensure proper path formatting
+    const url = new URL(path, originUrl);
+    return await copyTextToClipboard(url.toString());
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -420,22 +424,41 @@ const fallbackCopyTextToClipboard = (text: string): void => {
 };
 
 /**
- * @description Copies text to clipboard
+ * @description Copies text to clipboard without rejecting; falls back to execCommand('copy') in non-secure contexts
  * @param {string} text - Text to copy
- * @returns {Promise<void>} Promise that resolves when copying is complete
+ * @returns {Promise<boolean>} Promise resolving to true on success or false if both clipboard and fallback fail
  * @example
- * await copyTextToClipboard("Hello, World!") // copies "Hello, World!" to clipboard
+ * await copyTextToClipboard("Hello, World!") // copies "Hello, World!" to clipboard and returns true
  */
-export const copyTextToClipboard = async (text: string): Promise<void> => {
-  const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-  if (!clipboard || typeof clipboard.writeText !== "function") {
-    fallbackCopyTextToClipboard(text);
-    return;
+export const copyTextToClipboard = async (text: string): Promise<boolean> => {
+  try {
+    const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (clipboard && typeof clipboard.writeText === "function") {
+      await clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback in restricted/non-secure contexts.
   }
   try {
-    await clipboard.writeText(text);
-  } catch {
     fallbackCopyTextToClipboard(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * @description Copies text to clipboard and rejects if both Clipboard API and execCommand fallback fail
+ * @param {string} text - Text to copy
+ * @returns {Promise<void>} Promise that resolves on copy success or rejects when copying fails
+ * @example
+ * await copyTextToClipboardStrict("Hello, World!")
+ */
+export const copyTextToClipboardStrict = async (text: string): Promise<void> => {
+  const copied = await copyTextToClipboard(text);
+  if (!copied) {
+    throw new Error("Copy command failed");
   }
 };
 

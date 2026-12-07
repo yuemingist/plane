@@ -7,7 +7,7 @@
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { CopyOutline, EditOutline, GlobeOutline, UnlinkOutline } from "@makeplane/propel/icons";
-import { copyTextToClipboard } from "@plane/utils";
+import { copyTextToClipboardStrict } from "@plane/utils";
 // components
 import type { LinkViewProps, LinkViews } from "@/components/links";
 
@@ -27,7 +27,7 @@ export function LinkPreview({
 
   const copyLinkToClipboard = async () => {
     try {
-      await copyTextToClipboard(url);
+      await copyTextToClipboardStrict(url);
       viewProps.closeLinkView();
     } catch (error) {
       console.error("Failed to copy link to clipboard:", error);
