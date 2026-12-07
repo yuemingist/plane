@@ -152,5 +152,12 @@
         "label": "Chủ đề tùy chỉnh"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Tìm kiếm cài đặt...",
+    "aria_label": "Tìm kiếm cài đặt",
+    "clear_aria_label": "Xóa tìm kiếm",
+    "empty_title": "Không tìm thấy cài đặt phù hợp",
+    "clear_button": "Xóa tìm kiếm"
   }
 }

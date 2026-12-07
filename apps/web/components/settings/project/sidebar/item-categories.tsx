@@ -8,17 +8,17 @@ import { observer } from "mobx-react";
 import { usePathname } from "next/navigation";
 import { useParams } from "react-router";
 // plane imports
-import { List } from "@makeplane/propel/components/list";
 import {
   EUserPermissionsLevel,
   GROUPED_PROJECT_SETTINGS,
   PROJECT_SETTINGS_CATEGORIES,
   PROJECT_SETTINGS_CATEGORY_LABELS,
 } from "@plane/constants";
-import { useTranslation } from "@plane/i18n";
 // components
-import { SettingsSidebarItem } from "@/components/settings/sidebar/item";
-import { SettingsSidebarSectionHeading } from "@/components/settings/sidebar/section-heading";
+import {
+  SettingsSidebarSearchableCategories,
+  type TSettingsSearchableCategory,
+} from "@/components/settings/sidebar/searchable-categories";
 // hooks
 import { useUserPermissions } from "@/hooks/store/user";
 // local imports
@@ -37,48 +37,42 @@ export const ProjectSettingsSidebarItemCategories = observer(function ProjectSet
   const pathname = usePathname();
   // store hooks
   const { allowPermissions, allowDirectProjectPermissions } = useUserPermissions();
-  // translation
-  const { t } = useTranslation();
+
+  const accessibleCategories: TSettingsSearchableCategory[] = PROJECT_SETTINGS_CATEGORIES.map((category) => {
+    const categoryItems = GROUPED_PROJECT_SETTINGS[category];
+    const accessibleItems = categoryItems.filter((item) =>
+      item.directAccessOnly
+        ? allowDirectProjectPermissions(item.access, workspaceSlug, projectId)
+        : allowPermissions(item.access, EUserPermissionsLevel.PROJECT, workspaceSlug, projectId)
+    );
+
+    return {
+      category,
+      label: PROJECT_SETTINGS_CATEGORY_LABELS[category],
+      items: accessibleItems.map((item) => {
+        const isItemActive =
+          item.href === ""
+            ? pathname === `/${workspaceSlug}/settings/projects/${projectId}${item.href}/`
+            : new RegExp(`^/${workspaceSlug}/settings/projects/${projectId}${item.href}/`).test(pathname);
+
+        return {
+          key: item.key,
+          i18n_label: item.i18n_label,
+          as: "link" as const,
+          href: `/${workspaceSlug}/settings/projects/${projectId}${item.href}/`,
+          isActive: isItemActive,
+          icon: PROJECT_SETTINGS_ICONS[item.key],
+        };
+      }),
+    };
+  }).filter((category) => category.items.length > 0);
 
   return (
-    <div className="mt-1.5 flex flex-col divide-y divide-subtle px-3 pb-2">
-      {PROJECT_SETTINGS_CATEGORIES.map((category) => {
-        const categoryItems = GROUPED_PROJECT_SETTINGS[category];
-        const accessibleItems = categoryItems.filter((item) =>
-          item.directAccessOnly
-            ? allowDirectProjectPermissions(item.access, workspaceSlug, projectId)
-            : allowPermissions(item.access, EUserPermissionsLevel.PROJECT, workspaceSlug, projectId)
-        );
-
-        if (accessibleItems.length === 0) return null;
-
-        return (
-          <div key={category} className="shrink-0 py-3 first:pt-0 last:pb-0">
-            <SettingsSidebarSectionHeading>
-              {t(PROJECT_SETTINGS_CATEGORY_LABELS[category])}
-            </SettingsSidebarSectionHeading>
-            <List gap="px" role="toolbar" aria-label={t(PROJECT_SETTINGS_CATEGORY_LABELS[category])}>
-              {accessibleItems.map((item) => {
-                const isItemActive =
-                  item.href === ""
-                    ? pathname === `/${workspaceSlug}/settings/projects/${projectId}${item.href}/`
-                    : new RegExp(`^/${workspaceSlug}/settings/projects/${projectId}${item.href}/`).test(pathname);
-
-                return (
-                  <SettingsSidebarItem
-                    key={item.key}
-                    as="link"
-                    href={`/${workspaceSlug}/settings/projects/${projectId}${item.href}/`}
-                    isActive={isItemActive}
-                    icon={PROJECT_SETTINGS_ICONS[item.key]}
-                    label={t(item.i18n_label)}
-                  />
-                );
-              })}
-            </List>
-          </div>
-        );
-      })}
-    </div>
+    <SettingsSidebarSearchableCategories
+      categories={accessibleCategories}
+      scope="project"
+      resetKey={`${workspaceSlug ?? ""}:${projectId}`}
+      contentClassName="pb-5"
+    />
   );
 });

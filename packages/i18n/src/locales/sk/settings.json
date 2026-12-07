@@ -152,5 +152,12 @@
         "label": "Vlastná téma"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Hľadať nastavenia...",
+    "aria_label": "Hľadať nastavenia",
+    "clear_aria_label": "Vymazať vyhľadávanie",
+    "empty_title": "Nenašli sa žiadne zodpovedajúce nastavenia",
+    "clear_button": "Vymazať vyhľadávanie"
   }
 }

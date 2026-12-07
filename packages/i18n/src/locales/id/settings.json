@@ -152,5 +152,12 @@
         "label": "Tema kustom"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Cari pengaturan...",
+    "aria_label": "Cari pengaturan",
+    "clear_aria_label": "Hapus pencarian",
+    "empty_title": "Tidak ada pengaturan yang cocok",
+    "clear_button": "Hapus pencarian"
   }
 }

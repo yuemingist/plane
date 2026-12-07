@@ -10,18 +10,18 @@ import { KeyOutline, LockOutline, SettingsOutline, SubscribeOutline, UserOutline
 import { observer } from "mobx-react";
 import { useParams } from "react-router";
 // plane imports
-import { List } from "@makeplane/propel/components/list";
 import {
   GROUPED_PROFILE_SETTINGS,
   PROFILE_SETTINGS_CATEGORIES,
   PROFILE_SETTINGS_CATEGORY_LABELS,
 } from "@plane/constants";
-import { useTranslation } from "@plane/i18n";
 import type { ISvgIcons } from "@plane/blocks/icons";
 import type { TProfileSettingsTabs } from "@plane/types";
 // local imports
-import { SettingsSidebarItem } from "../../sidebar/item";
-import { SettingsSidebarSectionHeading } from "../../sidebar/section-heading";
+import {
+  SettingsSidebarSearchableCategories,
+  type TSettingsSearchableCategory,
+} from "../../sidebar/searchable-categories";
 import { ProfileSettingsSidebarWorkspaceOptions } from "./workspace-options";
 
 const ICONS: Record<TProfileSettingsTabs, IconGlyph | React.FC<ISvgIcons>> = {
@@ -43,37 +43,28 @@ export const ProfileSettingsSidebarItemCategories = observer(function ProfileSet
   const { activeTab, updateActiveTab } = props;
   // params
   const { profileTabId } = useParams();
-  // translation
-  const { t } = useTranslation();
+
+  const categories: TSettingsSearchableCategory[] = PROFILE_SETTINGS_CATEGORIES.map((category) => ({
+    category,
+    label: PROFILE_SETTINGS_CATEGORY_LABELS[category],
+    items: GROUPED_PROFILE_SETTINGS[category].map((item) => ({
+      key: item.key,
+      i18n_label: item.i18n_label,
+      as: "button" as const,
+      onClick: () => updateActiveTab(item.key),
+      isActive: activeTab === item.key,
+      icon: ICONS[item.key],
+    })),
+  })).filter((category) => category.items.length > 0);
 
   return (
-    <div className="mt-4 flex flex-col gap-y-4">
-      {PROFILE_SETTINGS_CATEGORIES.map((category) => {
-        const categoryItems = GROUPED_PROFILE_SETTINGS[category];
-
-        if (categoryItems.length === 0) return null;
-
-        return (
-          <div key={category} className="shrink-0">
-            <SettingsSidebarSectionHeading>
-              {t(PROFILE_SETTINGS_CATEGORY_LABELS[category])}
-            </SettingsSidebarSectionHeading>
-            <List gap="px" role="toolbar" aria-label={t(PROFILE_SETTINGS_CATEGORY_LABELS[category])}>
-              {categoryItems.map((item) => (
-                <SettingsSidebarItem
-                  key={item.key}
-                  as="button"
-                  onClick={() => updateActiveTab(item.key)}
-                  isActive={activeTab === item.key}
-                  icon={ICONS[item.key]}
-                  label={t(item.i18n_label)}
-                />
-              ))}
-            </List>
-          </div>
-        );
-      })}
-      {profileTabId && <ProfileSettingsSidebarWorkspaceOptions />}
-    </div>
+    <SettingsSidebarSearchableCategories
+      categories={categories}
+      scope="profile"
+      searchContainerClassName="px-3 pt-3 pb-1.5"
+      contentClassName="mt-2 divide-y-0 gap-y-4 px-3 pb-4"
+      categoryClassName="py-0"
+      footer={profileTabId ? <ProfileSettingsSidebarWorkspaceOptions /> : undefined}
+    />
   );
 });

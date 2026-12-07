@@ -152,5 +152,12 @@
         "label": "Custom theme"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Search settings...",
+    "aria_label": "Search settings",
+    "clear_aria_label": "Clear search",
+    "empty_title": "No matching settings found",
+    "clear_button": "Clear search"
   }
 }

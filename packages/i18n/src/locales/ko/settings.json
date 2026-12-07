@@ -152,5 +152,12 @@
         "label": "사용자 정의 테마"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "설정 검색...",
+    "aria_label": "설정 검색",
+    "clear_aria_label": "검색 지우기",
+    "empty_title": "일치하는 설정이 없습니다",
+    "clear_button": "검색 지우기"
   }
 }

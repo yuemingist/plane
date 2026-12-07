@@ -5,7 +5,6 @@
  */
 
 // plane imports
-import { ScrollArea } from "@makeplane/propel/components/scroll-area";
 import type { TProfileSettingsTabs } from "@plane/types";
 import { cn } from "@plane/utils";
 // local imports
@@ -24,14 +23,14 @@ export function ProfileSettingsSidebarRoot(props: Props) {
   return (
     <div
       className={cn(
-        "flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-r-subtle bg-surface-1 px-3 py-4",
+        "flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-r-subtle bg-surface-1 pt-4",
         className
       )}
     >
-      <ScrollArea orientation="vertical" size="sm">
+      <div className="shrink-0 px-3">
         <ProfileSettingsSidebarHeader />
-        <ProfileSettingsSidebarItemCategories activeTab={activeTab} updateActiveTab={updateActiveTab} />
-      </ScrollArea>
+      </div>
+      <ProfileSettingsSidebarItemCategories activeTab={activeTab} updateActiveTab={updateActiveTab} />
     </div>
   );
 }

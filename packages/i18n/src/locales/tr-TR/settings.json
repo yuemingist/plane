@@ -152,5 +152,12 @@
         "label": "Özel tema"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Ayarları ara...",
+    "aria_label": "Ayarları ara",
+    "clear_aria_label": "Aramayı temizle",
+    "empty_title": "Eşleşen ayar bulunamadı",
+    "clear_button": "Aramayı temizle"
   }
 }

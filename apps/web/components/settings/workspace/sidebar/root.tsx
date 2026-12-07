@@ -5,7 +5,6 @@
  */
 
 // plane imports
-import { ScrollArea } from "@makeplane/propel/components/scroll-area";
 import { cn } from "@plane/utils";
 // local imports
 import { WorkspaceSettingsSidebarHeader } from "./header";
@@ -26,9 +25,7 @@ export function WorkspaceSettingsSidebarRoot(props: Props) {
       )}
     >
       <WorkspaceSettingsSidebarHeader />
-      <ScrollArea orientation="vertical" size="sm">
-        <WorkspaceSettingsSidebarItemCategories />
-      </ScrollArea>
+      <WorkspaceSettingsSidebarItemCategories />
     </div>
   );
 }

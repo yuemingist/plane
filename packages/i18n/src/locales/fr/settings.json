@@ -152,5 +152,12 @@
         "label": "Thème personnalisé"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Rechercher dans les paramètres...",
+    "aria_label": "Rechercher dans les paramètres",
+    "clear_aria_label": "Effacer la recherche",
+    "empty_title": "Aucun paramètre correspondant",
+    "clear_button": "Effacer la recherche"
   }
 }
