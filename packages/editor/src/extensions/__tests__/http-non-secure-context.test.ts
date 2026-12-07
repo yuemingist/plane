@@ -117,6 +117,26 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(copiedValues).toEqual(["http://192.168.1.10/page", "fallback-after-reject"]);
   });
 
+  it("rejects when both navigator.clipboard.writeText and execCommand('copy') fail", async () => {
+    const execCommand = vi.fn(() => false);
+    Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
+    vi.stubGlobal("navigator", {
+      clipboard: {
+        writeText: vi.fn(async () => {
+          throw new DOMException("NotAllowedError");
+        }),
+      },
+    });
+
+    await expect(copyTextToClipboard("unwritable")).rejects.toThrow("Copy command failed");
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(document.body.querySelector("textarea")).toBeNull();
+
+    vi.stubGlobal("navigator", {});
+    await expect(copyTextToClipboard("no-clipboard-and-false")).rejects.toThrow("Copy command failed");
+    expect(document.body.querySelector("textarea")).toBeNull();
+  });
+
   it("renders MermaidNodeView when crypto.randomUUID is unavailable", async () => {
     vi.stubGlobal("crypto", {
       getRandomValues: (bytes: Uint8Array) => bytes.fill(0x55),
@@ -141,7 +161,7 @@ describe("Non-secure HTTP context compatibility", () => {
     expect(container.querySelector("img[alt='Mermaid']")).not.toBeNull();
   });
 
-  it("copies link and closes LinkPreview without throwing when navigator.clipboard is undefined", async () => {
+  it("copies link and closes LinkPreview on success, and handles double-failure safely without closing", async () => {
     const execCommand = vi.fn(() => true);
     Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
     vi.stubGlobal("navigator", {});
@@ -167,13 +187,35 @@ describe("Non-secure HTTP context compatibility", () => {
 
     await act(async () => {
       copyButton?.click();
+      await Promise.resolve();
     });
 
     expect(execCommand).toHaveBeenCalledWith("copy");
     expect(closeLinkView).toHaveBeenCalledOnce();
+
+    // Double failure: clipboard.writeText rejects AND execCommand returns false.
+    closeLinkView.mockClear();
+    execCommand.mockReturnValue(false);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("navigator", {
+      clipboard: {
+        writeText: vi.fn(async () => {
+          throw new DOMException("NotAllowedError");
+        }),
+      },
+    });
+
+    await act(async () => {
+      copyButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(closeLinkView).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledOnce();
   });
 
-  it("copies code block content via fallback when navigator.clipboard is undefined", async () => {
+  it("copies code block via fallback when clipboard is missing and does not show Copied code on double failure", async () => {
     const execCommand = vi.fn(() => true);
     Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
     vi.stubGlobal("navigator", {});
@@ -196,5 +238,35 @@ describe("Non-secure HTTP context compatibility", () => {
 
     expect(execCommand).toHaveBeenCalledWith("copy");
     expect(container.querySelector("button[aria-label='Copied code']")).not.toBeNull();
+
+    // Re-render fresh block and simulate double failure.
+    execCommand.mockReturnValue(false);
+    vi.stubGlobal("navigator", {
+      clipboard: {
+        writeText: vi.fn(async () => {
+          throw new DOMException("NotAllowedError");
+        }),
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        createElement(CodeBlockComponent, {
+          key: "block-2",
+          node: { attrs: { id: "block-2" }, textContent: "console.log('fail')" } as unknown as NodeViewProps["node"],
+        })
+      );
+    });
+
+    const failButton = container.querySelector("button[aria-label='Copy code']") as HTMLButtonElement | null;
+    expect(failButton).not.toBeNull();
+
+    await act(async () => {
+      failButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector("button[aria-label='Copied code']")).toBeNull();
+    expect(container.querySelector("button[aria-label='Copy code']")).not.toBeNull();
   });
 });

@@ -86,7 +86,6 @@ type Socket = {
 
 export class DocumentWorker {
   private worker?: Worker;
-  private workerReady = false;
   private sequence = 0;
   private pending = new Map<
     number,
@@ -111,10 +110,8 @@ export class DocumentWorker {
   async run(request: DocumentRequest): Promise<DocumentResult> {
     if (this.pending.size > 32) throw new ApiError(503);
     const worker = this.worker ?? this.start();
-    // Cold worker boot (and initial schema-probe) loads the full editor schema before answering;
-    // keep the tighter per-request timeout once the worker has proven responsive.
-    const timeoutMs =
-      !this.workerReady || request.kind === "schema-probe" ? this.startupTimeoutMs : this.requestTimeoutMs;
+    // Only schema-probe carries the cold-start budget; business operations fail fast within requestTimeoutMs.
+    const timeoutMs = request.kind === "schema-probe" ? this.startupTimeoutMs : this.requestTimeoutMs;
     return new Promise<DocumentResult>((resolve, reject) => {
       const id = ++this.sequence;
       const timer = setTimeout(() => this.stop(worker), timeoutMs);
@@ -129,9 +126,7 @@ export class DocumentWorker {
       resourceLimits: { maxOldGenerationSizeMb: 128, stackSizeMb: 4 },
     });
     this.worker = worker;
-    this.workerReady = false;
     worker.on("message", ({ id, result }: { id: number; result?: DocumentResult }) => {
-      if (this.worker === worker) this.workerReady = true;
       const ticket = this.pending.get(id);
       if (!ticket) return;
       this.pending.delete(id);
@@ -147,7 +142,6 @@ export class DocumentWorker {
   stop(worker = this.worker) {
     if (!worker || this.worker !== worker) return;
     this.worker = undefined;
-    this.workerReady = false;
     for (const { reject, timer } of this.pending.values()) {
       clearTimeout(timer);
       reject(new ApiError(503));
@@ -294,7 +288,7 @@ export class PageProtocol {
       void this.subscribe().catch(() => this.freeze());
     });
     subscriber.on("pmessage", this.onWakeup);
-    await this.subscribe();
+    await this.subscribe().catch(() => this.freeze());
     this.timer = setInterval(() => {
       for (const socket of this.clients) {
         if (socket.session && socket.lease <= performance.now()) this.disconnect(socket, UNAVAILABLE);
@@ -322,10 +316,13 @@ export class PageProtocol {
         `${this.namespace}page-content:v1:*`,
         `${this.presence.prefix}*`
       );
-      this.schemaVersion ??= await this.documents.run({ kind: "schema-probe" }).then(
-        (result) => result.schemaVersion ?? 1,
-        () => 1 as const
-      );
+      if (this.schemaVersion === undefined) {
+        const probe = await this.documents.run({ kind: "schema-probe" });
+        if (probe.schemaVersion !== 1 && probe.schemaVersion !== 2) {
+          throw new ApiError(503, "schema_probe_incomplete");
+        }
+        this.schemaVersion = probe.schemaVersion;
+      }
       await this.api("nodes/register", { boot_id: this.bootId, protocol: 2, schema_version: this.schemaVersion });
       this.ready = !this.stopped && sub.status === "ready";
       void this.poll();

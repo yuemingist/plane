@@ -94,7 +94,7 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
     vi.useRealTimers();
   });
 
-  it("allows schema-probe cold start slower than 1200ms to resolve schemaVersion=2, then enforces 1200ms on warm requests", async () => {
+  it("allows schema-probe cold start > 1200ms while enforcing strict 1200ms on business requests even after restart", async () => {
     state.onPostMessage = (worker, { id, request }) => {
       const delayMs = request.kind === "schema-probe" ? 3_310 : 1_300;
       setTimeout(() => {
@@ -108,61 +108,59 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
     await expect(probePromise).resolves.toMatchObject({ schemaVersion: 2 });
     expect(state.workers[0]?.terminate).not.toHaveBeenCalled();
 
+    // Warm business request strictly enforces 1200ms.
     const warmPromise = worker.run({ kind: "sync", binary: "AQ==", vector: new Uint8Array([0]) });
-    const caught = expect(warmPromise).rejects.toMatchObject({ status: 503 });
+    const warmExpectation = expect(warmPromise).rejects.toMatchObject({ status: 503 });
     await vi.advanceTimersByTimeAsync(1_200);
-    await caught;
+    await warmExpectation;
     expect(state.workers[0]?.terminate).toHaveBeenCalledOnce();
-  });
 
-  it("grants cold-start grace again after a worker restart and rejects when startup timeout expires", async () => {
-    state.onPostMessage = (worker, { id, request }) => {
-      if (request.kind === "sync") return;
-      const delayMs = request.kind === "apply" ? 50 : request.kind === "load" ? 2_500 : 20_000;
-      setTimeout(() => {
-        if (!worker.terminated) worker.emit("message", { id, result: okResult(2) });
-      }, delayMs);
-    };
-
-    const worker = new DocumentWorker({ startupTimeoutMs: 10_000, requestTimeoutMs: 1_200 });
-
-    // Warm up on a quick apply, then force a timeout on sync.
-    const warmup = worker.run({ kind: "apply", binary: "AQ==", update: new Uint8Array([1]) });
-    await vi.advanceTimersByTimeAsync(50);
-    await expect(warmup).resolves.toMatchObject({ schemaVersion: 2 });
-
-    const timedOut = worker.run({ kind: "sync", binary: "AQ==", vector: new Uint8Array([0]) });
-    const timedOutExpectation = expect(timedOut).rejects.toMatchObject({ status: 503 });
-    await vi.advanceTimersByTimeAsync(1_200);
-    await timedOutExpectation;
-
-    // Newly restarted worker gets startupTimeoutMs (10_000ms) for its first load > 1200ms.
+    // Newly restarted worker MUST NOT grant startupTimeoutMs to business requests (load/apply/sync).
     const restartedLoad = worker.run({ kind: "load", seed: "p", binary: "AQ==", html: null, title: "p" });
-    await vi.advanceTimersByTimeAsync(2_500);
-    await expect(restartedLoad).resolves.toMatchObject({ schemaVersion: 2 });
+    const restartedExpectation = expect(restartedLoad).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(1_200);
+    await restartedExpectation;
     expect(state.workers).toHaveLength(2);
-
-    // Exhausting startupTimeoutMs on schema-probe terminates the hung worker with 503.
-    const hungProbe = worker.run({ kind: "schema-probe" });
-    const hungExpectation = expect(hungProbe).rejects.toMatchObject({ status: 503 });
-    await vi.advanceTimersByTimeAsync(10_000);
-    await hungExpectation;
     expect(state.workers[1]?.terminate).toHaveBeenCalledOnce();
   });
 
-  it("preserves the 503 queue limit when more than 32 worker requests are pending", async () => {
+  it("fails fast at 1200ms across 33 queued business requests and rejects the 34th with 503", async () => {
     state.onPostMessage = () => {};
-    const worker = new DocumentWorker();
+    const worker = new DocumentWorker({ startupTimeoutMs: 30_000, requestTimeoutMs: 1_200 });
     const pending: Promise<DocumentResult>[] = [];
     for (let i = 0; i < 33; i += 1) {
-      pending.push(worker.run({ kind: "sync", binary: "AQ==", vector: new Uint8Array([0]) }));
+      pending.push(worker.run({ kind: "selections", binary: "AQ==", selections: [], strict: false }));
     }
-    await expect(worker.run({ kind: "sync", binary: "AQ==", vector: new Uint8Array([0]) })).rejects.toMatchObject({
-      status: 503,
-    });
-    const settled = Promise.allSettled(pending);
-    worker.stop();
-    await settled;
+    await expect(
+      worker.run({ kind: "selections", binary: "AQ==", selections: [], strict: false })
+    ).rejects.toMatchObject({ status: 503 });
+
+    const settledPromise = Promise.allSettled(pending);
+    await vi.advanceTimersByTimeAsync(1_200);
+    const settled = await settledPromise;
+    expect(settled).toHaveLength(33);
+    for (const outcome of settled) {
+      expect(outcome.status).toBe("rejected");
+      if (outcome.status === "rejected") {
+        expect(outcome.reason).toMatchObject({ status: 503 });
+      }
+    }
+    expect(state.workers[0]?.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("uses independent startupTimeoutMs for schema-probe without affecting business request timeouts", async () => {
+    state.onPostMessage = () => {};
+    const worker = new DocumentWorker({ startupTimeoutMs: 5_000, requestTimeoutMs: 1_200 });
+
+    const probe = worker.run({ kind: "schema-probe" });
+    const probeExpectation = expect(probe).rejects.toMatchObject({ status: 503 });
+
+    // Still pending after 4999ms; times out at 5000ms.
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(state.workers[0]?.terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await probeExpectation;
+    expect(state.workers[0]?.terminate).toHaveBeenCalledOnce();
   });
 
   it("registers schema_version=2 on PageProtocol.start() when worker cold start takes 3310ms", async () => {
@@ -197,9 +195,20 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
     }
   });
 
-  it("still degrades to schema_version=1 when schema-probe exceeds configured cold-start timeout", async () => {
+  it("never caches or registers schema_version=1 when schema-probe fails, and registers v2 once retry succeeds", async () => {
     state.env.PAGE_LIVE_WORKER_STARTUP_TIMEOUT_MS = 2_000;
-    state.onPostMessage = () => {};
+    let probeAttempts = 0;
+    state.onPostMessage = (worker, { id, request }) => {
+      if (request.kind !== "schema-probe") return;
+      probeAttempts += 1;
+      if (probeAttempts === 1) {
+        // First probe times out after 2000ms without emitting a result.
+        return;
+      }
+      setTimeout(() => {
+        if (!worker.terminated) worker.emit("message", { id, result: okResult(2) });
+      }, 100);
+    };
     state.fetchMock.mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith("/fences/check/")) {
@@ -214,9 +223,50 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
       await vi.advanceTimersByTimeAsync(2_000);
       await starting;
 
+      // After first probe failure: no nodes/register call and not ready.
+      expect(probeAttempts).toBe(1);
+      expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/register/"))).toBe(false);
+      expect(protocol.isReady()).toBe(false);
+
+      // Next poll tick (500ms) retries subscribe() + schema-probe (100ms) -> registers schema_version=2.
+      await vi.advanceTimersByTimeAsync(600);
+      expect(probeAttempts).toBe(2);
+      const registerCalls = state.fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/nodes/register/"));
+      expect(registerCalls).toHaveLength(1);
+      const payload = JSON.parse(String(registerCalls[0]?.[1]?.body)) as { protocol: number; schema_version: number };
+      expect(payload).toMatchObject({ protocol: 2, schema_version: 2 });
+      expect(protocol.isReady()).toBe(true);
+    } finally {
+      await protocol.stop();
+    }
+  });
+
+  it("registers schema_version=1 only when schema-probe explicitly succeeds with schemaVersion=1", async () => {
+    state.onPostMessage = (worker, { id, request }) => {
+      if (request.kind === "schema-probe") {
+        setTimeout(() => {
+          if (!worker.terminated) worker.emit("message", { id, result: okResult(1) });
+        }, 50);
+      }
+    };
+    state.fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/fences/check/")) {
+        return new Response(JSON.stringify({ fences: [], sessions: {}, pending: [] }), { status: 200 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const protocol = new PageProtocol();
+    try {
+      const starting = protocol.start();
+      await vi.advanceTimersByTimeAsync(50);
+      await starting;
+
       const registerCall = state.fetchMock.mock.calls.find(([url]) => String(url).endsWith("/nodes/register/"));
       const payload = JSON.parse(String(registerCall?.[1]?.body)) as { protocol: number; schema_version: number };
       expect(payload).toMatchObject({ protocol: 2, schema_version: 1 });
+      expect(protocol.isReady()).toBe(true);
     } finally {
       await protocol.stop();
     }

@@ -25,9 +25,13 @@ export function LinkPreview({
     viewProps.closeLinkView();
   };
 
-  const copyLinkToClipboard = () => {
-    void copyTextToClipboard(url);
-    viewProps.closeLinkView();
+  const copyLinkToClipboard = async () => {
+    try {
+      await copyTextToClipboard(url);
+      viewProps.closeLinkView();
+    } catch (error) {
+      console.error("Failed to copy link to clipboard:", error);
+    }
   };
 
   return (
@@ -47,7 +51,7 @@ export function LinkPreview({
             size="sm"
             aria-label="Copy link"
             showTooltip={false}
-            onClick={copyLinkToClipboard}
+            onClick={() => void copyLinkToClipboard()}
             icon={<Icon icon={CopyOutline} />}
           />
           {editor.isEditable && (

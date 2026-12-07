@@ -390,8 +390,10 @@ export const generateRandomUUID = (): string => {
  * @description Copies text to clipboard using a temporary textarea fallback
  * @param {string} text - Text to copy
  */
-const fallbackCopyTextToClipboard = (text: string) => {
-  if (typeof document === "undefined" || !document.body) return;
+const fallbackCopyTextToClipboard = (text: string): void => {
+  if (typeof document === "undefined" || !document.body) {
+    throw new Error("Clipboard fallback is unavailable");
+  }
   const textArea = document.createElement("textarea");
   textArea.value = text;
   textArea.setAttribute("readonly", "");
@@ -408,9 +410,10 @@ const fallbackCopyTextToClipboard = (text: string) => {
     textArea.select();
     // FIXME: Even though we are using this as a fallback, execCommand is deprecated 👎. We should find a better way to do this.
     // https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
-    document.execCommand("copy");
-  } catch (_err) {
-    // catch fallback error
+    const copied = typeof document.execCommand === "function" && document.execCommand("copy");
+    if (!copied) {
+      throw new Error("Copy command failed");
+    }
   } finally {
     document.body.removeChild(textArea);
   }
