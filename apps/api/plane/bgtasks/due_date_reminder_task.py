@@ -54,6 +54,9 @@ LEASE_DURATION = timedelta(seconds=90)
 SMTP_TIMEOUT_SECONDS = 15
 RETRY_BACKOFFS = (timedelta(minutes=5), timedelta(minutes=15), timedelta(minutes=30))
 
+PHASE_LEASE_PRE_SMTP = "lease_pre_smtp"
+PHASE_SMTP_SUBMITTING = "smtp_submitting"
+
 PRE_SEND_SMTP_ERRORS = (
     smtplib.SMTPConnectError,
     smtplib.SMTPAuthenticationError,
@@ -452,7 +455,7 @@ def _build_reminder_email_message(delivery, lead_days: int, from_email: str) -> 
     return msg
 
 
-def _default_send_email(msg: EmailMultiAlternatives, email_config: dict):
+def _default_send_email(msg: EmailMultiAlternatives, email_config: dict, on_before_send=None):
     timeout = getattr(settings, "EMAIL_TIMEOUT", None) or SMTP_TIMEOUT_SECONDS
     try:
         connection = get_connection(
@@ -467,6 +470,13 @@ def _default_send_email(msg: EmailMultiAlternatives, email_config: dict):
         connection.open()
     except Exception as exc:
         raise PreSendEmailError("smtp_connect_failed") from exc
+
+    if on_before_send is not None and not on_before_send():
+        try:
+            connection.close()
+        except Exception:
+            pass
+        raise PreSendEmailError("lease_lost")
 
     try:
         sent_count = connection.send_messages([msg])
@@ -490,7 +500,13 @@ def deliver_due_date_email(delivery_id, attempt_id, email_sender=None) -> str:
     if not delivery:
         return "skipped"
 
-    is_valid, lead_days, cancel_reason = _revalidate_email_delivery(delivery)
+    try:
+        is_valid, lead_days, cancel_reason = _revalidate_email_delivery(delivery)
+    except Exception:
+        logger.warning("Pre-SMTP revalidation error for reminder delivery_id=%s", delivery_id)
+        _mark_pre_send_failure(delivery_id, attempt_id, delivery.attempt_count, "pre_smtp_revalidation_error")
+        return ReminderDeliveryStatus.FAILED
+
     if not is_valid:
         _cas_update_delivery(
             delivery_id,
@@ -519,13 +535,25 @@ def deliver_due_date_email(delivery_id, attempt_id, email_sender=None) -> str:
         _mark_pre_send_failure(delivery_id, attempt_id, delivery.attempt_count, "render_failed")
         return ReminderDeliveryStatus.FAILED
 
+    def _enter_smtp_phase() -> bool:
+        return _cas_update_delivery(
+            delivery_id,
+            attempt_id,
+            error_code=PHASE_SMTP_SUBMITTING,
+            lease_expires_at=timezone.now() + LEASE_DURATION,
+        )
+
     try:
         if email_sender is not None:
+            if not _enter_smtp_phase():
+                return "lease_lost"
             email_sender(msg)
         else:
-            _default_send_email(msg, email_config)
+            _default_send_email(msg, email_config, on_before_send=_enter_smtp_phase)
     except (*PRE_SEND_SMTP_ERRORS, PreSendEmailError) as exc:
         code = exc.args[0] if exc.args and isinstance(exc.args[0], str) else type(exc).__name__
+        if code == "lease_lost":
+            return "lease_lost"
         logger.warning("Pre-send failure for reminder delivery_id=%s code=%s", delivery_id, code)
         _mark_pre_send_failure(delivery_id, attempt_id, delivery.attempt_count, code)
         return ReminderDeliveryStatus.FAILED
@@ -580,10 +608,21 @@ def _expire_stale_leases(now_utc, batch_size: int = 100) -> int:
             .order_by("created_at", "id")[:batch_size]
         )
         for row in stale_rows:
-            row.status = ReminderDeliveryStatus.UNKNOWN
-            row.lease_expires_at = None
-            row.next_retry_at = None
-            row.error_code = "lease_expired"
+            if row.error_code == PHASE_LEASE_PRE_SMTP:
+                # Worker crashed/interrupted before entering SMTP submission: safe to recover for retry.
+                if row.attempt_count >= MAX_EMAIL_ATTEMPTS:
+                    row.status = ReminderDeliveryStatus.DEAD_LETTER
+                    row.next_retry_at = None
+                else:
+                    row.status = ReminderDeliveryStatus.FAILED
+                    row.next_retry_at = now_utc
+                row.lease_expires_at = None
+                row.error_code = "pre_smtp_lease_expired"
+            else:
+                row.status = ReminderDeliveryStatus.UNKNOWN
+                row.lease_expires_at = None
+                row.next_retry_at = None
+                row.error_code = "lease_expired"
             row.save(update_fields=["status", "lease_expires_at", "next_retry_at", "error_code", "updated_at"])
         return len(stale_rows)
 
@@ -618,7 +657,10 @@ def claim_due_date_email_deliveries(batch_size: int = 1) -> list[tuple]:
             row.attempt_id = attempt_id
             row.attempt_count += 1
             row.lease_expires_at = now_utc + LEASE_DURATION
-            row.save(update_fields=["status", "attempt_id", "attempt_count", "lease_expires_at", "updated_at"])
+            row.error_code = PHASE_LEASE_PRE_SMTP
+            row.save(
+                update_fields=["status", "attempt_id", "attempt_count", "lease_expires_at", "error_code", "updated_at"]
+            )
             claimed.append((row.id, attempt_id))
         return claimed
 

@@ -24,6 +24,15 @@ type Props = {
 // services
 const userService = new UserService();
 
+const EMAIL_NOTIFICATION_KEYS: (keyof IUserEmailNotificationSettings)[] = [
+  "property_change",
+  "state_change",
+  "issue_completed",
+  "comment",
+  "mention",
+  "due_date_reminder_email",
+];
+
 export const NotificationsProfileSettingsForm = observer(function NotificationsProfileSettingsForm(props: Props) {
   const { data } = props;
   // translation
@@ -35,25 +44,37 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
     },
   });
 
-  const queueRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, Promise<void>>>>({});
-  const seqRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, number>>>({});
+  const formQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const latestSeqRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, number>>>({});
+  const completedSeqRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, number>>>({});
   const confirmedRef = useRef<IUserEmailNotificationSettings>({ ...data });
 
   const handleSettingChange = (key: keyof IUserEmailNotificationSettings, value: boolean) => {
-    const seq = (seqRef.current[key] ?? 0) + 1;
-    seqRef.current[key] = seq;
+    const seq = (latestSeqRef.current[key] ?? 0) + 1;
+    latestSeqRef.current[key] = seq;
 
-    const prev = queueRef.current[key] ?? Promise.resolve();
+    const prev = formQueueRef.current;
     const run = async () => {
       await prev.catch(() => undefined);
       try {
         const updated = await userService.updateCurrentUserEmailNotificationSettings({
           [key]: value,
         });
-        const serverValue = typeof updated?.[key] === "boolean" ? updated[key] : value;
-        confirmedRef.current[key] = serverValue;
-        if (seqRef.current[key] === seq) {
-          setValue(key, serverValue);
+        for (const fieldKey of EMAIL_NOTIFICATION_KEYS) {
+          if (typeof updated?.[fieldKey] === "boolean") {
+            confirmedRef.current[fieldKey] = updated[fieldKey];
+          } else if (fieldKey === key) {
+            confirmedRef.current[fieldKey] = value;
+          }
+        }
+        completedSeqRef.current[key] = seq;
+
+        if (latestSeqRef.current[key] === seq) {
+          for (const fieldKey of EMAIL_NOTIFICATION_KEYS) {
+            if ((latestSeqRef.current[fieldKey] ?? 0) === (completedSeqRef.current[fieldKey] ?? 0)) {
+              setValue(fieldKey, Boolean(confirmedRef.current[fieldKey]));
+            }
+          }
           setToast({
             title: t("success"),
             type: "success",
@@ -61,7 +82,8 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
           });
         }
       } catch (_error) {
-        if (seqRef.current[key] === seq) {
+        completedSeqRef.current[key] = seq;
+        if (latestSeqRef.current[key] === seq) {
           setValue(key, Boolean(confirmedRef.current[key]));
           setToast({
             title: t("error"),
@@ -73,13 +95,18 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
     };
 
     const next = run();
-    queueRef.current[key] = next;
+    formQueueRef.current = next;
     return next;
   };
 
   useEffect(() => {
-    reset(data);
     confirmedRef.current = { ...data };
+    const hasPending = EMAIL_NOTIFICATION_KEYS.some(
+      (fieldKey) => (latestSeqRef.current[fieldKey] ?? 0) !== (completedSeqRef.current[fieldKey] ?? 0)
+    );
+    if (!hasPending) {
+      reset(data);
+    }
   }, [reset, data]);
 
   return (

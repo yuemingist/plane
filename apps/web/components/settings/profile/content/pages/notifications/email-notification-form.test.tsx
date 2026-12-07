@@ -167,4 +167,137 @@ describe("NotificationsProfileSettingsForm", () => {
     await waitFor(() => expect(setToastMock).toHaveBeenCalledTimes(1));
     expect(reminderSwitch.getAttribute("aria-checked")).toBe("false");
   });
+
+  it("serializes concurrent toggles across two different switches without stale snapshot overwrite", async () => {
+    if (!window.PointerEvent) vi.stubGlobal("PointerEvent", window.MouseEvent);
+
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondPromise = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    const updateSpy = vi
+      .spyOn(UserService.prototype, "updateCurrentUserEmailNotificationSettings")
+      .mockReturnValueOnce(firstPromise)
+      .mockReturnValueOnce(secondPromise);
+
+    render(
+      <NotificationsProfileSettingsForm
+        data={{
+          property_change: true,
+          state_change: true,
+          issue_completed: true,
+          comment: true,
+          mention: true,
+          due_date_reminder_email: false,
+        }}
+      />
+    );
+
+    const mentionSwitch = screen.getByRole("switch", { name: "mentions" });
+    const reminderSwitch = screen.getByRole("switch", { name: "automations.due_date_reminder_email.title" });
+
+    expect(mentionSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("false");
+
+    // Rapidly click two different switches concurrently
+    fireEvent.click(mentionSwitch);
+    fireEvent.click(reminderSwitch);
+
+    // Only the first switch PATCH should be in flight; second switch must wait in the single form queue
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    expect(updateSpy).toHaveBeenNthCalledWith(1, { mention: false });
+    expect(mentionSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("true");
+
+    // Slow first response returns full row snapshot where due_date_reminder_email is still false;
+    // UI must NOT revert reminderSwitch back to false while its queued update is pending.
+    resolveFirst({
+      property_change: true,
+      state_change: true,
+      issue_completed: true,
+      comment: true,
+      mention: false,
+      due_date_reminder_email: false,
+    });
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(2));
+    expect(updateSpy).toHaveBeenNthCalledWith(2, { due_date_reminder_email: true });
+    expect(mentionSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("true");
+
+    resolveSecond({
+      property_change: true,
+      state_change: true,
+      issue_completed: true,
+      comment: true,
+      mention: false,
+      due_date_reminder_email: true,
+    });
+
+    await waitFor(() => expect(setToastMock).toHaveBeenCalledTimes(2));
+    expect(mentionSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("rolls back only the failed switch when two different switches are queued sequentially", async () => {
+    if (!window.PointerEvent) vi.stubGlobal("PointerEvent", window.MouseEvent);
+
+    let rejectFirst!: (err: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    const firstPromise = new Promise((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const secondPromise = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    const updateSpy = vi
+      .spyOn(UserService.prototype, "updateCurrentUserEmailNotificationSettings")
+      .mockReturnValueOnce(firstPromise)
+      .mockReturnValueOnce(secondPromise);
+
+    render(
+      <NotificationsProfileSettingsForm
+        data={{
+          property_change: true,
+          state_change: true,
+          issue_completed: true,
+          comment: true,
+          mention: true,
+          due_date_reminder_email: false,
+        }}
+      />
+    );
+
+    const mentionSwitch = screen.getByRole("switch", { name: "mentions" });
+    const reminderSwitch = screen.getByRole("switch", { name: "automations.due_date_reminder_email.title" });
+
+    fireEvent.click(mentionSwitch);
+    fireEvent.click(reminderSwitch);
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    rejectFirst(new Error("mention failed"));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(2));
+    expect(mentionSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("true");
+
+    resolveSecond({
+      property_change: true,
+      state_change: true,
+      issue_completed: true,
+      comment: true,
+      mention: true,
+      due_date_reminder_email: true,
+    });
+
+    await waitFor(() => expect(setToastMock).toHaveBeenCalledTimes(2));
+    expect(mentionSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("true");
+  });
 });

@@ -11,6 +11,8 @@ from django.utils import timezone
 
 from plane.bgtasks.due_date_reminder_task import (
     LEASE_DURATION,
+    PHASE_LEASE_PRE_SMTP,
+    PHASE_SMTP_SUBMITTING,
     SENDER_DUE_SOON,
     SENDER_DUE_TODAY,
     SENDER_OVERDUE,
@@ -698,3 +700,92 @@ def test_per_item_lease_prevents_earlier_timeout_from_tainting_unattempted_rows_
             },
         )
         assert mock_conn.call_args.kwargs["timeout"] == SMTP_TIMEOUT_SECONDS
+
+
+def test_pre_smtp_crash_recovers_for_retry_while_in_smtp_crash_marks_unknown(workspace, create_user):
+    project = Project.objects.create(
+        name="CrashPhase",
+        workspace=workspace,
+        identifier=f"CP{str(workspace.id)[:4].upper()}",
+        timezone="UTC",
+    )
+    ProjectMember.objects.create(project=project, workspace=workspace, member=create_user, role=20, is_active=True)
+    ProjectDueDateReminderSetting.objects.create(
+        workspace=workspace,
+        project=project,
+        enabled=True,
+        lead_days=1,
+        in_app_enabled=False,
+        email_enabled=True,
+    )
+    state = State.objects.create(project=project, name="Todo", group="unstarted", color="#000000")
+    u_pre = make_user("precrash@rmd.test")
+    u_in_smtp = make_user("insmtpcrash@rmd.test")
+    for u in (u_pre, u_in_smtp):
+        add_member(workspace, project, u, role=15)
+        UserNotificationPreference.objects.create(user=u, due_date_reminder_email=True)
+
+    t0 = datetime(2026, 12, 8, 10, 0, tzinfo=dt_timezone.utc)
+    today = t0.date()
+    issue = make_issue(project, "Crash test", state, target_date=today, created_by=create_user)
+    assign(issue, u_pre)
+    assign(issue, u_in_smtp)
+
+    d_pre = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue,
+        recipient=u_pre,
+        kind=ReminderKind.DUE_TODAY,
+        target_date=today,
+        occurrence_day=today,
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.PENDING,
+        next_retry_at=t0,
+    )
+    d_in_smtp = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue,
+        recipient=u_in_smtp,
+        kind=ReminderKind.DUE_TODAY,
+        target_date=today,
+        occurrence_day=today,
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.PENDING,
+        next_retry_at=t0,
+    )
+
+    # 1. Claim d_pre lease and simulate process crash BEFORE entering SMTP submission
+    with patch("plane.bgtasks.due_date_reminder_task.timezone.now", return_value=t0):
+        claimed_pre = claim_due_date_email_deliveries(batch_size=1)
+        assert len(claimed_pre) == 1
+        d_pre.refresh_from_db()
+        assert d_pre.status == ReminderDeliveryStatus.PROCESSING
+        assert d_pre.error_code == PHASE_LEASE_PRE_SMTP
+
+        # Simulate d_in_smtp having already entered SMTP submission before crashing
+        claimed_in = claim_due_date_email_deliveries(batch_size=1)
+        assert len(claimed_in) == 1
+        DueDateReminderDelivery.objects.filter(pk=d_in_smtp.pk).update(error_code=PHASE_SMTP_SUBMITTING)
+
+    # 2. Advance past LEASE_DURATION and run outbox recovery + delivery
+    t1 = t0 + LEASE_DURATION + timedelta(seconds=10)
+    sent_to = []
+    with (
+        patch("plane.bgtasks.due_date_reminder_task.timezone.now", return_value=t1),
+        patch(
+            "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+            return_value=("smtp.test", "u", "p", 587, "1", "0", "Team <a@b.c>"),
+        ),
+    ):
+        stats = process_due_date_email_outbox(email_sender=lambda msg: sent_to.extend(msg.to))
+
+    d_pre.refresh_from_db()
+    d_in_smtp.refresh_from_db()
+    assert sent_to == ["precrash@rmd.test"]
+    assert stats["sent"] == 1
+    assert d_pre.status == ReminderDeliveryStatus.SENT
+    assert d_pre.attempt_count == 2
+    assert d_in_smtp.status == ReminderDeliveryStatus.UNKNOWN
+    assert d_in_smtp.error_code == "lease_expired"
