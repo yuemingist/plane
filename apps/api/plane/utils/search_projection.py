@@ -89,10 +89,10 @@ SENSITIVE_ATTRS = frozenset({
 })
 CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
 CSS_IMPORTANT_RE = re.compile(r"\s*!important\s*$", re.I)
-CSS_ZERO_RE = re.compile(r"^-?(?:0+(?:\.0+)?|\.0+)%?$")
+CSS_ZERO_RE = re.compile(r"^[+-]?(?:0+(?:\.0+)?|\.0+)%?$")
 CSS_ZERO_LEN_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)(?:[a-z%]+)?$")
 CSS_GLOBAL_KEYWORDS = frozenset({"inherit", "initial", "unset", "revert", "revert-layer"})
-VALID_DISPLAY_KEYWORDS = CSS_GLOBAL_KEYWORDS | frozenset({
+VALID_DISPLAY_VALUES = CSS_GLOBAL_KEYWORDS | frozenset({
     "none",
     "block",
     "inline",
@@ -114,13 +114,15 @@ VALID_DISPLAY_KEYWORDS = CSS_GLOBAL_KEYWORDS | frozenset({
     "list-item",
     "run-in",
     "contents",
-    "flow",
     "flow-root",
-    "ruby",
-    "ruby-base",
-    "ruby-text",
-    "ruby-base-container",
-    "ruby-text-container",
+    "block flow",
+    "inline flow",
+    "block flex",
+    "inline flex",
+    "block grid",
+    "inline grid",
+    "block flow-root",
+    "inline flow-root",
 })
 VALID_VISIBILITY_VALUES = CSS_GLOBAL_KEYWORDS | frozenset({"visible", "hidden", "collapse"})
 VALID_FONT_SIZE_KEYWORDS = CSS_GLOBAL_KEYWORDS | frozenset({
@@ -140,14 +142,19 @@ CSS_OPACITY_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?$")
 CSS_FONT_SIZE_LEN_RE = re.compile(
     r"^(?:0+(?:\.0+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem|pt|pc|in|cm|mm|q|ex|ch|lh|rlh|vw|vh|vmin|vmax|%))$"
 )
+HOST_AUTHORITY_RE = (
+    r"(?:localhost"
+    r"|(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}"
+    r"|\[[0-9a-f:]+\]"
+    r"|(?:[a-z0-9-]+\.)+[a-z]{2,})"
+)
 RAW_URL_RE = re.compile(
     r"(?i)"
     r"(?:(?:https?|ftp|file)://[^\s<>\"']+"
     r"|(?<![A-Za-z0-9_])(?:data|javascript|mailto|tel):[^\s<>\"']+"
-    r"|(?<![:A-Za-z0-9_/])//(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[/?#][^\s<>\"']*)?"
+    rf"|(?<![:A-Za-z0-9_/])//{HOST_AUTHORITY_RE}(?::\d+)?(?:[/?#][^\s<>\"']*)?"
     r"|(?<![A-Za-z0-9_.-])www\.(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>\"']*)?"
-    r"|(?<![A-Za-z0-9_./:-])(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})"
-    r"(?::\d+(?:[/?#][^\s<>\"']*)?|[/?#][^\s<>\"']+))"
+    rf"|(?<![A-Za-z0-9_./:-]){HOST_AUTHORITY_RE}(?::\d+(?:[/?#][^\s<>\"']*)?|[/?#][^\s<>\"']+))"
 )
 HORIZONTAL_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 
@@ -159,8 +166,7 @@ def compute_html_sha256(html: str | None) -> str:
 
 def _is_valid_css_value(prop: str, val: str) -> bool:
     if prop == "display":
-        tokens = val.split()
-        return bool(tokens) and all(tok in VALID_DISPLAY_KEYWORDS for tok in tokens)
+        return val in VALID_DISPLAY_VALUES
     if prop == "visibility":
         return val in VALID_VISIBILITY_VALUES
     if prop == "opacity":

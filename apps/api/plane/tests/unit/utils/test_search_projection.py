@@ -154,9 +154,15 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     html = """
     <p>可见首段</p>
     <p style="display:none; display:block">层叠覆写可见</p>
+    <p style="display:none; display:block flex">双关键字覆写可见</p>
+    <p style="display: none; display: none block">InvalidNoneBlockHidden</p>
+    <p style="display: none; display: block inline">InvalidBlockInlineHidden</p>
+    <p style="display: none; display: flex grid">InvalidFlexGridHidden</p>
     <p style="display: none; display: bogus">InvalidDisplayKeepsHidden</p>
     <p style="visibility: hidden; visibility: invalid">InvalidVisibilityKeepsHidden</p>
     <p style="opacity: 0; opacity: notanumber">InvalidOpacityKeepsHidden</p>
+    <p style="opacity: +0">PlusZeroOpacityHidden</p>
+    <p style="opacity: +0%">PlusZeroPercentOpacityHidden</p>
     <p style="font-size: 0; font-size: nope">InvalidFontSizeKeepsHidden</p>
     <p style="display:none !important; display:block">ImportantHidden</p>
     <div style="color: red; /*comment*/ display: none !important; font-size: 12px">HiddenDisplay</div>
@@ -167,6 +173,7 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     <p>内网 internal.example.com/secret/token 与 localhost:8000/private 及 mailto:ops@secret.org tel:12345 结束</p>
     <p>无路径 example.com?token=secret 与 example.com#secret 与 localhost:8000?a=1 结束</p>
     <p>无路径前缀 //internal.test?a=1 与 www.example.com#hash 结束</p>
+    <p>IP地址 127.0.0.1:8000/secret 与 192.168.1.1?token=1 与 //10.0.0.1/x 与 [::1]:8000/secret 版本 v1.5.1 保留</p>
     <p>中文紧邻www.adjacent-url.com/secret/item 结束</p>
     <p>中文路径 https://secret-cjk.example.com/机密文档 结束</p>
     """
@@ -174,17 +181,24 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     assert extracted == (
         "可见首段\n"
         "层叠覆写可见\n"
+        "双关键字覆写可见\n"
         "访问 或 或 结束\n"
         "内网 与 及 结束\n"
         "无路径 与 与 结束\n"
         "无路径前缀 与 结束\n"
+        "IP地址 与 与 与 版本 v1.5.1 保留\n"
         "中文紧邻 结束\n"
         "中文路径 结束"
     )
     for forbidden in (
+        "InvalidNoneBlockHidden",
+        "InvalidBlockInlineHidden",
+        "InvalidFlexGridHidden",
         "InvalidDisplayKeepsHidden",
         "InvalidVisibilityKeepsHidden",
         "InvalidOpacityKeepsHidden",
+        "PlusZeroOpacityHidden",
+        "PlusZeroPercentOpacityHidden",
         "InvalidFontSizeKeepsHidden",
         "ImportantHidden",
         "HiddenDisplay",
@@ -201,6 +215,10 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
         "example.com",
         "token=secret",
         "internal.test",
+        "127.0.0.1",
+        "192.168.1.1",
+        "10.0.0.1",
+        "::1",
         "adjacent-url.com",
         "secret-cjk.example.com",
         "机密文档",
