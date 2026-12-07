@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { observer } from "mobx-react";
 import { Controller, useForm } from "react-hook-form";
 // plane imports
@@ -35,28 +35,51 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
     },
   });
 
-  const handleSettingChange = async (key: keyof IUserEmailNotificationSettings, value: boolean) => {
-    try {
-      await userService.updateCurrentUserEmailNotificationSettings({
-        [key]: value,
-      });
-      setToast({
-        title: t("success"),
-        type: "success",
-        message: t("email_notification_setting_updated_successfully"),
-      });
-    } catch (_error) {
-      setValue(key, !value);
-      setToast({
-        title: t("error"),
-        type: "error",
-        message: t("failed_to_update_email_notification_setting"),
-      });
-    }
+  const queueRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, Promise<void>>>>({});
+  const seqRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, number>>>({});
+  const confirmedRef = useRef<IUserEmailNotificationSettings>({ ...data });
+
+  const handleSettingChange = (key: keyof IUserEmailNotificationSettings, value: boolean) => {
+    const seq = (seqRef.current[key] ?? 0) + 1;
+    seqRef.current[key] = seq;
+
+    const prev = queueRef.current[key] ?? Promise.resolve();
+    const run = async () => {
+      await prev.catch(() => undefined);
+      try {
+        const updated = await userService.updateCurrentUserEmailNotificationSettings({
+          [key]: value,
+        });
+        const serverValue = typeof updated?.[key] === "boolean" ? updated[key] : value;
+        confirmedRef.current[key] = serverValue;
+        if (seqRef.current[key] === seq) {
+          setValue(key, serverValue);
+          setToast({
+            title: t("success"),
+            type: "success",
+            message: t("email_notification_setting_updated_successfully"),
+          });
+        }
+      } catch (_error) {
+        if (seqRef.current[key] === seq) {
+          setValue(key, Boolean(confirmedRef.current[key]));
+          setToast({
+            title: t("error"),
+            type: "error",
+            message: t("failed_to_update_email_notification_setting"),
+          });
+        }
+      }
+    };
+
+    const next = run();
+    queueRef.current[key] = next;
+    return next;
   };
 
   useEffect(() => {
     reset(data);
+    confirmedRef.current = { ...data };
   }, [reset, data]);
 
   return (

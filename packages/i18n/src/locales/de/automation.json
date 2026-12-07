@@ -302,7 +302,8 @@
       "due_tomorrow": "Arbeitselement morgen fällig",
       "due_soon": "Arbeitselement in {days} Tagen fällig",
       "due_today": "Arbeitselement heute fällig",
-      "overdue": "Arbeitselement 1 Tag überfällig"
+      "overdue": "Arbeitselement 1 Tag überfällig",
+      "generic": "Fälligkeitserinnerung für Arbeitselement"
     }
   }
 }

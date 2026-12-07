@@ -302,7 +302,8 @@
       "due_tomorrow": "Élément dû demain",
       "due_soon": "Élément dû dans {days} jours",
       "due_today": "Élément dû aujourd'hui",
-      "overdue": "Élément en retard de 1 jour"
+      "overdue": "Élément en retard de 1 jour",
+      "generic": "Rappel d'échéance de l'élément"
     }
   }
 }

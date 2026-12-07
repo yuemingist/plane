@@ -63,4 +63,108 @@ describe("NotificationsProfileSettingsForm", () => {
       expect.objectContaining({ type: "error", message: "failed_to_update_email_notification_setting" })
     );
   });
+
+  it("serializes rapid concurrent toggles in click order and keeps UI aligned with final server state", async () => {
+    if (!window.PointerEvent) vi.stubGlobal("PointerEvent", window.MouseEvent);
+
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondPromise = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    const updateSpy = vi
+      .spyOn(UserService.prototype, "updateCurrentUserEmailNotificationSettings")
+      .mockReturnValueOnce(firstPromise)
+      .mockReturnValueOnce(secondPromise);
+
+    render(
+      <NotificationsProfileSettingsForm
+        data={{
+          property_change: true,
+          state_change: true,
+          issue_completed: true,
+          comment: true,
+          mention: true,
+          due_date_reminder_email: false,
+        }}
+      />
+    );
+
+    const reminderSwitch = screen.getByRole("switch", { name: "automations.due_date_reminder_email.title" });
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("false");
+
+    // Rapidly toggle false -> true -> false before the first PATCH settles
+    fireEvent.click(reminderSwitch);
+    fireEvent.click(reminderSwitch);
+
+    // Second PATCH must NOT be sent before the first PATCH completes
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    expect(updateSpy).toHaveBeenNthCalledWith(1, { due_date_reminder_email: true });
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("false");
+
+    // Resolve first PATCH -> only now should second PATCH fire
+    resolveFirst({ due_date_reminder_email: true });
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(2));
+    expect(updateSpy).toHaveBeenNthCalledWith(2, { due_date_reminder_email: false });
+    // Stale first response must not emit toast or flip UI to true
+    expect(setToastMock).not.toHaveBeenCalled();
+
+    // Resolve second PATCH -> UI strictly matches server persisted value
+    resolveSecond({ due_date_reminder_email: false });
+    await waitFor(() => expect(setToastMock).toHaveBeenCalledTimes(1));
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(setToastMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "success", message: "email_notification_setting_updated_successfully" })
+    );
+  });
+
+  it("ignores stale earlier failure rollback when superseded by a newer toggle", async () => {
+    if (!window.PointerEvent) vi.stubGlobal("PointerEvent", window.MouseEvent);
+
+    let rejectFirst!: (err: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    const firstPromise = new Promise((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const secondPromise = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    const updateSpy = vi
+      .spyOn(UserService.prototype, "updateCurrentUserEmailNotificationSettings")
+      .mockReturnValueOnce(firstPromise)
+      .mockReturnValueOnce(secondPromise);
+
+    render(
+      <NotificationsProfileSettingsForm
+        data={{
+          property_change: true,
+          state_change: true,
+          issue_completed: true,
+          comment: true,
+          mention: true,
+          due_date_reminder_email: false,
+        }}
+      />
+    );
+
+    const reminderSwitch = screen.getByRole("switch", { name: "automations.due_date_reminder_email.title" });
+
+    fireEvent.click(reminderSwitch);
+    fireEvent.click(reminderSwitch);
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    rejectFirst(new Error("first failed"));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(2));
+    expect(setToastMock).not.toHaveBeenCalled();
+
+    resolveSecond({ due_date_reminder_email: false });
+    await waitFor(() => expect(setToastMock).toHaveBeenCalledTimes(1));
+    expect(reminderSwitch.getAttribute("aria-checked")).toBe("false");
+  });
 });

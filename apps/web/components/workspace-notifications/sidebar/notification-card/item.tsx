@@ -137,12 +137,18 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
   }
 
   const reminderKind = notification?.data?.reminder?.kind;
-  const reminderLeadDays = notification?.data?.reminder?.lead_days ?? 1;
+  const reminderLeadDays = notification?.data?.reminder?.lead_days;
   const renderDueDateReminderText = () => {
     if (reminderKind === "due_today") return t("automations.due_date_reminder_card.due_today");
     if (reminderKind === "overdue") return t("automations.due_date_reminder_card.overdue");
-    if (reminderLeadDays === 1) return t("automations.due_date_reminder_card.due_tomorrow");
-    return t("automations.due_date_reminder_card.due_soon", { days: reminderLeadDays });
+    if (reminderKind === "due_soon") {
+      if (typeof reminderLeadDays === "number" && Number.isInteger(reminderLeadDays) && reminderLeadDays >= 1) {
+        if (reminderLeadDays === 1) return t("automations.due_date_reminder_card.due_tomorrow");
+        return t("automations.due_date_reminder_card.due_soon", { days: reminderLeadDays });
+      }
+      return t("automations.due_date_reminder_card.generic");
+    }
+    return t("automations.due_date_reminder_card.generic");
   };
 
   const pageActivityTime = notification?.data?.latest_at || notification.created_at;

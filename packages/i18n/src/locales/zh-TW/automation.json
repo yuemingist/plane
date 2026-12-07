@@ -302,7 +302,8 @@
       "due_tomorrow": "工作項明日截止",
       "due_soon": "工作項將在 {days} 天後截止",
       "due_today": "工作項今日截止",
-      "overdue": "工作項已逾期 1 天"
+      "overdue": "工作項已逾期 1 天",
+      "generic": "工作項截止日期提醒"
     }
   }
 }

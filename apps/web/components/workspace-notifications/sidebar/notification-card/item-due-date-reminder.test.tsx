@@ -29,31 +29,33 @@ vi.mock("@/hooks/store/notifications", () => ({
   }),
 }));
 
+let notificationMock: Record<string, unknown> = {
+  id: "notif-1",
+  entity_name: "issue",
+  entity_identifier: "issue-1",
+  project: "proj-1",
+  sender: "in_app:due_date_reminder:due_soon",
+  read_at: null,
+  is_inbox_issue: false,
+  created_at: "2026-12-08T00:00:00Z",
+  data: {
+    issue: {
+      id: "issue-1",
+      identifier: "N03",
+      sequence_id: 12,
+      name: "Submit release checklist",
+    },
+    reminder: {
+      kind: "due_soon",
+      lead_days: 3,
+      target_date: "2026-12-11",
+    },
+  },
+};
+
 vi.mock("@/hooks/store/notifications/use-notification", () => ({
   useNotification: () => ({
-    asJson: {
-      id: "notif-1",
-      entity_name: "issue",
-      entity_identifier: "issue-1",
-      project: "proj-1",
-      sender: "in_app:due_date_reminder:due_soon",
-      read_at: null,
-      is_inbox_issue: false,
-      created_at: "2026-12-08T00:00:00Z",
-      data: {
-        issue: {
-          id: "issue-1",
-          identifier: "N03",
-          sequence_id: 12,
-          name: "Submit release checklist",
-        },
-        reminder: {
-          kind: "due_soon",
-          lead_days: 3,
-          target_date: "2026-12-11",
-        },
-      },
-    },
+    asJson: notificationMock,
     markNotificationAsRead: markNotificationAsReadMock,
   }),
 }));
@@ -93,5 +95,41 @@ describe("NotificationItem due date reminder card", () => {
       projectId: "proj-1",
       issueId: "issue-1",
     });
+  });
+
+  it("uses generic fallback text when reminder_kind is missing or unknown instead of due_tomorrow", () => {
+    notificationMock = {
+      id: "notif-2",
+      entity_name: "issue",
+      entity_identifier: "issue-1",
+      project: "proj-1",
+      sender: "in_app:due_date_reminder:unknown",
+      read_at: null,
+      is_inbox_issue: false,
+      created_at: "2026-12-08T00:00:00Z",
+      data: {
+        issue: {
+          id: "issue-1",
+          identifier: "N03",
+          sequence_id: 13,
+          name: "Fallback check",
+        },
+      },
+    };
+
+    const { rerender } = render(<NotificationItem workspaceSlug="team" notificationId="notif-2" />);
+    expect(screen.getByText("automations.due_date_reminder_card.generic")).toBeTruthy();
+    expect(screen.queryByText("automations.due_date_reminder_card.due_tomorrow")).toBeNull();
+
+    notificationMock = {
+      ...notificationMock,
+      data: {
+        ...(notificationMock.data as Record<string, unknown>),
+        reminder: { kind: "custom_unknown", lead_days: 1 },
+      },
+    };
+    rerender(<NotificationItem workspaceSlug="team" notificationId="notif-2" />);
+    expect(screen.getByText("automations.due_date_reminder_card.generic")).toBeTruthy();
+    expect(screen.queryByText("automations.due_date_reminder_card.due_tomorrow")).toBeNull();
   });
 });

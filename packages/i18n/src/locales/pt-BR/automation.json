@@ -302,7 +302,8 @@
       "due_tomorrow": "Item de trabalho vence amanhã",
       "due_soon": "Item de trabalho vence em {days} dias",
       "due_today": "Item de trabalho vence hoje",
-      "overdue": "Item de trabalho atrasado há 1 dia"
+      "overdue": "Item de trabalho atrasado há 1 dia",
+      "generic": "Lembrete de prazo do item de trabalho"
     }
   }
 }

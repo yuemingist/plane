@@ -302,7 +302,8 @@
       "due_tomorrow": "Work item due tomorrow",
       "due_soon": "Work item due in {days} days",
       "due_today": "Work item due today",
-      "overdue": "Work item overdue by 1 day"
+      "overdue": "Work item overdue by 1 day",
+      "generic": "Work item due date reminder"
     }
   }
 }

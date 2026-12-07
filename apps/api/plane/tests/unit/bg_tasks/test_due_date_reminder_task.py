@@ -10,9 +10,12 @@ import pytest
 from django.utils import timezone
 
 from plane.bgtasks.due_date_reminder_task import (
+    LEASE_DURATION,
     SENDER_DUE_SOON,
     SENDER_DUE_TODAY,
     SENDER_OVERDUE,
+    SMTP_TIMEOUT_SECONDS,
+    _default_send_email,
     claim_due_date_email_deliveries,
     due_date_reminder,
     process_due_date_email_outbox,
@@ -462,3 +465,236 @@ def test_concurrent_workers_in_app_and_email_claim_are_race_safe(workspace, crea
         ).count()
         == 1
     )
+
+
+def test_email_retry_cancels_when_crossed_midnight_or_lead_days_changed(workspace, create_user):
+    project = Project.objects.create(
+        name="Window",
+        workspace=workspace,
+        identifier=f"WN{str(workspace.id)[:4].upper()}",
+        timezone="UTC",
+    )
+    ProjectMember.objects.create(project=project, workspace=workspace, member=create_user, role=20, is_active=True)
+    setting = ProjectDueDateReminderSetting.objects.create(
+        workspace=workspace,
+        project=project,
+        enabled=True,
+        lead_days=3,
+        in_app_enabled=False,
+        email_enabled=True,
+    )
+    state = State.objects.create(project=project, name="Todo", group="unstarted", color="#000000")
+    user = make_user("window@rmd.test")
+    add_member(workspace, project, user, role=15)
+    UserNotificationPreference.objects.create(user=user, due_date_reminder_email=True)
+
+    day_one_now = datetime(2026, 12, 8, 23, 55, tzinfo=dt_timezone.utc)
+    day_one = day_one_now.date()
+    issue_today = make_issue(project, "Today item", state, target_date=day_one, created_by=create_user)
+    issue_soon = make_issue(
+        project, "Soon item", state, target_date=day_one + timedelta(days=3), created_by=create_user
+    )
+    assign(issue_today, user)
+    assign(issue_soon, user)
+
+    d_today = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue_today,
+        recipient=user,
+        kind=ReminderKind.DUE_TODAY,
+        target_date=day_one,
+        occurrence_day=day_one,
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.FAILED,
+        next_retry_at=day_one_now,
+    )
+    d_soon = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue_soon,
+        recipient=user,
+        kind=ReminderKind.DUE_SOON,
+        target_date=day_one + timedelta(days=3),
+        occurrence_day=day_one + timedelta(days=3),
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.PENDING,
+        next_retry_at=day_one_now,
+    )
+
+    # Admin changes lead_days from 3 -> 1, and clock crosses midnight into Dec 9
+    setting.lead_days = 1
+    setting.save(update_fields=["lead_days"])
+    day_two_now = datetime(2026, 12, 9, 0, 5, tzinfo=dt_timezone.utc)
+
+    sent = []
+    with (
+        patch("plane.bgtasks.due_date_reminder_task.timezone.now", return_value=day_two_now),
+        patch(
+            "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+            return_value=("smtp.test", "u", "p", 587, "1", "0", "Team <a@b.c>"),
+        ),
+    ):
+        stats = process_due_date_email_outbox(email_sender=sent.append)
+
+    assert sent == []
+    assert stats["cancelled"] == 2
+    d_today.refresh_from_db()
+    d_soon.refresh_from_db()
+    assert d_today.status == ReminderDeliveryStatus.CANCELLED
+    assert d_today.error_code == "window_mismatch"
+    assert d_soon.status == ReminderDeliveryStatus.CANCELLED
+    assert d_soon.error_code == "window_mismatch"
+
+
+def test_invalid_smtp_config_isolates_email_without_blocking_in_app(workspace, create_user):
+    project = Project.objects.create(
+        name="BadSMTP",
+        workspace=workspace,
+        identifier=f"BS{str(workspace.id)[:4].upper()}",
+        timezone="UTC",
+    )
+    ProjectMember.objects.create(project=project, workspace=workspace, member=create_user, role=20, is_active=True)
+    ProjectDueDateReminderSetting.objects.create(
+        workspace=workspace,
+        project=project,
+        enabled=True,
+        lead_days=1,
+        in_app_enabled=True,
+        email_enabled=True,
+    )
+    state = State.objects.create(project=project, name="Todo", group="unstarted", color="#000000")
+    user = make_user("badsmtp@rmd.test")
+    add_member(workspace, project, user, role=15)
+    UserNotificationPreference.objects.create(user=user, due_date_reminder_email=True)
+    today = timezone.localdate()
+    issue = make_issue(project, "Still gets in-app", state, target_date=today, created_by=create_user)
+    assign(issue, user)
+
+    # 1. Invalid EMAIL_PORT string must not raise or block in-app notifications
+    with patch(
+        "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+        return_value=("smtp.test", "u", "p", "not-a-port", "1", "0", "Team <a@b.c>"),
+    ):
+        created = due_date_reminder()
+
+    assert created == 1
+    assert len(notifications_for(user, SENDER_DUE_TODAY)) == 1
+    email_row = DueDateReminderDelivery.objects.get(issue=issue, recipient=user, channel=ReminderChannel.EMAIL)
+    assert email_row.status == ReminderDeliveryStatus.FAILED
+    assert email_row.error_code == "smtp_config_invalid"
+
+    # 2. Exception from get_email_configuration() itself also leaves in-app intact
+    issue2 = make_issue(project, "Second in-app", state, target_date=today, created_by=create_user)
+    assign(issue2, user)
+    with patch(
+        "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+        side_effect=RuntimeError("decrypt failed"),
+    ):
+        created2 = due_date_reminder()
+
+    assert created2 == 1
+    assert Notification.objects.filter(receiver=user, entity_identifier=issue2.id).count() == 1
+
+
+def test_per_item_lease_prevents_earlier_timeout_from_tainting_unattempted_rows_and_sets_timeout(
+    workspace, create_user
+):
+    project = Project.objects.create(
+        name="Lease",
+        workspace=workspace,
+        identifier=f"LS{str(workspace.id)[:4].upper()}",
+        timezone="UTC",
+    )
+    ProjectMember.objects.create(project=project, workspace=workspace, member=create_user, role=20, is_active=True)
+    ProjectDueDateReminderSetting.objects.create(
+        workspace=workspace,
+        project=project,
+        enabled=True,
+        lead_days=1,
+        in_app_enabled=False,
+        email_enabled=True,
+    )
+    state = State.objects.create(project=project, name="Todo", group="unstarted", color="#000000")
+    u1 = make_user("slow1@rmd.test")
+    u2 = make_user("fast2@rmd.test")
+    for u in (u1, u2):
+        add_member(workspace, project, u, role=15)
+        UserNotificationPreference.objects.create(user=u, due_date_reminder_email=True)
+
+    base_now = datetime(2026, 12, 8, 10, 0, tzinfo=dt_timezone.utc)
+    today = base_now.date()
+    issue = make_issue(project, "Serial lease", state, target_date=today, created_by=create_user)
+    assign(issue, u1)
+    assign(issue, u2)
+
+    d1 = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue,
+        recipient=u1,
+        kind=ReminderKind.DUE_TODAY,
+        target_date=today,
+        occurrence_day=today,
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.PENDING,
+        next_retry_at=base_now,
+    )
+    d2 = DueDateReminderDelivery.objects.create(
+        workspace=workspace,
+        project=project,
+        issue=issue,
+        recipient=u2,
+        kind=ReminderKind.DUE_TODAY,
+        target_date=today,
+        occurrence_day=today,
+        channel=ReminderChannel.EMAIL,
+        status=ReminderDeliveryStatus.PENDING,
+        next_retry_at=base_now,
+    )
+
+    clock = {"now": base_now}
+
+    def fake_now():
+        return clock["now"]
+
+    def slow_then_fast_sender(msg):
+        if msg.to == ["slow1@rmd.test"]:
+            # While u1 is claimed and sending, u2 must still be PENDING (not pre-claimed)
+            assert DueDateReminderDelivery.objects.get(pk=d2.pk).status == ReminderDeliveryStatus.PENDING
+            # Simulate a stall exceeding LEASE_DURATION before ambiguous timeout
+            clock["now"] = base_now + LEASE_DURATION + timedelta(seconds=30)
+            raise TimeoutError("smtp read timed out")
+        assert DueDateReminderDelivery.objects.get(pk=d1.pk).status == ReminderDeliveryStatus.UNKNOWN
+        assert DueDateReminderDelivery.objects.get(pk=d2.pk).status == ReminderDeliveryStatus.PROCESSING
+
+    with (
+        patch("plane.bgtasks.due_date_reminder_task.timezone.now", side_effect=fake_now),
+        patch(
+            "plane.bgtasks.due_date_reminder_task.get_email_configuration",
+            return_value=("smtp.test", "u", "p", 587, "1", "0", "Team <a@b.c>"),
+        ),
+    ):
+        stats = process_due_date_email_outbox(email_sender=slow_then_fast_sender)
+
+    d1.refresh_from_db()
+    d2.refresh_from_db()
+    assert stats["claimed"] == 2
+    assert d1.status == ReminderDeliveryStatus.UNKNOWN
+    assert d2.status == ReminderDeliveryStatus.SENT
+
+    # Verify _default_send_email passes an explicit finite timeout to get_connection
+    with patch("plane.bgtasks.due_date_reminder_task.get_connection") as mock_conn:
+        mock_conn.return_value.send_messages.return_value = 1
+        _default_send_email(
+            object(),
+            {
+                "host": "smtp.test",
+                "port": 587,
+                "username": "u",
+                "password": "p",
+                "use_tls": True,
+                "use_ssl": False,
+            },
+        )
+        assert mock_conn.call_args.kwargs["timeout"] == SMTP_TIMEOUT_SECONDS

@@ -50,7 +50,8 @@ SENDER_BY_KIND = {
 }
 
 MAX_EMAIL_ATTEMPTS = 3
-LEASE_DURATION = timedelta(minutes=5)
+LEASE_DURATION = timedelta(seconds=90)
+SMTP_TIMEOUT_SECONDS = 15
 RETRY_BACKOFFS = (timedelta(minutes=5), timedelta(minutes=15), timedelta(minutes=30))
 
 PRE_SEND_SMTP_ERRORS = (
@@ -172,27 +173,52 @@ def _user_allows_due_date_email(user_id) -> bool:
     return pref is True
 
 
+def _resolve_email_configuration_with_status() -> tuple[dict | None, str | None]:
+    try:
+        (
+            email_host,
+            email_host_user,
+            email_host_password,
+            email_port,
+            email_use_tls,
+            email_use_ssl,
+            email_from,
+        ) = get_email_configuration()
+    except Exception as exc:
+        logger.warning("Failed reading SMTP configuration (%s); email channel isolated.", type(exc).__name__)
+        return None, "smtp_config_invalid"
+
+    if not email_host or not isinstance(email_host, str) or not email_host.strip():
+        return None, "smtp_not_configured"
+
+    raw_port = 587 if email_port in (None, "") else email_port
+    try:
+        if isinstance(raw_port, bool):
+            raise ValueError("boolean port")
+        port = int(raw_port)
+        if not (1 <= port <= 65535):
+            raise ValueError("port out of range")
+    except (TypeError, ValueError):
+        logger.warning("Invalid SMTP port in configuration; email channel isolated.")
+        return None, "smtp_config_invalid"
+
+    return (
+        {
+            "host": email_host.strip(),
+            "port": port,
+            "username": email_host_user or "",
+            "password": email_host_password or "",
+            "use_tls": str(email_use_tls) == "1",
+            "use_ssl": str(email_use_ssl) == "1",
+            "from_email": email_from or "Team Plane <team@mailer.plane.so>",
+        },
+        None,
+    )
+
+
 def _resolved_email_configuration():
-    (
-        email_host,
-        email_host_user,
-        email_host_password,
-        email_port,
-        email_use_tls,
-        email_use_ssl,
-        email_from,
-    ) = get_email_configuration()
-    if not email_host or not str(email_host).strip():
-        return None
-    return {
-        "host": str(email_host).strip(),
-        "port": int(email_port or 587),
-        "username": email_host_user or "",
-        "password": email_host_password or "",
-        "use_tls": str(email_use_tls) == "1",
-        "use_ssl": str(email_use_ssl) == "1",
-        "from_email": email_from or "Team Plane <team@mailer.plane.so>",
-    }
+    config, _ = _resolve_email_configuration_with_status()
+    return config
 
 
 def _web_base_url() -> str:
@@ -320,7 +346,8 @@ def _mark_pre_send_failure(delivery_id, attempt_id, attempt_count: int, error_co
         )
 
 
-def _revalidate_email_delivery(delivery) -> tuple[bool, int]:
+def _revalidate_email_delivery(delivery, now_utc=None) -> tuple[bool, int, str]:
+    now_utc = now_utc or timezone.now()
     setting = (
         ProjectDueDateReminderSetting.objects.using("default")
         .filter(
@@ -333,10 +360,11 @@ def _revalidate_email_delivery(delivery) -> tuple[bool, int]:
             project__archived_at__isnull=True,
             project__workspace__deleted_at__isnull=True,
         )
+        .select_related("project")
         .first()
     )
-    if not setting:
-        return False, 1
+    if not setting or not (1 <= setting.lead_days <= 7):
+        return False, 1, "setting_disabled"
 
     issue = (
         base_issue_queryset(include_archived=False, include_intake=False)
@@ -351,7 +379,19 @@ def _revalidate_email_delivery(delivery) -> tuple[bool, int]:
         .first()
     )
     if not issue:
-        return False, setting.lead_days
+        return False, setting.lead_days, "issue_ineligible"
+
+    local_today = _project_local_date(setting.project, now_utc)
+    expected_kind = _reminder_kind_for_dates(
+        issue.target_date,
+        due_soon_date=local_today + timedelta(days=setting.lead_days),
+        due_today_date=local_today,
+        overdue_date=local_today - timedelta(days=1),
+    )
+    if expected_kind != delivery.kind:
+        return False, setting.lead_days, "window_mismatch"
+    if _occurrence_day_for(expected_kind, issue.target_date, local_today) != delivery.occurrence_day:
+        return False, setting.lead_days, "window_mismatch"
 
     is_assigned = IssueAssignee.objects.using("default").filter(
         issue_id=delivery.issue_id,
@@ -361,19 +401,19 @@ def _revalidate_email_delivery(delivery) -> tuple[bool, int]:
         deleted_at__isnull=True,
     ).exists()
     if not is_assigned:
-        return False, setting.lead_days
+        return False, setting.lead_days, "assignee_removed"
 
     user = delivery.recipient
     if not _has_valid_email(user):
-        return False, setting.lead_days
+        return False, setting.lead_days, "invalid_email"
 
     if not _is_recipient_authorized_for_issue(user, issue):
-        return False, setting.lead_days
+        return False, setting.lead_days, "acl_revoked"
 
     if not _user_allows_due_date_email(user.id):
-        return False, setting.lead_days
+        return False, setting.lead_days, "preference_disabled"
 
-    return True, setting.lead_days
+    return True, setting.lead_days, ""
 
 
 def _build_reminder_email_message(delivery, lead_days: int, from_email: str) -> EmailMultiAlternatives:
@@ -413,6 +453,7 @@ def _build_reminder_email_message(delivery, lead_days: int, from_email: str) -> 
 
 
 def _default_send_email(msg: EmailMultiAlternatives, email_config: dict):
+    timeout = getattr(settings, "EMAIL_TIMEOUT", None) or SMTP_TIMEOUT_SECONDS
     try:
         connection = get_connection(
             host=email_config["host"],
@@ -421,6 +462,7 @@ def _default_send_email(msg: EmailMultiAlternatives, email_config: dict):
             password=email_config["password"],
             use_tls=email_config["use_tls"],
             use_ssl=email_config["use_ssl"],
+            timeout=timeout,
         )
         connection.open()
     except Exception as exc:
@@ -448,7 +490,7 @@ def deliver_due_date_email(delivery_id, attempt_id, email_sender=None) -> str:
     if not delivery:
         return "skipped"
 
-    is_valid, lead_days = _revalidate_email_delivery(delivery)
+    is_valid, lead_days, cancel_reason = _revalidate_email_delivery(delivery)
     if not is_valid:
         _cas_update_delivery(
             delivery_id,
@@ -456,13 +498,18 @@ def deliver_due_date_email(delivery_id, attempt_id, email_sender=None) -> str:
             status=ReminderDeliveryStatus.CANCELLED,
             lease_expires_at=None,
             next_retry_at=None,
-            error_code="revalidation_cancelled",
+            error_code=cancel_reason[:64] or "revalidation_cancelled",
         )
         return ReminderDeliveryStatus.CANCELLED
 
-    email_config = _resolved_email_configuration()
+    email_config, config_error = _resolve_email_configuration_with_status()
     if email_config is None:
-        _mark_pre_send_failure(delivery_id, attempt_id, delivery.attempt_count, "smtp_not_configured")
+        _mark_pre_send_failure(
+            delivery_id,
+            attempt_id,
+            delivery.attempt_count,
+            config_error or "smtp_not_configured",
+        )
         return ReminderDeliveryStatus.FAILED
 
     try:
@@ -541,9 +588,9 @@ def _expire_stale_leases(now_utc, batch_size: int = 100) -> int:
         return len(stale_rows)
 
 
-def claim_due_date_email_deliveries(batch_size: int = 100) -> list[tuple]:
+def claim_due_date_email_deliveries(batch_size: int = 1) -> list[tuple]:
     now_utc = timezone.now()
-    _expire_stale_leases(now_utc, batch_size=batch_size)
+    _expire_stale_leases(now_utc, batch_size=max(batch_size, 100))
 
     with transaction.atomic():
         candidates = list(
@@ -578,12 +625,22 @@ def claim_due_date_email_deliveries(batch_size: int = 100) -> list[tuple]:
 
 def process_due_date_email_outbox(batch_size: int = 100, email_sender=None) -> dict[str, int]:
     stats = {"claimed": 0, "sent": 0, "failed": 0, "unknown": 0, "cancelled": 0}
-    if _resolved_email_configuration() is None:
+    email_config, config_error = _resolve_email_configuration_with_status()
+    if email_config is None and config_error != "smtp_config_invalid":
         return stats
 
-    claimed = claim_due_date_email_deliveries(batch_size=batch_size)
-    stats["claimed"] = len(claimed)
-    for delivery_id, attempt_id in claimed:
+    processed_ids = set()
+    for _ in range(batch_size):
+        # Claim one delivery at a time right before sending so an earlier timeout
+        # never lets unattempted rows expire into UNKNOWN.
+        claimed = claim_due_date_email_deliveries(batch_size=1)
+        if not claimed:
+            break
+        delivery_id, attempt_id = claimed[0]
+        if delivery_id in processed_ids:
+            break
+        processed_ids.add(delivery_id)
+        stats["claimed"] += 1
         try:
             outcome = deliver_due_date_email(delivery_id, attempt_id, email_sender=email_sender)
             if outcome == ReminderDeliveryStatus.SENT:
@@ -603,9 +660,9 @@ def process_due_date_email_outbox(batch_size: int = 100, email_sender=None) -> d
 
 def due_date_reminder(email_sender=None) -> int:
     now_utc = timezone.now()
-    email_config = _resolved_email_configuration()
+    email_config, config_error = _resolve_email_configuration_with_status()
     if email_config is None:
-        logger.info("SMTP is not configured; skipping due date reminder email channel.")
+        logger.info("Email channel skipped during reminder scan (%s).", config_error or "unavailable")
 
     settings_qs = (
         ProjectDueDateReminderSetting.objects.using("default")
@@ -680,14 +737,18 @@ def due_date_reminder(email_sender=None) -> int:
 
                 if (
                     setting.email_enabled
-                    and email_config is not None
+                    and (email_config is not None or config_error == "smtp_config_invalid")
                     and _has_valid_email(user)
                     and _user_allows_due_date_email(user.id)
                 ):
                     _enqueue_email_delivery(issue, project, user, kind, occurrence_day, now_utc)
 
-    if email_config is not None:
-        process_due_date_email_outbox(email_sender=email_sender)
+    if email_config is not None or config_error == "smtp_config_invalid":
+        try:
+            process_due_date_email_outbox(email_sender=email_sender)
+        except Exception as exc:
+            logger.warning("Email outbox processing failed (%s); in-app reminders unaffected.", type(exc).__name__)
+            log_exception(exc)
 
     return in_app_created
 
