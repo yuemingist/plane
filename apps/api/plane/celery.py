@@ -120,10 +120,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.project_automation_task.recover_pending_automation_runs",
         "schedule": 300.0,
     },
-    # M2 通知与提醒：截止日期提醒（今日截止 + 已过期，当日去重）
+    # M2/Step05 通知与提醒：按项目时区每小时容错扫描截止日期提醒（持久幂等去重）
     "check-every-day-due-date-reminder": {
         "task": "plane.bgtasks.due_date_reminder_task.send_due_date_reminders",
-        "schedule": crontab(hour=4, minute=0),  # UTC 04:00
+        "schedule": crontab(minute=0),  # Every hour at :00 for project timezone accuracy
     },
 }
 

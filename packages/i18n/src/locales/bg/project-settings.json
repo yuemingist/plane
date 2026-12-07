@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "Автоматични напомняния",
         "description": "Plane автоматично ще изпраща напомняния по имейл и чрез известия в приложението, за да помогне на екипа ви да спазва сроковете.",
-        "duration": "Изпрати напомняне преди"
+        "duration": "Изпрати напомняне преди",
+        "days_before": "{days, plural, one {1 day before} other {{days} days before}}",
+        "channels": "Notification channels",
+        "in_app": "In-app notifications",
+        "email": "Email notifications",
+        "admin_only": "Only direct project admins can modify auto-reminder settings.",
+        "toast": {
+          "success": "Auto-reminder settings updated.",
+          "error": "Failed to update auto-reminder settings. Please try again."
+        }
       }
     },
     "empty_state": {

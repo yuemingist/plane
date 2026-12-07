@@ -293,6 +293,17 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "Fälligkeitserinnerungen per E-Mail",
+      "description": "Benachrichtigen Sie mich per E-Mail, wenn zugewiesene Arbeitselemente bald fällig, heute fällig oder überfällig sind"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "Arbeitselement morgen fällig",
+      "due_soon": "Arbeitselement in {days} Tagen fällig",
+      "due_today": "Arbeitselement heute fällig",
+      "overdue": "Arbeitselement 1 Tag überfällig",
+      "generic": "Fälligkeitserinnerung für Arbeitselement"
     }
   }
 }

@@ -293,6 +293,17 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "Lembretes de prazo por e-mail",
+      "description": "Notificar-me por e-mail quando itens atribuídos estiverem próximos do prazo, vencerem hoje ou estiverem atrasados"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "Item de trabalho vence amanhã",
+      "due_soon": "Item de trabalho vence em {days} dias",
+      "due_today": "Item de trabalho vence hoje",
+      "overdue": "Item de trabalho atrasado há 1 dia",
+      "generic": "Lembrete de prazo do item de trabalho"
     }
   }
 }

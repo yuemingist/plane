@@ -293,6 +293,17 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "工作项截止提醒邮件",
+      "description": "当指派给我的工作项即将截止、今日截止或逾期时通过邮件通知我"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "工作项明日截止",
+      "due_soon": "工作项将在 {days} 天后截止",
+      "due_today": "工作项今日截止",
+      "overdue": "工作项已逾期 1 天",
+      "generic": "工作项截止日期提醒"
     }
   }
 }

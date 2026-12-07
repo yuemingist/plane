@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "Recordatorios automáticos",
         "description": "Plane enviará recordatorios automáticos via correo electrónico y notificaciones en la aplicación para mantener a tu equipo en el camino de los plazos.",
-        "duration": "Enviar recordatorio antes"
+        "duration": "Enviar recordatorio antes",
+        "days_before": "{days, plural, one {1 día antes} other {{days} días antes}}",
+        "channels": "Canales de notificación",
+        "in_app": "Notificaciones en la aplicación",
+        "email": "Notificaciones por correo electrónico",
+        "admin_only": "Solo los administradores directos del proyecto pueden modificar los recordatorios automáticos.",
+        "toast": {
+          "success": "Configuración de recordatorios automáticos actualizada.",
+          "error": "No se pudo actualizar la configuración de recordatorios automáticos."
+        }
       }
     },
     "empty_state": {

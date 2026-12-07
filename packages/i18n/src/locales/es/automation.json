@@ -293,6 +293,17 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "Recordatorios por correo de fecha límite",
+      "description": "Notificarme por correo cuando los elementos asignados estén por vencer, venzan hoy o estén vencidos"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "Elemento vence mañana",
+      "due_soon": "Elemento vence en {days} días",
+      "due_today": "Elemento vence hoy",
+      "overdue": "Elemento vencido por 1 día",
+      "generic": "Recordatorio de fecha límite del elemento"
     }
   }
 }

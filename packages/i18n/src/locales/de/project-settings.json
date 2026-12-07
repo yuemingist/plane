@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "Automatische Erinnerungen",
         "description": "Plane wird automatische Erinnerungen via E-Mail und in-App-Benachrichtigungen senden, um Ihr Team auf den Lauf der Dinge zu halten.",
-        "duration": "Erinnerung vor"
+        "duration": "Erinnerung vor",
+        "days_before": "{days, plural, one {1 Tag vorher} other {{days} Tage vorher}}",
+        "channels": "Benachrichtigungskanäle",
+        "in_app": "In-App-Benachrichtigungen",
+        "email": "E-Mail-Benachrichtigungen",
+        "admin_only": "Nur direkte Projektadministratoren können die Einstellungen für automatische Erinnerungen ändern.",
+        "toast": {
+          "success": "Einstellungen für automatische Erinnerungen aktualisiert.",
+          "error": "Fehler beim Aktualisieren der Einstellungen für automatische Erinnerungen."
+        }
       }
     },
     "empty_state": {

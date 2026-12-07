@@ -39,6 +39,12 @@ export type TNotificationPageLite = {
   name?: string | null;
 };
 
+export type TNotificationReminderData = {
+  kind: "due_soon" | "due_today" | "overdue";
+  lead_days?: number;
+  target_date?: string;
+};
+
 export type TNotificationData = {
   issue?: TNotificationIssueLite | undefined;
   issue_activity?: {
@@ -50,6 +56,7 @@ export type TNotificationData = {
     new_value: string | undefined;
     old_value: string | undefined;
   };
+  reminder?: TNotificationReminderData;
   kind?: TNotificationPageKind | string;
   count?: number;
   latest_at?: string;

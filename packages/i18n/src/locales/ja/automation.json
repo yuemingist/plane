@@ -293,6 +293,17 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "作業項目の期限リマインダーメール",
+      "description": "割り当てられた作業項目の期限が近い場合、当日、または期限切れの場合にメールで通知します"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "作業項目の期限は明日です",
+      "due_soon": "作業項目の期限まであと {days} 日です",
+      "due_today": "作業項目の期限は本日です",
+      "overdue": "作業項目の期限を 1 日過ぎています",
+      "generic": "作業項目の期限リマインダー"
     }
   }
 }

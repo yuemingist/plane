@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "Avisos automáticos",
         "description": "O Plane enviará avisos automáticos via e-mail e notificações no aplicativo para manter sua equipe no caminho dos prazos.",
-        "duration": "Enviar aviso antes"
+        "duration": "Enviar aviso antes",
+        "days_before": "{days, plural, one {1 dia antes} other {{days} dias antes}}",
+        "channels": "Canais de notificação",
+        "in_app": "Notificações no aplicativo",
+        "email": "Notificações por e-mail",
+        "admin_only": "Apenas administradores diretos do projeto podem alterar os lembretes automáticos.",
+        "toast": {
+          "success": "Configurações de lembretes automáticos atualizadas.",
+          "error": "Falha ao atualizar as configurações de lembretes automáticos."
+        }
       }
     },
     "empty_state": {

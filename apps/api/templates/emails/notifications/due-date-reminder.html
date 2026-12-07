@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{ reminder_label }} - {{ issue_identifier }}</title>
+    <style>
+      body,
+      table,
+      td,
+      p {
+        margin: 0;
+        padding: 0;
+      }
+      table {
+        border-collapse: collapse;
+      }
+    </style>
+  </head>
+  <body
+    bgcolor="#f9f9f9"
+    style="
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 400;
+      color: #474747;
+      background-color: #f9f9f9;
+    "
+  >
+    <center style="width: 100%; background-color: #f9f9f9; padding: 32px 0;">
+      <table role="presentation" width="600" style="width: 600px; max-width: 94%; margin: 0 auto; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
+        <tr>
+          <td style="background-color: #111827; padding: 20px 32px; color: #ffffff; font-size: 16px; font-weight: 600;">
+            Plane · {{ workspace_name }} / {{ project_name }}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 28px 32px;">
+            <p style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">{{ reminder_label }}</p>
+            <h1 style="font-size: 18px; line-height: 1.4; color: #111827; margin: 0 0 16px 0;">
+              {{ issue_identifier }} · {{ issue_name }}
+            </h1>
+            <p style="font-size: 14px; color: #374151; margin-bottom: 24px;">
+              Target date: <strong>{{ target_date }}</strong>
+            </p>
+            <p style="margin-bottom: 24px;">
+              <a
+                href="{{ issue_url }}"
+                style="
+                  display: inline-block;
+                  background-color: #2563eb;
+                  color: #ffffff;
+                  text-decoration: none;
+                  padding: 10px 18px;
+                  border-radius: 6px;
+                  font-size: 14px;
+                  font-weight: 500;
+                "
+              >
+                View work item
+              </a>
+            </p>
+            <p style="font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 16px;">
+              <a href="{{ preferences_url }}" style="color: #4b5563;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </center>
+  </body>
+</html>

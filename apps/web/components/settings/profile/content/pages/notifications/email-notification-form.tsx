@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { observer } from "mobx-react";
 import { Controller, useForm } from "react-hook-form";
 // plane imports
@@ -24,38 +24,89 @@ type Props = {
 // services
 const userService = new UserService();
 
+const EMAIL_NOTIFICATION_KEYS: (keyof IUserEmailNotificationSettings)[] = [
+  "property_change",
+  "state_change",
+  "issue_completed",
+  "comment",
+  "mention",
+  "due_date_reminder_email",
+];
+
 export const NotificationsProfileSettingsForm = observer(function NotificationsProfileSettingsForm(props: Props) {
   const { data } = props;
   // translation
   const { t } = useTranslation();
   // form data
-  const { control, reset } = useForm<IUserEmailNotificationSettings>({
+  const { control, reset, setValue } = useForm<IUserEmailNotificationSettings>({
     defaultValues: {
       ...data,
     },
   });
 
-  const handleSettingChange = async (key: keyof IUserEmailNotificationSettings, value: boolean) => {
-    try {
-      await userService.updateCurrentUserEmailNotificationSettings({
-        [key]: value,
-      });
-      setToast({
-        title: t("success"),
-        type: "success",
-        message: t("email_notification_setting_updated_successfully"),
-      });
-    } catch (_error) {
-      setToast({
-        title: t("error"),
-        type: "error",
-        message: t("failed_to_update_email_notification_setting"),
-      });
-    }
+  const formQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const latestSeqRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, number>>>({});
+  const completedSeqRef = useRef<Partial<Record<keyof IUserEmailNotificationSettings, number>>>({});
+  const confirmedRef = useRef<IUserEmailNotificationSettings>({ ...data });
+
+  const handleSettingChange = (key: keyof IUserEmailNotificationSettings, value: boolean) => {
+    const seq = (latestSeqRef.current[key] ?? 0) + 1;
+    latestSeqRef.current[key] = seq;
+
+    const prev = formQueueRef.current;
+    const run = async () => {
+      await prev.catch(() => undefined);
+      try {
+        const updated = await userService.updateCurrentUserEmailNotificationSettings({
+          [key]: value,
+        });
+        for (const fieldKey of EMAIL_NOTIFICATION_KEYS) {
+          if (typeof updated?.[fieldKey] === "boolean") {
+            confirmedRef.current[fieldKey] = updated[fieldKey];
+          } else if (fieldKey === key) {
+            confirmedRef.current[fieldKey] = value;
+          }
+        }
+        completedSeqRef.current[key] = seq;
+
+        if (latestSeqRef.current[key] === seq) {
+          for (const fieldKey of EMAIL_NOTIFICATION_KEYS) {
+            if ((latestSeqRef.current[fieldKey] ?? 0) === (completedSeqRef.current[fieldKey] ?? 0)) {
+              setValue(fieldKey, Boolean(confirmedRef.current[fieldKey]));
+            }
+          }
+          setToast({
+            title: t("success"),
+            type: "success",
+            message: t("email_notification_setting_updated_successfully"),
+          });
+        }
+      } catch (_error) {
+        completedSeqRef.current[key] = seq;
+        if (latestSeqRef.current[key] === seq) {
+          setValue(key, Boolean(confirmedRef.current[key]));
+          setToast({
+            title: t("error"),
+            type: "error",
+            message: t("failed_to_update_email_notification_setting"),
+          });
+        }
+      }
+    };
+
+    const next = run();
+    formQueueRef.current = next;
+    return next;
   };
 
   useEffect(() => {
-    reset(data);
+    confirmedRef.current = { ...data };
+    const hasPending = EMAIL_NOTIFICATION_KEYS.some(
+      (fieldKey) => (latestSeqRef.current[fieldKey] ?? 0) !== (completedSeqRef.current[fieldKey] ?? 0)
+    );
+    if (!hasPending) {
+      reset(data);
+    }
   }, [reset, data]);
 
   return (
@@ -162,6 +213,27 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
                   void handleSettingChange("mention", newValue);
                 }}
                 aria-label={t("mentions")}
+              />
+            )}
+          />
+        }
+      />
+      <SettingsControlItem
+        title={t("automations.due_date_reminder_email.title")}
+        description={t("automations.due_date_reminder_email.description")}
+        control={
+          <Controller
+            control={control}
+            name="due_date_reminder_email"
+            render={({ field: { value, onChange } }) => (
+              <Switch
+                size="sm"
+                checked={Boolean(value)}
+                onCheckedChange={(newValue) => {
+                  onChange(newValue);
+                  void handleSettingChange("due_date_reminder_email", newValue);
+                }}
+                aria-label={t("automations.due_date_reminder_email.title")}
               />
             )}
           />
