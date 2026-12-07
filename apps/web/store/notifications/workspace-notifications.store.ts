@@ -84,7 +84,8 @@ export interface IWorkspaceNotificationStore {
   getNotifications: (
     workspaceSlug: string,
     loader?: TNotificationLoader,
-    queryCursorType?: TNotificationQueryParamType
+    queryCursorType?: TNotificationQueryParamType,
+    expectedCursor?: string
   ) => Promise<TNotificationPaginatedInfo | undefined>;
   markAllNotificationsAsRead: (workspaceSlug: string) => Promise<void>;
   setDefaultTabPreference: (
@@ -122,6 +123,14 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   private latestRequestSeq = 0;
   private latestInitSeq = 0;
   private latestPreferenceSeq = 0;
+  private paginationOwner:
+    | {
+        workspaceSlug: string;
+        initSeq: number;
+        filterKey: string;
+        nextCursor: string | undefined;
+      }
+    | undefined = undefined;
 
   constructor(protected store: CoreRootStore) {
     makeObservable(this, {
@@ -295,6 +304,8 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     this.latestRequestSeq += 1;
     this.latestInitSeq += 1;
     this.latestPreferenceSeq += 1;
+    this.isSavingDefaultView = false;
+    this.loader = undefined;
   };
 
   resetForWorkspace = (workspaceSlug?: string): void => {
@@ -303,6 +314,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     this.notifications = {};
     this.orderedNotificationIds = [];
     this.paginationInfo = undefined;
+    this.paginationOwner = undefined;
     this.currentSelectedNotificationId = undefined;
     this.defaultView = undefined;
     this.isSavingDefaultView = false;
@@ -324,6 +336,8 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       this.resetForWorkspace(workspaceSlug);
     } else {
       this.cancelPendingRequests();
+      this.paginationInfo = undefined;
+      this.paginationOwner = undefined;
     }
 
     const initSeq = ++this.latestInitSeq;
@@ -391,6 +405,13 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     return this.activeWorkspaceSlug || this.store.router.workspaceSlug;
   }
 
+  private invalidatePaginationState(): void {
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    this.paginationInfo = undefined;
+    this.paginationOwner = undefined;
+  }
+
   /**
    * @description update filters
    * @param { T extends keyof TNotificationFilter } key
@@ -401,8 +422,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    this.notifications = {};
-    this.orderedNotificationIds = [];
+    this.invalidatePaginationState();
     void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
@@ -418,8 +438,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    this.notifications = {};
-    this.orderedNotificationIds = [];
+    this.invalidatePaginationState();
     void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
@@ -434,8 +453,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    this.notifications = {};
-    this.orderedNotificationIds = [];
+    this.invalidatePaginationState();
     void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
@@ -455,8 +473,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    this.notifications = {};
-    this.orderedNotificationIds = [];
+    this.invalidatePaginationState();
     void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
@@ -468,8 +485,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    this.notifications = {};
-    this.orderedNotificationIds = [];
+    this.invalidatePaginationState();
     void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
@@ -485,8 +501,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    this.notifications = {};
-    this.orderedNotificationIds = [];
+    this.invalidatePaginationState();
     void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
@@ -528,6 +543,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     signal?: AbortSignal
   ): Promise<TUnreadNotificationsCount | undefined> => {
     const expectedWorkspaceSlug = workspaceSlug;
+    const expectedInitSeq = this.latestInitSeq;
     try {
       const unreadNotificationCount = await workspaceNotificationService.fetchUnreadNotificationsCount(
         workspaceSlug,
@@ -536,6 +552,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       if (
         unreadNotificationCount &&
         !signal?.aborted &&
+        expectedInitSeq === this.latestInitSeq &&
         (!this.activeWorkspaceSlug || this.activeWorkspaceSlug === expectedWorkspaceSlug)
       ) {
         runInAction(() => {
@@ -561,10 +578,37 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   getNotifications = async (
     workspaceSlug: string,
     loader: TNotificationLoader = ENotificationLoader.INIT_LOADER,
-    queryParamType: TNotificationQueryParamType = ENotificationQueryParamType.INIT
+    queryParamType: TNotificationQueryParamType = ENotificationQueryParamType.INIT,
+    expectedCursor?: string
   ): Promise<TNotificationPaginatedInfo | undefined> => {
-    if (queryParamType === ENotificationQueryParamType.NEXT && this.loader === ENotificationLoader.INIT_LOADER) {
+    if (!workspaceSlug) {
       return undefined;
+    }
+    if (this.activeWorkspaceSlug !== undefined && this.activeWorkspaceSlug !== workspaceSlug) {
+      return undefined;
+    }
+
+    const currentFilterKey = this.getCurrentFilterKey(workspaceSlug);
+    if (queryParamType === ENotificationQueryParamType.NEXT) {
+      if (
+        this.loader === ENotificationLoader.INIT_LOADER ||
+        !this.paginationInfo?.next_page_results ||
+        !this.paginationInfo?.next_cursor
+      ) {
+        return undefined;
+      }
+      if (expectedCursor !== undefined && this.paginationInfo.next_cursor !== expectedCursor) {
+        return undefined;
+      }
+      if (
+        !this.paginationOwner ||
+        this.paginationOwner.workspaceSlug !== workspaceSlug ||
+        this.paginationOwner.initSeq !== this.latestInitSeq ||
+        this.paginationOwner.filterKey !== currentFilterKey ||
+        this.paginationOwner.nextCursor !== this.paginationInfo.next_cursor
+      ) {
+        return undefined;
+      }
     }
 
     if (this.activeListAbortController) {
@@ -582,7 +626,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
 
     const expectedWorkspaceSlug = workspaceSlug;
     const expectedInitSeq = this.latestInitSeq;
-    const expectedFilterKey = this.getCurrentFilterKey(workspaceSlug);
+    const expectedFilterKey = currentFilterKey;
 
     const isRequestStillCurrent = (): boolean =>
       requestSeq === this.latestRequestSeq &&
@@ -627,6 +671,12 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
             }
           }
           set(this, "paginationInfo", paginationInfo);
+          this.paginationOwner = {
+            workspaceSlug: expectedWorkspaceSlug,
+            initSeq: expectedInitSeq,
+            filterKey: expectedFilterKey,
+            nextCursor: paginationInfo.next_cursor,
+          };
         });
       }
       return notificationResponse;
@@ -640,7 +690,11 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       if (this.activeListAbortController === controller) {
         this.activeListAbortController = null;
       }
-      if (requestSeq === this.latestRequestSeq && this.activeWorkspaceSlug === expectedWorkspaceSlug) {
+      if (
+        requestSeq === this.latestRequestSeq &&
+        expectedInitSeq === this.latestInitSeq &&
+        this.activeWorkspaceSlug === expectedWorkspaceSlug
+      ) {
         runInAction(() => {
           this.loader = undefined;
         });
@@ -705,10 +759,19 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
   };
 
+  private isPreferenceOpCurrent = (prefSeq: number, initSeq: number, targetWorkspaceSlug: string): boolean =>
+    prefSeq === this.latestPreferenceSeq &&
+    initSeq === this.latestInitSeq &&
+    (!this.activeWorkspaceSlug || this.activeWorkspaceSlug === targetWorkspaceSlug);
+
   setDefaultTabPreference = async (
     workspaceSlug: string,
     tab: TNotificationTab
   ): Promise<TNotificationInboxDefaultView | undefined> => {
+    if (!workspaceSlug) return undefined;
+    if (this.activeWorkspaceSlug !== undefined && this.activeWorkspaceSlug !== workspaceSlug) {
+      return undefined;
+    }
     const targetWorkspaceSlug = workspaceSlug;
     const prefSeq = ++this.latestPreferenceSeq;
     const initSeq = this.latestInitSeq;
@@ -717,11 +780,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       const updated = await workspaceNotificationService.updateDefaultView(targetWorkspaceSlug, {
         default_tab: tab,
       });
-      if (
-        prefSeq !== this.latestPreferenceSeq ||
-        initSeq !== this.latestInitSeq ||
-        (this.activeWorkspaceSlug && this.activeWorkspaceSlug !== targetWorkspaceSlug)
-      ) {
+      if (!this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
         return undefined;
       }
       if (updated) {
@@ -731,7 +790,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       }
       return updated;
     } finally {
-      if (prefSeq === this.latestPreferenceSeq) {
+      if (this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
         runInAction(() => {
           this.isSavingDefaultView = false;
         });
@@ -740,6 +799,10 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   };
 
   saveCurrentAsDefaultView = async (workspaceSlug: string): Promise<TNotificationInboxDefaultView | undefined> => {
+    if (!workspaceSlug) return undefined;
+    if (this.activeWorkspaceSlug !== undefined && this.activeWorkspaceSlug !== workspaceSlug) {
+      return undefined;
+    }
     const targetWorkspaceSlug = workspaceSlug;
     const prefSeq = ++this.latestPreferenceSeq;
     const initSeq = this.latestInitSeq;
@@ -750,11 +813,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
         default_filters: normalizeInboxFilters(this.filters),
         default_order_by: this.orderBy,
       });
-      if (
-        prefSeq !== this.latestPreferenceSeq ||
-        initSeq !== this.latestInitSeq ||
-        (this.activeWorkspaceSlug && this.activeWorkspaceSlug !== targetWorkspaceSlug)
-      ) {
+      if (!this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
         return undefined;
       }
       if (updated) {
@@ -764,7 +823,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       }
       return updated;
     } finally {
-      if (prefSeq === this.latestPreferenceSeq) {
+      if (this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
         runInAction(() => {
           this.isSavingDefaultView = false;
         });
@@ -773,17 +832,17 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   };
 
   resetDefaultView = async (workspaceSlug: string): Promise<TNotificationInboxDefaultView | undefined> => {
+    if (!workspaceSlug) return undefined;
+    if (this.activeWorkspaceSlug !== undefined && this.activeWorkspaceSlug !== workspaceSlug) {
+      return undefined;
+    }
     const targetWorkspaceSlug = workspaceSlug;
     const prefSeq = ++this.latestPreferenceSeq;
     const initSeq = this.latestInitSeq;
     this.isSavingDefaultView = true;
     try {
       const reset = await workspaceNotificationService.resetDefaultView(targetWorkspaceSlug);
-      if (
-        prefSeq !== this.latestPreferenceSeq ||
-        initSeq !== this.latestInitSeq ||
-        (this.activeWorkspaceSlug && this.activeWorkspaceSlug !== targetWorkspaceSlug)
-      ) {
+      if (!this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
         return undefined;
       }
       runInAction(() => {
@@ -791,17 +850,19 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
         this.currentNotificationTab = ENotificationTab.ALL;
         this.filters = createDefaultInboxFilters();
         this.orderBy = ENotificationOrderBy.NEWEST_FIRST;
-        this.notifications = {};
-        this.orderedNotificationIds = [];
+        this.invalidatePaginationState();
       });
       await this.getNotifications(
         targetWorkspaceSlug,
         ENotificationLoader.INIT_LOADER,
         ENotificationQueryParamType.INIT
       );
+      if (!this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
+        return undefined;
+      }
       return reset;
     } finally {
-      if (prefSeq === this.latestPreferenceSeq) {
+      if (this.isPreferenceOpCurrent(prefSeq, initSeq, targetWorkspaceSlug)) {
         runInAction(() => {
           this.isSavingDefaultView = false;
         });

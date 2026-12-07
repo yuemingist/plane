@@ -731,4 +731,284 @@ describe("Step05 N02 Workspace Notifications", () => {
     expect(activeStore.notificationIdsByWorkspaceId("id-ws-beta")).toEqual(["beta-mention"]);
     expect(activeStore.isSavingDefaultView).toBe(false);
   });
+
+  it("prevents stale workspace A Load More from aborting workspace B, reusing B's cursor, or sticking B's loader", async () => {
+    let resolveBetaLoadMore!: (value: TNotificationPaginatedInfo) => void;
+    let betaLoadMoreSignal: AbortSignal | undefined;
+    let resolveStaleAlphaNext!: (value: TNotificationPaginatedInfo) => void;
+
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    mocks.fetchNotifications.mockImplementation((slug: string, params, signal?: AbortSignal) => {
+      if (slug === "ws-alpha" && params.cursor === "cursor-alpha-2") {
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveStaleAlphaNext = resolve;
+        });
+      }
+      if (slug === "ws-alpha") {
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("alpha-1", { workspace: "id-ws-alpha" })]),
+          next_cursor: "cursor-alpha-2",
+          next_page_results: true,
+        });
+      }
+      if (slug === "ws-beta" && params.cursor === "cursor-beta-2") {
+        betaLoadMoreSignal = signal;
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveBetaLoadMore = resolve;
+        });
+      }
+      return Promise.resolve({
+        ...makePaginatedResponse([makeNotification("beta-1", { workspace: "id-ws-beta" })]),
+        next_cursor: "cursor-beta-2",
+        next_page_results: true,
+      });
+    });
+
+    // 1. Workspace A initializes page 1 and starts an in-flight NEXT
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    const staleInFlightAlphaNext = activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "cursor-alpha-2"
+    );
+
+    // 2. Switch to Workspace B and start B's own Load More
+    await activeStore.initializeWorkspaceInbox("ws-beta");
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-beta");
+    expect(activeStore.paginationInfo?.next_cursor).toBe("cursor-beta-2");
+
+    const fetchCountBeforeBetaNext = mocks.fetchNotifications.mock.calls.length;
+    const betaNextPromise = activeStore.getNotifications(
+      "ws-beta",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "cursor-beta-2"
+    );
+    await waitFor(() => expect(betaLoadMoreSignal).toBeDefined());
+    expect(activeStore.loader).toBe(ENotificationLoader.PAGINATION_LOADER);
+    expect(mocks.fetchNotifications.mock.calls.length).toBe(fetchCountBeforeBetaNext + 1);
+
+    // 3. Stale workspace A callback fires AFTER B is active (without & with stale cursor)
+    const afterSwitchAlphaNext = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never
+    );
+    const afterSwitchWrongCursor = await activeStore.getNotifications(
+      "ws-beta",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "cursor-alpha-2"
+    );
+
+    expect(afterSwitchAlphaNext).toBeUndefined();
+    expect(afterSwitchWrongCursor).toBeUndefined();
+    expect(betaLoadMoreSignal?.aborted).toBe(false);
+    // Must not issue a duplicate request reusing B's cursor
+    expect(mocks.fetchNotifications.mock.calls.length).toBe(fetchCountBeforeBetaNext + 1);
+    expect(activeStore.loader).toBe(ENotificationLoader.PAGINATION_LOADER);
+
+    // 4. Late arrival of pre-switch A NEXT must not clear or pollute B
+    resolveStaleAlphaNext(makePaginatedResponse([makeNotification("alpha-stale", { workspace: "id-ws-alpha" })]));
+    await expect(staleInFlightAlphaNext).resolves.toBeUndefined();
+    expect(activeStore.loader).toBe(ENotificationLoader.PAGINATION_LOADER);
+
+    // 5. B completes normally and clears its own loader
+    resolveBetaLoadMore(makePaginatedResponse([makeNotification("beta-2", { workspace: "id-ws-beta" })]));
+    await betaNextPromise;
+    expect(activeStore.loader).toBeUndefined();
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-beta")).toEqual(["beta-1", "beta-2"]);
+    expect(activeStore.notifications["alpha-stale"]).toBeUndefined();
+  });
+
+  it("silently discards Reset tail completion in UI when workspace switches during trailing refresh", async () => {
+    mockUserProfile = { notification_view_mode: "compact" };
+    let resolveAlphaResetRefresh!: (value: TNotificationPaginatedInfo) => void;
+    let resetRefreshAttempted = false;
+
+    const betaDefault: TNotificationInboxDefaultView = {
+      default_tab: "mentions",
+      default_order_by: "unread",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.PAGE,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    };
+
+    mocks.fetchDefaultView.mockImplementation(async (slug: string) =>
+      slug === "ws-beta"
+        ? betaDefault
+        : {
+            default_tab: "all",
+            default_order_by: "-created_at",
+            default_filters: {
+              type: { assigned: false, created: false, subscribed: false },
+              entity: ENotificationEntityFilter.ALL,
+              snoozed: false,
+              archived: false,
+              read: false,
+            },
+            is_default: false,
+          }
+    );
+
+    let alphaFetchCount = 0;
+    mocks.fetchNotifications.mockImplementation((slug: string) => {
+      if (slug === "ws-beta") {
+        return Promise.resolve(
+          makePaginatedResponse([
+            makeNotification("beta-only", {
+              workspace: "id-ws-beta",
+              is_mentioned_notification: true,
+              entity_name: "page",
+            }),
+          ])
+        );
+      }
+      alphaFetchCount += 1;
+      if (alphaFetchCount >= 2) {
+        resetRefreshAttempted = true;
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveAlphaResetRefresh = resolve;
+        });
+      }
+      return Promise.resolve(makePaginatedResponse([makeNotification("alpha-1", { workspace: "id-ws-alpha" })]));
+    });
+
+    mocks.resetDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    renderSidebar("ws-alpha");
+
+    const defaultViewBtn = screen.getByRole("button", { name: "默认视图" });
+    fireEvent.click(defaultViewBtn);
+    const resetItem = await screen.findByText("恢复系统默认");
+    fireEvent.click(resetItem);
+
+    // Wait until resetDefaultView API succeeded and the trailing getNotifications refresh is in flight
+    await waitFor(() => expect(resetRefreshAttempted).toBe(true));
+
+    // Switch to ws-beta BEFORE the trailing getNotifications inside resetDefaultView finishes
+    await activeStore.initializeWorkspaceInbox("ws-beta");
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-beta");
+    expect(activeStore.defaultView).toEqual(betaDefault);
+
+    // Resolve the stale alpha reset refresh tail (even if service mock didn't reject on abort)
+    resolveAlphaResetRefresh(
+      makePaginatedResponse([makeNotification("alpha-reset-item", { workspace: "id-ws-alpha" })])
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Must NOT trigger global density update or toast side effects after switching workspace
+    expect(mocks.updateUserProfile).not.toHaveBeenCalled();
+    expect(mocks.setToast).not.toHaveBeenCalled();
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-beta");
+    expect(activeStore.defaultView).toEqual(betaDefault);
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-beta")).toEqual(["beta-only"]);
+  });
+
+  it("recovers isSavingDefaultView on same-workspace re-init and guards against stale finally overwrite", async () => {
+    const saveResolvers: Array<(value: TNotificationInboxDefaultView) => void> = [];
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+    mocks.fetchNotifications.mockResolvedValue(makePaginatedResponse([]));
+    mocks.updateDefaultView.mockImplementation(
+      () =>
+        new Promise<TNotificationInboxDefaultView>((resolve) => {
+          saveResolvers.push(resolve);
+        })
+    );
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+
+    // 1. Start old save in ws-alpha (saving state becomes true)
+    const staleSavePromise = activeStore.saveCurrentAsDefaultView("ws-alpha");
+    expect(activeStore.isSavingDefaultView).toBe(true);
+
+    // 2. Same-workspace re-init MUST invalidate old save and recover isSavingDefaultView to false
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    expect(activeStore.isSavingDefaultView).toBe(false);
+
+    // 3. Start a new save after re-init
+    const freshSavePromise = activeStore.saveCurrentAsDefaultView("ws-alpha");
+    expect(activeStore.isSavingDefaultView).toBe(true);
+
+    // 4. Old pre-re-init save resolves first -> MUST return undefined and NOT clear fresh save's loading state
+    const staleResult: TNotificationInboxDefaultView = {
+      default_tab: "mentions",
+      default_order_by: "created_at",
+      default_filters: {
+        type: { assigned: true, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    };
+    saveResolvers[0](staleResult);
+    expect(await staleSavePromise).toBeUndefined();
+    expect(activeStore.isSavingDefaultView).toBe(true);
+    expect(activeStore.defaultView?.default_tab).toBe("all");
+
+    // 5. Fresh post-re-init save resolves -> updates defaultView and resets isSavingDefaultView to false
+    const freshResult: TNotificationInboxDefaultView = {
+      default_tab: "all",
+      default_order_by: "unread",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    };
+    saveResolvers[1](freshResult);
+    expect(await freshSavePromise).toEqual(freshResult);
+    expect(activeStore.isSavingDefaultView).toBe(false);
+    expect(activeStore.defaultView).toEqual(freshResult);
+  });
 });

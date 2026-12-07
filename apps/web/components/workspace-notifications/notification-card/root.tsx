@@ -32,15 +32,21 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
       ? ENotificationViewMode.COMPACT
       : ENotificationViewMode.FULL;
 
-  const getNextNotifications = async () => {
+  const getNextNotifications = async (targetWorkspaceSlug: string, expectedCursor?: string) => {
     try {
-      await getNotifications(workspaceSlug, ENotificationLoader.PAGINATION_LOADER, ENotificationQueryParamType.NEXT);
+      await getNotifications(
+        targetWorkspaceSlug,
+        ENotificationLoader.PAGINATION_LOADER,
+        ENotificationQueryParamType.NEXT,
+        expectedCursor
+      );
     } catch (error) {
       console.error(error);
     }
   };
 
   if (!workspaceSlug || !workspaceId || !notificationIds) return <></>;
+  const nextCursor = paginationInfo?.next_cursor;
   return (
     <>
       {notificationIds.map((notificationId: string) => (
@@ -65,7 +71,7 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
                 type="button"
                 className="cursor-pointer text-accent-secondary transition-colors hover:text-accent-primary"
                 onClick={() => {
-                  void getNextNotifications();
+                  void getNextNotifications(workspaceSlug, nextCursor);
                 }}
               >
                 {t("load_more")}

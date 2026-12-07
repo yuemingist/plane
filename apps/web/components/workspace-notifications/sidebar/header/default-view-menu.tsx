@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { useEffect, useRef } from "react";
 import { observer } from "mobx-react";
 // plane imports
 import type { TNotificationTab, TNotificationViewMode } from "@plane/constants";
@@ -45,8 +46,25 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
   const { t } = useTranslation();
   const { isMobile } = usePlatformOS();
   const { data: userProfile, updateUserProfile } = useUserProfile();
+  const workspaceNotificationsStore = useWorkspaceNotifications();
   const { defaultView, isSavingDefaultView, setDefaultTabPreference, saveCurrentAsDefaultView, resetDefaultView } =
-    useWorkspaceNotifications();
+    workspaceNotificationsStore;
+  const latestWorkspaceSlugRef = useRef(workspaceSlug);
+  latestWorkspaceSlugRef.current = workspaceSlug;
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const isContextStillActive = (startedWorkspaceSlug: string): boolean =>
+    isMountedRef.current &&
+    latestWorkspaceSlugRef.current === startedWorkspaceSlug &&
+    (workspaceNotificationsStore.activeWorkspaceSlug === undefined ||
+      workspaceNotificationsStore.activeWorkspaceSlug === startedWorkspaceSlug);
 
   const savedDefaultTab = defaultView?.default_tab ?? ENotificationTab.ALL;
   const currentViewMode: TNotificationViewMode =
@@ -55,16 +73,18 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
       : ENotificationViewMode.FULL;
 
   const handleDefaultTabChange = async (value: string) => {
+    const startedWorkspaceSlug = workspaceSlug;
     const nextTab = value === ENotificationTab.MENTIONS ? ENotificationTab.MENTIONS : ENotificationTab.ALL;
     try {
-      const updated = await setDefaultTabPreference(workspaceSlug, nextTab as TNotificationTab);
-      if (!updated) return;
+      const updated = await setDefaultTabPreference(startedWorkspaceSlug, nextTab as TNotificationTab);
+      if (!updated || !isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "success",
         title: t("common.success"),
         message: t("notification.default_view.toasts.saved"),
       });
     } catch {
+      if (!isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "error",
         title: t("common.error.label"),
@@ -74,16 +94,19 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
   };
 
   const handleViewModeChange = async (value: string) => {
+    const startedWorkspaceSlug = workspaceSlug;
     const nextMode: TNotificationViewMode =
       value === ENotificationViewMode.COMPACT ? ENotificationViewMode.COMPACT : ENotificationViewMode.FULL;
     try {
       await updateUserProfile({ notification_view_mode: nextMode });
+      if (!isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "success",
         title: t("common.success"),
         message: t("notification.default_view.toasts.density_updated"),
       });
     } catch {
+      if (!isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "error",
         title: t("common.error.label"),
@@ -93,15 +116,17 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
   };
 
   const handleSaveCurrentAsDefault = async () => {
+    const startedWorkspaceSlug = workspaceSlug;
     try {
-      const updated = await saveCurrentAsDefaultView(workspaceSlug);
-      if (!updated) return;
+      const updated = await saveCurrentAsDefaultView(startedWorkspaceSlug);
+      if (!updated || !isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "success",
         title: t("common.success"),
         message: t("notification.default_view.toasts.saved"),
       });
     } catch {
+      if (!isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "error",
         title: t("common.error.label"),
@@ -111,11 +136,13 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
   };
 
   const handleResetDefaultView = async () => {
+    const startedWorkspaceSlug = workspaceSlug;
     try {
-      const reset = await resetDefaultView(workspaceSlug);
-      if (!reset) return;
+      const reset = await resetDefaultView(startedWorkspaceSlug);
+      if (!reset || !isContextStillActive(startedWorkspaceSlug)) return;
       if (currentViewMode !== ENotificationViewMode.FULL) {
         await updateUserProfile({ notification_view_mode: ENotificationViewMode.FULL });
+        if (!isContextStillActive(startedWorkspaceSlug)) return;
       }
       setToast({
         type: "success",
@@ -123,6 +150,7 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
         message: t("notification.default_view.toasts.reset"),
       });
     } catch {
+      if (!isContextStillActive(startedWorkspaceSlug)) return;
       setToast({
         type: "error",
         title: t("common.error.label"),
