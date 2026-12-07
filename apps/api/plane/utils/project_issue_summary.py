@@ -53,13 +53,23 @@ def active_issue_workspace_members(user, *, slug=None, workspace_id=None):
     return members
 
 
-def active_issue_project_members(user, *, slug=None, workspace_id=None, project_id=None, project_ids=None):
+def active_issue_project_members(
+    user,
+    *,
+    slug=None,
+    workspace_id=None,
+    project_id=None,
+    project_ids=None,
+    roles=ALL_PROJECT_ROLES,
+):
     user_id = _user_id(user)
     if not user_id or not _is_eligible_actor(user):
         return ProjectMember.objects.using("default").none()
     ws_members = active_issue_workspace_members(user, slug=slug, workspace_id=workspace_id).filter(
         workspace_id=OuterRef("workspace_id")
     )
+    if ROLE.GUEST.value not in roles:
+        ws_members = ws_members.exclude(role=ROLE.GUEST.value)
     members = (
         ProjectMember.objects.using("default")
         .filter(
@@ -68,7 +78,7 @@ def active_issue_project_members(user, *, slug=None, workspace_id=None, project_
             member__is_bot=False,
             is_active=True,
             deleted_at__isnull=True,
-            role__in=ALL_PROJECT_ROLES,
+            role__in=roles,
             workspace__deleted_at__isnull=True,
             project__workspace_id=F("workspace_id"),
             project__archived_at__isnull=True,
@@ -154,7 +164,18 @@ def accessible_issues(
     if project_ids is not None:
         issues = issues.filter(project_id__in=project_ids)
 
-    members = active_issue_project_members(
+    non_guest_members = active_issue_project_members(
+        user,
+        slug=slug,
+        workspace_id=workspace_id,
+        project_id=project_id,
+        project_ids=project_ids,
+        roles=(ROLE.ADMIN.value, ROLE.MEMBER.value),
+    ).filter(
+        project_id=OuterRef("project_id"),
+        workspace_id=OuterRef("workspace_id"),
+    )
+    all_members = active_issue_project_members(
         user,
         slug=slug,
         workspace_id=workspace_id,
@@ -164,12 +185,11 @@ def accessible_issues(
         project_id=OuterRef("project_id"),
         workspace_id=OuterRef("workspace_id"),
     )
-    full_access = members.filter(
-        Q(role__in=(ROLE.ADMIN.value, ROLE.MEMBER.value))
-        | Q(role=ROLE.GUEST.value, project__guest_view_all_features=True)
+    return issues.filter(
+        Exists(non_guest_members)
+        | Exists(all_members.filter(project__guest_view_all_features=True))
+        | (Q(created_by_id=user_id) & Exists(all_members.filter(project__guest_view_all_features=False)))
     )
-    restricted = members.filter(role=ROLE.GUEST.value, project__guest_view_all_features=False)
-    return issues.filter(Exists(full_access) | (Q(created_by_id=user_id) & Exists(restricted)))
 
 
 def project_membership(user, slug, project_id):

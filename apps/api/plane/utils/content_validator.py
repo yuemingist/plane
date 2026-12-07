@@ -4,11 +4,14 @@
 
 # Python imports
 import base64
-import nh3
-from plane.utils.exception_logger import log_exception
-from bs4 import BeautifulSoup
-from collections import defaultdict
 import logging
+import re
+from collections import defaultdict
+
+import nh3
+from bs4 import BeautifulSoup, Tag
+
+from plane.utils.exception_logger import log_exception
 
 logger = logging.getLogger("plane.api")
 
@@ -158,6 +161,85 @@ ATTRIBUTES = {
 
 SAFE_PROTOCOLS = {"http", "https", "mailto", "tel"}
 
+EMBED_REF_TAGS = frozenset({
+    "issue-embed",
+    "work-item-embed",
+    "page-embed",
+    "issue-embed-component",
+    "work-item-embed-component",
+    "page-embed-component",
+})
+DIRECT_MENTION_ENTITIES = frozenset({"issue", "page", "work-item", "work_item"})
+STRIPPED_REF_ATTRS = frozenset({
+    "data-ref-id",
+    "data-asset-id",
+    "data-entity-id",
+    "data-entity-identifier",
+    "data-url",
+})
+CLEAN_CONTENT_TAGS = (
+    set(getattr(nh3, "ALLOWED_CONTENT_TAGS", {"script", "style"}))
+    | {"iframe", "object", "embed", "noscript", "template", "svg"}
+    | set(EMBED_REF_TAGS)
+)
+CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+CSS_IMPORTANT_RE = re.compile(r"\s*!important\s*$", re.I)
+CSS_ZERO_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)%?$")
+CSS_ZERO_LEN_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)(?:[a-z%]+)?$")
+
+
+def is_hidden_style(style: str | None) -> bool:
+    """Return True if an inline style hides content via display, visibility, opacity, or font-size."""
+    if not style or not isinstance(style, str):
+        return False
+    cleaned = CSS_COMMENT_RE.sub("", style)
+    for declaration in cleaned.split(";"):
+        if ":" not in declaration:
+            continue
+        prop, val = declaration.split(":", 1)
+        prop = prop.strip().lower()
+        val = CSS_IMPORTANT_RE.sub("", val.strip()).strip().lower()
+        if prop == "display" and val == "none":
+            return True
+        if prop == "visibility" and val in ("hidden", "collapse"):
+            return True
+        if prop == "opacity" and CSS_ZERO_RE.fullmatch(val):
+            return True
+        if prop == "font-size" and CSS_ZERO_LEN_RE.fullmatch(val):
+            return True
+    return False
+
+
+def is_hidden_node(tag: Tag) -> bool:
+    """Return True if a tag hides its subtree via hidden, aria-hidden, or inline hiding styles."""
+    if tag.has_attr("hidden"):
+        return True
+    aria_hidden = tag.get("aria-hidden")
+    if isinstance(aria_hidden, str) and aria_hidden.strip().lower() == "true":
+        return True
+    return is_hidden_style(tag.get("style"))
+
+
+def _strip_hidden_and_ref_subtrees(html_content: str) -> str:
+    """Decompose hidden nodes and unallowed embed/reference subtrees before nh3 strips their markers."""
+    soup = BeautifulSoup(html_content, "html.parser")
+    removed = False
+    for tag in list(soup.find_all(True)):
+        if tag.parent is None:
+            continue
+        name = (tag.name or "").lower()
+        attr_keys = {k.lower() for k in tag.attrs}
+        entity_name = str(tag.get("entity_name") or "").strip().lower()
+        if (
+            is_hidden_node(tag)
+            or name in EMBED_REF_TAGS
+            or (name == "mention-component" and entity_name in DIRECT_MENTION_ENTITIES)
+            or bool(attr_keys & STRIPPED_REF_ATTRS)
+        ):
+            tag.decompose()
+            removed = True
+    return str(soup) if removed else html_content
+
 
 def _compute_html_sanitization_diff(before_html: str, after_html: str):
     """
@@ -221,9 +303,11 @@ def validate_html_content(html_content: str):
         return False, "HTML content exceeds maximum size limit (10MB)", None
 
     try:
+        precleaned_html = _strip_hidden_and_ref_subtrees(html_content)
         clean_html = nh3.clean(
-            html_content,
+            precleaned_html,
             tags=ALLOWED_TAGS,
+            clean_content_tags=CLEAN_CONTENT_TAGS,
             attributes=ATTRIBUTES,
             url_schemes=SAFE_PROTOCOLS,
         )

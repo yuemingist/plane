@@ -174,6 +174,11 @@ def test_0151_inbox_default_preference(workspace, create_user):
     with pytest.raises(ValidationError):
         pref.clean()
 
+    for bad_entity in ([], {}, 123, None):
+        pref.default_filters = {"entity": bad_entity}
+        with pytest.raises(ValidationError):
+            pref.clean()
+
 
 def test_0152_profile_input_preferences():
     user = _make_user("profile")

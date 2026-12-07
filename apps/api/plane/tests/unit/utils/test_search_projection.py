@@ -13,6 +13,7 @@ from plane.db.models import (
     SearchProjectionEntityType,
     SearchTextProjection,
 )
+from plane.utils.content_validator import validate_html_content
 from plane.utils.search_projection import (
     SEARCH_PROJECTION_VERSION,
     compute_html_sha256,
@@ -141,3 +142,65 @@ def test_sync_search_projection_for_page_issue_and_comment_matches_pg15_sha256(w
             safe_text="bad",
             source_sha256="0" * 64,
         )
+
+
+def test_extract_safe_text_strips_complex_hidden_styles_and_bare_urls():
+    html = """
+    <p>可见首段</p>
+    <div style="color: red; /*comment*/ display: none !important; font-size: 12px">HiddenDisplay</div>
+    <div style="margin: 4px; visibility: collapse">HiddenCollapse</div>
+    <div style="opacity: 0 !important">HiddenOpacity</div>
+    <span style="font-size: 0px">HiddenFontZero</span>
+    <p>访问 https://secret.example.com/a/b?t=1 或 //cdn.secret.local/x/y 或 www.private-site.org/path 结束</p>
+    <p>中文紧邻www.adjacent-url.com/secret/item 结束</p>
+    <p>中文路径 https://secret-cjk.example.com/机密文档 结束</p>
+    """
+    extracted = extract_safe_text(html)
+    assert extracted == "可见首段\n访问 或 或 结束\n中文紧邻 结束\n中文路径 结束"
+    for forbidden in (
+        "HiddenDisplay",
+        "HiddenCollapse",
+        "HiddenOpacity",
+        "HiddenFontZero",
+        "secret.example.com",
+        "cdn.secret.local",
+        "private-site.org",
+        "adjacent-url.com",
+        "secret-cjk.example.com",
+        "机密文档",
+    ):
+        assert forbidden not in extracted
+
+
+def test_write_to_projection_fail_closed_pipeline(workspace, create_user):
+    project = Project.objects.create(name="WriteProj", identifier="WRP", workspace=workspace)
+    raw_html = (
+        '<p>合法业务正文</p>'
+        '<span hidden>Secret Hidden</span>'
+        '<div style="color:red;display:none">Hidden2</div>'
+        '<issue-embed data-ref-id="11111111-1111-1111-1111-111111111111">Secret Issue</issue-embed>'
+        '<page-embed-component data-ref-id="22222222-2222-2222-2222-222222222222">'
+        "Secret Page</page-embed-component>"
+        '<mention-component id="1" entity_identifier="u1" entity_name="user_mention">@Alice</mention-component>'
+    )
+    ok, err, clean_html = validate_html_content(raw_html)
+    assert ok and err is None
+    for forbidden in ("Secret Hidden", "Hidden2", "Secret Issue", "Secret Page"):
+        assert forbidden not in clean_html
+
+    page = Page.objects.create(workspace=workspace, owned_by=create_user, name="SafePage", description_html=clean_html)
+    issue = Issue.objects.create(project=project, workspace=workspace, name="SafeIssue", description_html=clean_html)
+    comment = IssueComment.objects.create(
+        project=project, workspace=workspace, issue=issue, actor=create_user, comment_html=clean_html
+    )
+
+    for obj in (page, issue, comment):
+        proj = sync_search_projection(obj)
+        assert proj.safe_text == "合法业务正文"
+        for forbidden in ("Secret Hidden", "Hidden2", "Secret Issue", "Secret Page", "@Alice"):
+            assert forbidden not in proj.safe_text
+
+    # Also verify optional raw_html path keeps fingerprint aligned with persisted HTML
+    proj_raw = sync_search_projection(issue, raw_html=raw_html)
+    assert proj_raw.safe_text == "合法业务正文"
+    assert proj_raw.source_sha256 == compute_html_sha256(issue.description_html)

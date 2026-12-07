@@ -10,6 +10,7 @@ from django.db import transaction
 
 from plane.db.models import Issue, IssueComment, Page, SearchProjectionEntityType, SearchTextProjection
 from plane.db.models.search_projection import SEARCH_PROJECTION_VERSION
+from plane.utils.content_validator import STRIPPED_REF_ATTRS, is_hidden_node
 
 # Only native prose containers and inline formatting tags are traversed.
 # Reference nodes, mentions, links, media, hidden blocks, and unknown tags are dropped as whole subtrees.
@@ -77,18 +78,18 @@ ALLOWED_DATA_TYPES = frozenset({
     "tablecell",
     "tableheader",
 })
-SENSITIVE_ATTRS = frozenset({
-    "data-ref-id",
-    "data-asset-id",
-    "data-entity-id",
-    "data-entity-identifier",
+SENSITIVE_ATTRS = STRIPPED_REF_ATTRS | frozenset({
     "entity_identifier",
-    "data-url",
     "href",
     "src",
 })
-HIDDEN_STYLE_RE = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:;|$)", re.I)
-RAW_URL_RE = re.compile(r"(?i)\b(?:https?|ftp|file|data|javascript):[^\s<>\"']+")
+RAW_URL_RE = re.compile(
+    r"(?i)"
+    r"(?:(?:https?|ftp|file)://[^\s<>\"']+"
+    r"|(?<![A-Za-z0-9_])(?:data|javascript):[^\s<>\"']+"
+    r"|(?<![:A-Za-z0-9_/])//(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s<>\"']*)?"
+    r"|(?<![A-Za-z0-9_.-])www\.(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s<>\"']*)?)"
+)
 HORIZONTAL_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 
 
@@ -98,13 +99,7 @@ def compute_html_sha256(html: str | None) -> str:
 
 
 def _is_hidden_or_sensitive(tag: Tag) -> bool:
-    if tag.has_attr("hidden"):
-        return True
-    aria_hidden = tag.get("aria-hidden")
-    if isinstance(aria_hidden, str) and aria_hidden.strip().lower() == "true":
-        return True
-    style = tag.get("style")
-    if isinstance(style, str) and HIDDEN_STYLE_RE.search(style):
+    if is_hidden_node(tag):
         return True
     attr_keys = {k.lower() for k in tag.attrs}
     if attr_keys & SENSITIVE_ATTRS:
@@ -171,13 +166,18 @@ def _target_spec(instance):
     raise TypeError(f"Unsupported projection target: {type(instance).__name__}")
 
 
-def sync_search_projection(instance, *, force: bool = False) -> SearchTextProjection:
+def sync_search_projection(
+    instance,
+    *,
+    raw_html: str | None = None,
+    force: bool = False,
+) -> SearchTextProjection:
     """Idempotently compute and persist the safe search projection for a Page, Issue, or IssueComment."""
     entity_type, fk_field, html = _target_spec(instance)
     source_sha256 = compute_html_sha256(html)
     lookup = {fk_field: instance}
 
-    if not force:
+    if not force and raw_html is None:
         existing = SearchTextProjection.objects.filter(**lookup).first()
         if (
             existing is not None
@@ -188,7 +188,7 @@ def sync_search_projection(instance, *, force: bool = False) -> SearchTextProjec
         ):
             return existing
 
-    safe_text = extract_safe_text(html)
+    safe_text = extract_safe_text(html if raw_html is None else raw_html)
     with transaction.atomic():
         projection, _ = SearchTextProjection.objects.update_or_create(
             **lookup,

@@ -162,3 +162,32 @@ def test_cross_project_acl_rejects_inactive_bot_or_removed_memberships(workspace
     # Backwards-compatible single-project wrapper still functions
     author_membership = project_membership(author, workspace.slug, project.id)
     assert set(visible_project_issues(author_membership).values_list("id", flat=True)) == {issue.id}
+
+
+@pytest.mark.parametrize("stale_project_role", [15, 20])
+def test_workspace_guest_cap_overrides_stale_higher_project_role(workspace, stale_project_role):
+    project = Project.objects.create(
+        name="Capped", identifier="CAP", workspace=workspace, guest_view_all_features=False
+    )
+    author = _make_user("cap_author")
+    WorkspaceMember.objects.create(workspace=workspace, member=author, role=15)
+    ProjectMember.objects.create(project=project, member=author, workspace=workspace, role=15)
+
+    downgraded = _make_user("cap_guest")
+    WorkspaceMember.objects.create(workspace=workspace, member=downgraded, role=5)
+    ProjectMember.objects.create(project=project, member=downgraded, workspace=workspace, role=stale_project_role)
+
+    own_issue = _make_issue(project, "Own under cap", creator=downgraded)
+    foreign_issue = _make_issue(project, "Foreign under cap", creator=author)
+    IssueAssignee.objects.create(issue=foreign_issue, assignee=downgraded, project=project, workspace=workspace)
+
+    # Workspace Guest cannot bypass via stale ProjectMember Member/Admin role or assignment
+    assert set(accessible_issues(downgraded, slug=workspace.slug).values_list("id", flat=True)) == {own_issue.id}
+
+    # With guest_view_all_features=True, treated as Guest with view-all enabled
+    project.guest_view_all_features = True
+    project.save(update_fields=["guest_view_all_features"])
+    assert set(accessible_issues(downgraded, slug=workspace.slug).values_list("id", flat=True)) == {
+        own_issue.id,
+        foreign_issue.id,
+    }

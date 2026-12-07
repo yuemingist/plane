@@ -141,3 +141,42 @@ def test_valid_intake_issue_notifications_remain_visible_under_acl(workspace, cr
     pm.is_active = False
     pm.save(update_fields=["is_active"])
     assert client.get(endpoint).data == []
+
+
+@pytest.mark.parametrize("stale_project_role", [15, 20])
+def test_workspace_guest_downgrade_caps_issue_notifications_despite_stale_project_role(
+    workspace, create_user, stale_project_role
+):
+    project = Project.objects.create(
+        name="Cap Notice", identifier="CN", workspace=workspace, guest_view_all_features=False
+    )
+    ProjectMember.objects.create(project=project, member=create_user, workspace=workspace, role=20)
+
+    receiver = _make_user("ws_guest_cap")
+    ws_member = WorkspaceMember.objects.create(workspace=workspace, member=receiver, role=15)
+    ProjectMember.objects.create(project=project, member=receiver, workspace=workspace, role=stale_project_role)
+
+    foreign_issue = Issue(project=project, workspace=workspace, name="Foreign cap")
+    foreign_issue.save(created_by_id=create_user.id)
+    own_issue = Issue(project=project, workspace=workspace, name="Own cap")
+    own_issue.save(created_by_id=receiver.id)
+
+    n_foreign = _create_issue_notification(workspace, project, foreign_issue, receiver, create_user, "Foreign")
+    n_own = _create_issue_notification(workspace, project, own_issue, receiver, create_user, "Own")
+
+    client = _client_for(receiver)
+    endpoint = f"/api/workspaces/{workspace.slug}/users/notifications/"
+    assert {str(row["id"]) for row in client.get(endpoint).data} == {str(n_foreign.id), str(n_own.id)}
+
+    # Workspace role downgraded to Guest (5) while ProjectMember still has 15/20
+    ws_member.role = 5
+    ws_member.save(update_fields=["role"])
+
+    assert {str(row["id"]) for row in client.get(endpoint).data} == {str(n_own.id)}
+    assert client.get(endpoint + f"{n_foreign.id}/").status_code == status.HTTP_404_NOT_FOUND
+    assert client.get(endpoint + "unread/").data["total_unread_notifications_count"] == 1
+
+    # When project allows guest_view_all_features=True, Guest sees both notifications
+    project.guest_view_all_features = True
+    project.save(update_fields=["guest_view_all_features"])
+    assert {str(row["id"]) for row in client.get(endpoint).data} == {str(n_foreign.id), str(n_own.id)}

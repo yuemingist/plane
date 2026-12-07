@@ -200,7 +200,9 @@ def validate_inbox_filters(filters):
         for key, val in filter_type.items():
             if type(val) is not bool:
                 raise ValidationError({"default_filters": f"Type filter '{key}' must be a boolean."})
-    if "entity" in filters and filters["entity"] not in INBOX_ALLOWED_ENTITIES:
+    if "entity" in filters and (
+        not isinstance(filters["entity"], str) or filters["entity"] not in INBOX_ALLOWED_ENTITIES
+    ):
         raise ValidationError({"default_filters": "Invalid entity filter."})
     for bool_key in ("snoozed", "archived"):
         if bool_key in filters and type(filters[bool_key]) is not bool:
