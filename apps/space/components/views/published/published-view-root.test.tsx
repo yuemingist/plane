@@ -1,0 +1,412 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PublishedViewRoot } from "@/components/views/published";
+
+const setThemeMock = vi.fn();
+
+vi.mock("next-themes", () => ({
+  useTheme: () => ({
+    resolvedTheme: "light",
+    setTheme: setThemeMock,
+  }),
+}));
+
+vi.mock("@plane/i18n", () => ({
+  LANGUAGE_STORAGE_KEY: "userLanguage",
+  useTranslation: () => ({
+    t: (key: string) => key,
+    currentLocale: "en",
+    changeLanguage: vi.fn(),
+    languages: [],
+  }),
+}));
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const DEFAULT_META = {
+  name: "Q4 Release Snapshot",
+  project_identifier: "REL",
+  filters: {
+    priority: ["high"],
+    assignees: ["secret-assignee-uuid"],
+  },
+  rich_filters: { state_group__exact: "started" },
+  filters_redacted: true,
+  display_filters: {
+    layout: "list",
+    group_by: null,
+    order_by: "sequence_id",
+    sub_issue: true,
+  },
+  display_properties: {
+    key: true,
+    state: true,
+    priority: true,
+    start_date: true,
+    due_date: true,
+  },
+  published_at: "2026-12-07T08:30:00Z",
+  read_only: true,
+};
+
+const PAGE_1_ITEMS = [
+  {
+    id: "uuid-secret-1",
+    name: "Release <script>alert(1)</script> checklist",
+    sequence_id: 101,
+    priority: "high",
+    state_group: "started",
+    start_date: "2026-12-01",
+    target_date: "2026-12-12",
+    assignees: [{ display_name: "Private Assignee", email: "private@example.com" }],
+    description_html: "<p>Internal secret description</p>",
+    attachments: [{ name: "secret-attachment.pdf" }],
+    comments: [{ comment_html: "Internal comment text" }],
+  },
+  {
+    id: "uuid-secret-2",
+    name: "Verify rollback plan",
+    sequence_id: 102,
+    priority: "urgent",
+    state_group: "completed",
+    start_date: null,
+    target_date: null,
+  },
+];
+
+describe("PublishedViewRoot", () => {
+  beforeEach(() => {
+    setThemeMock.mockClear();
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("only calls public view meta and issues endpoints with credentials: omit and renders strict allowlist fields", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/public/anchor/anchor-1/view/meta/")) {
+        return jsonResponse(DEFAULT_META);
+      }
+      if (url.includes("/api/public/anchor/anchor-1/view/issues/?per_page=50")) {
+        return jsonResponse({
+          next_cursor: "cursor-page-2",
+          next_page_results: true,
+          total_results: 3,
+          results: PAGE_1_ITEMS,
+        });
+      }
+      throw new Error(`Unexpected network call: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(<PublishedViewRoot anchor="anchor-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-title").textContent).toBe("Q4 Release Snapshot");
+    });
+
+    // Only the two snapshot endpoints are called
+    const calledUrls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(calledUrls).toHaveLength(2);
+    expect(calledUrls.every((u) => u.includes("/view/meta/") || u.includes("/view/issues/"))).toBe(true);
+    expect(calledUrls.some((u) => u.includes("/settings/") || u.includes("/members/") || u.endsWith("/issues/"))).toBe(
+      false
+    );
+    for (const [, init] of fetchMock.mock.calls) {
+      expect((init as RequestInit | undefined)?.credentials).toBe("omit");
+    }
+
+    // Header & redaction notice
+    expect(screen.getByTestId("published-view-project-identifier").textContent).toBe("REL");
+    expect(screen.getByTestId("published-view-readonly-badge")).toBeTruthy();
+    expect(screen.getByTestId("published-view-published-at")).toBeTruthy();
+    expect(screen.getByTestId("published-view-redacted-banner")).toBeTruthy();
+
+    // Minimal fields rendered as plain text (non-clickable)
+    expect(screen.getByText("REL-101")).toBeTruthy();
+    expect(screen.getByText("Release <script>alert(1)</script> checklist")).toBeTruthy();
+    expect(screen.getByText("REL-102")).toBeTruthy();
+    expect(container.querySelectorAll("a").length).toBe(0);
+
+    // Sensitive fields and internal UUIDs must never appear anywhere in DOM
+    const domHtml = container.innerHTML;
+    expect(domHtml).not.toContain("uuid-secret-1");
+    expect(domHtml).not.toContain("uuid-secret-2");
+    expect(domHtml).not.toContain("secret-assignee-uuid");
+    expect(domHtml).not.toContain("Private Assignee");
+    expect(domHtml).not.toContain("private@example.com");
+    expect(domHtml).not.toContain("Internal secret description");
+    expect(domHtml).not.toContain("secret-attachment.pdf");
+    expect(domHtml).not.toContain("Internal comment text");
+
+    // Theme toggle works locally
+    fireEvent.click(screen.getByTestId("published-view-theme-toggle"));
+    expect(setThemeMock).toHaveBeenCalledWith("dark");
+  });
+
+  it("paginates strictly by next_page_results and ignores non-empty next_cursor when next_page_results is false", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/view/meta/")) {
+        return jsonResponse({ ...DEFAULT_META, filters_redacted: false });
+      }
+      if (url.endsWith("/view/issues/?per_page=50")) {
+        return jsonResponse({
+          next_cursor: "cursor-2",
+          next_page_results: true,
+          total_results: 3,
+          results: PAGE_1_ITEMS,
+        });
+      }
+      if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-2")) {
+        return jsonResponse({
+          // Backend paginator can still include a cursor string even on the final page
+          next_cursor: "stale-cursor-string",
+          next_page_results: false,
+          total_results: 3,
+          results: [
+            PAGE_1_ITEMS[1], // duplicate should be deduplicated
+            {
+              id: "uuid-secret-3",
+              name: "Final milestone item",
+              sequence_id: 103,
+              priority: "low",
+              state_group: "unstarted",
+              start_date: null,
+              target_date: null,
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<PublishedViewRoot anchor="anchor-page" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-load-more")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("published-view-redacted-banner")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("published-view-load-more"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Final milestone item")).toBeTruthy();
+    });
+
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(3);
+    expect(screen.queryByTestId("published-view-load-more")).toBeNull();
+  });
+
+  it("filters loaded snapshot items locally by keyword, state group, and priority and supports reset", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+        return jsonResponse({
+          next_cursor: "c2",
+          next_page_results: true,
+          total_results: 10,
+          results: PAGE_1_ITEMS,
+        });
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-filter" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+    });
+
+    // Scope hint is visible when more pages exist
+    expect(screen.getByTestId("published-view-filter-scope-hint").textContent).toContain(
+      "Filters apply to loaded items"
+    );
+
+    // Search by identifier key
+    fireEvent.change(screen.getByTestId("published-view-search-input"), { target: { value: "REL-102" } });
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(1);
+    expect(screen.getByText("Verify rollback plan")).toBeTruthy();
+
+    // Combine with state group that yields zero matches
+    fireEvent.change(screen.getByTestId("published-view-state-filter"), { target: { value: "backlog" } });
+    expect(screen.getByTestId("published-view-empty-filter")).toBeTruthy();
+
+    // Clear filters from empty-filter state
+    fireEvent.click(screen.getByTestId("published-view-clear-filters-btn"));
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+
+    // Filter by priority
+    fireEvent.change(screen.getByTestId("published-view-priority-filter"), { target: { value: "high" } });
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("published-view-reset-filters"));
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+  });
+
+  it("clears previously loaded snapshot immediately when loadMore or focus revalidation returns 404", async () => {
+    let revoked = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (revoked) {
+          return jsonResponse({ detail: "Not found" }, 404);
+        }
+        if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+        return jsonResponse({
+          next_cursor: "cursor-next",
+          next_page_results: true,
+          total_results: 4,
+          results: PAGE_1_ITEMS,
+        });
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-revoke" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Verify rollback plan")).toBeTruthy();
+    });
+
+    // Admin revokes publication before guest clicks Load more
+    revoked = true;
+    fireEvent.click(screen.getByTestId("published-view-load-more"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-not-found")).toBeTruthy();
+    });
+
+    expect(screen.queryByText("Verify rollback plan")).toBeNull();
+    expect(screen.queryByTestId("published-view-title")).toBeNull();
+  });
+
+  it("clears snapshot immediately on focus revalidation 404 and when switching anchors", async () => {
+    let anchor1Revoked = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/anchor/anchor-1/")) {
+          if (anchor1Revoked) return jsonResponse({ detail: "Not found" }, 404);
+          if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+          return jsonResponse({
+            next_cursor: null,
+            next_page_results: false,
+            total_results: 2,
+            results: PAGE_1_ITEMS,
+          });
+        }
+        if (url.includes("/anchor/anchor-2/")) {
+          return jsonResponse({ detail: "Not found" }, 404);
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    const { rerender } = render(<PublishedViewRoot anchor="anchor-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Q4 Release Snapshot")).toBeTruthy();
+    });
+
+    // Focus revalidation detects revocation
+    anchor1Revoked = true;
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-not-found")).toBeTruthy();
+    });
+    expect(screen.queryByText("Q4 Release Snapshot")).toBeNull();
+
+    // Switching to another invalid anchor keeps clean 404 state without stale data
+    rerender(<PublishedViewRoot anchor="anchor-2" />);
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-not-found")).toBeTruthy();
+    });
+    expect(screen.queryByText("Q4 Release Snapshot")).toBeNull();
+  });
+
+  it("renders empty snapshot state for 0 items and supports retry on server errors", async () => {
+    let failInitial = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (failInitial) {
+          return jsonResponse({ detail: "Upstream error" }, 503);
+        }
+        if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+        return jsonResponse({
+          next_cursor: null,
+          next_page_results: false,
+          total_results: 0,
+          results: [],
+        });
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-empty" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-error")).toBeTruthy();
+    });
+
+    failInitial = false;
+    fireEvent.click(screen.getByTestId("published-view-retry-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-empty-snapshot")).toBeTruthy();
+    });
+  });
+
+  it("renders Chinese UI strings when browser navigator.language is zh-CN", async () => {
+    const originalLanguage = navigator.language;
+    const originalLanguages = navigator.languages;
+    Object.defineProperty(navigator, "language", { value: "zh-CN", configurable: true });
+    Object.defineProperty(navigator, "languages", { value: ["zh-CN"], configurable: true });
+
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith("/view/meta/")) return jsonResponse(DEFAULT_META);
+          return jsonResponse({
+            next_cursor: "c2",
+            next_page_results: true,
+            total_results: 3,
+            results: PAGE_1_ITEMS,
+          });
+        })
+      );
+
+      render(<PublishedViewRoot anchor="anchor-zh" />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId("published-view-readonly-badge").textContent).toContain("只读快照");
+      });
+
+      expect(screen.getByTestId("published-view-redacted-banner").textContent).toContain("部分内部筛选条件已隐去");
+      expect(screen.getByTestId("published-view-load-more").textContent).toContain("加载更多");
+    } finally {
+      Object.defineProperty(navigator, "language", { value: originalLanguage, configurable: true });
+      Object.defineProperty(navigator, "languages", { value: originalLanguages, configurable: true });
+    }
+  });
+});
