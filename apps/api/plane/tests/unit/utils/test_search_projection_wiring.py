@@ -5,6 +5,7 @@
 import base64
 from datetime import timedelta
 from io import StringIO
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -26,8 +27,10 @@ from plane.db.models import (
     IssueComment,
     LiveNodeRegistration,
     Page,
+    PageAccessChange,
     PageAccessFence,
     PageLiveSession,
+    PageVersion,
     Project,
     ProjectMember,
     ProjectPage,
@@ -36,8 +39,9 @@ from plane.db.models import (
     State,
     StateGroup,
 )
+from plane.utils.page_access_fence import apply_intent
 from plane.utils.page_document_schema import inspect_page_document
-from plane.utils.search_projection import compute_html_sha256, sync_search_projection
+from plane.utils.search_projection import compute_html_sha256, is_page_v2_projection_safe
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 
@@ -201,6 +205,119 @@ def test_live_v2_commit_syncs_trusted_search_projection(workspace, create_user, 
     assert "Work item reference" not in proj.safe_text
     assert proj.source_sha256 == compute_html_sha256(page.description_html)
 
+    # Negative check: even for schema_version == 2 commit, if projection check fails it fails closed
+    with patch("plane.app.views.page.protocol.is_persisted_html_projection_safe", return_value=False):
+        res_fail = InternalPageLiveEndpoint().commit(
+            node,
+            page.id,
+            {
+                "session_handle": str(session.pk),
+                "epoch": "1",
+                "base_revision": str(page.content_revision),
+                "update_id": str(uuid4()),
+                "schema_version": 2,
+                "description_binary": base64.b64encode(uuid4().bytes).decode(),
+                "description_json": doc,
+                "description_html": html,
+                "title": "Live Page FailClosed",
+            },
+        )
+        assert res_fail.status_code == 200
+    proj.refresh_from_db()
+    assert proj.safe_text == ""
+
+
+def test_version_restore_enforces_strict_v2_safety_and_fails_closed(workspace, create_user):
+    project = Project.objects.create(name="RestoreProj", identifier="RST", workspace=workspace)
+    ProjectMember.objects.create(project=project, member=create_user, workspace=workspace, role=ROLE.ADMIN.value)
+    page = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Restore Target",
+        content_schema_version=2,
+        description_html="<p>初始</p>",
+    )
+    ProjectPage.objects.create(workspace=workspace, project=project, page=page)
+
+    valid_doc = {
+        "type": "doc",
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": "有效版本恢复正文"}]}],
+    }
+    valid_html, _, _ = inspect_page_document(valid_doc, "<p>有效版本恢复正文</p>", 2)
+    valid_ver = PageVersion.objects.create(
+        workspace=workspace,
+        page=page,
+        owned_by=create_user,
+        last_saved_at=timezone.now(),
+        title="Restore Valid",
+        description_binary=b"bin-valid",
+        description_json=valid_doc,
+        description_html=valid_html,
+        schema_version=2,
+    )
+    op_valid = PageAccessChange.objects.create(
+        workspace=workspace,
+        initiated_by=create_user,
+        epoch=1,
+        kind="version_restore",
+        intent={"page_id": str(page.id), "version_id": str(valid_ver.id)},
+        expected_boot_ids=[],
+    )
+    apply_intent(op_valid)
+    PageAccessChange.objects.filter(pk=op_valid.pk).update(applied_at=timezone.now())
+    proj = SearchTextProjection.objects.get(page=page)
+    assert proj.safe_text == "有效版本恢复正文"
+
+    # Tampered v2 snapshot where description_json passes inspect_body()
+    # but HTML contains untrusted legacy embed/mention -> fail-closed
+    spoofed_ver = PageVersion.objects.create(
+        workspace=workspace,
+        page=page,
+        owned_by=create_user,
+        last_saved_at=timezone.now(),
+        title="Restore Spoofed",
+        description_binary=b"bin-spoof",
+        description_json=valid_doc,
+        description_html='<p>伪造v2快照正文</p><mention-component entity_name="issue">SecretRef</mention-component>',
+        schema_version=2,
+    )
+    op_spoof = PageAccessChange.objects.create(
+        workspace=workspace,
+        initiated_by=create_user,
+        epoch=2,
+        kind="version_restore",
+        intent={"page_id": str(page.id), "version_id": str(spoofed_ver.id)},
+        expected_boot_ids=[],
+    )
+    apply_intent(op_spoof)
+    PageAccessChange.objects.filter(pk=op_spoof.pk).update(applied_at=timezone.now())
+    proj.refresh_from_db()
+    assert proj.safe_text == ""
+
+    # Legacy v1 snapshot restore also fails closed
+    v1_ver = PageVersion.objects.create(
+        workspace=workspace,
+        page=page,
+        owned_by=create_user,
+        last_saved_at=timezone.now(),
+        title="Restore V1",
+        description_binary=b"bin-v1",
+        description_json=valid_doc,
+        description_html="<p>历史v1正文</p>",
+        schema_version=1,
+    )
+    op_v1 = PageAccessChange.objects.create(
+        workspace=workspace,
+        initiated_by=create_user,
+        epoch=3,
+        kind="version_restore",
+        intent={"page_id": str(page.id), "version_id": str(v1_ver.id)},
+        expected_boot_ids=[],
+    )
+    apply_intent(op_v1)
+    proj.refresh_from_db()
+    assert proj.safe_text == ""
+
 
 def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(workspace, create_user):
     project = Project.objects.create(name="BackfillProj", identifier="BKF", workspace=workspace)
@@ -236,7 +353,7 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
         content_schema_version=1,
     )
 
-    # Clean v2 Page created via inspect_page_document
+    # Clean v2 Page with verified description_json + description_html
     ref_id = str(uuid4())
     doc = {
         "type": "doc",
@@ -254,29 +371,66 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
         workspace=workspace,
         owned_by=create_user,
         name="V2 Page",
+        description_json=doc,
         description_html=cleaned_html,
         content_schema_version=2,
     )
 
-    # First bounded run (max_batches=1, batch_size=1) only processes 1 row per entity
-    out1 = StringIO()
+    # Negative historical v2 Pages that pass weak checks but stay fail-closed even with --trust-page-v2
+    spoofed_v2_empty_json = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Empty JSON",
+        description_json={},
+        description_html="<p>看似无害的旧HTML</p>",
+        content_schema_version=2,
+    )
+    spoofed_v2_mention = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Mention",
+        description_json={
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "看似无害"}]}],
+        },
+        description_html='<p>看似无害</p><mention-component entity_name="issue">SecretMention</mention-component>',
+        content_schema_version=2,
+    )
+    spoofed_v2_legacy_tag = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Legacy Tag",
+        description_json={
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "带旧标签"}]}],
+        },
+        description_html="<p>带旧标签</p><issue-embed>SecretEmbed</issue-embed>",
+        content_schema_version=2,
+    )
+    assert is_page_v2_projection_safe(doc, cleaned_html) is True
+    assert is_page_v2_projection_safe({}, "<p>看似无害的旧HTML</p>") is False
+    assert is_page_v2_projection_safe(spoofed_v2_mention.description_json, spoofed_v2_mention.description_html) is False
+    assert (
+        is_page_v2_projection_safe(spoofed_v2_legacy_tag.description_json, spoofed_v2_legacy_tag.description_html)
+        is False
+    )
+
+    # Default run (no flags): fail-closed by default for ALL historical rows INCLUDING clean v2_page
     call_command(
         "backfill_search_projections",
         batch_size=1,
         max_batches=1,
         workspace_slug=workspace.slug,
-        stdout=out1,
+        stdout=StringIO(),
     )
-    # Run full backfill to finish remaining rows
-    out2 = StringIO()
     call_command(
         "backfill_search_projections",
-        batch_size=2,
+        batch_size=3,
         workspace_slug=workspace.slug,
-        stdout=out2,
+        stdout=StringIO(),
     )
 
-    # Trusted issue preserved
+    # Trusted issue created at write-time is preserved
     assert SearchTextProjection.objects.get(issue=trusted_issue).safe_text == "保留已同步正文"
     # Legacy rows fail-closed (safe_text == "")
     legacy_issue_proj = SearchTextProjection.objects.get(issue=legacy_issue)
@@ -284,46 +438,44 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
     assert legacy_issue_proj.source_sha256 == compute_html_sha256(legacy_issue.description_html)
     assert SearchTextProjection.objects.get(issue_comment=legacy_comment).safe_text == ""
     assert SearchTextProjection.objects.get(page=legacy_page).safe_text == ""
+    # Historical v2 page ALSO defaults to fail-closed (safe_text == "") without --trust-page-v2
+    assert SearchTextProjection.objects.get(page=v2_page).safe_text == ""
 
-    # Clean v2 page projected with trusted=True
-    v2_proj = SearchTextProjection.objects.get(page=v2_page)
-    assert v2_proj.entity_type == SearchProjectionEntityType.PAGE.value
-    assert v2_proj.safe_text == "新版文档安全正文"
-
-    # Re-running backfill is a complete no-op (skipped all)
-    out3 = StringIO()
+    # Re-running default backfill is a complete no-op
+    out_noop = StringIO()
     call_command(
         "backfill_search_projections",
         batch_size=50,
         workspace_slug=workspace.slug,
-        stdout=out3,
+        stdout=out_noop,
     )
-    assert "synced=0" in out3.getvalue()
+    assert "synced=0" in out_noop.getvalue()
 
-    # Mutating legacy_issue HTML makes existing projection stale; re-running updates sha256 with trusted=False
-    Issue.objects.filter(pk=legacy_issue.pk).update(description_html="<p>新旧变更</p>")
-    legacy_issue.refresh_from_db()
-    out4 = StringIO()
-    call_command(
-        "backfill_search_projections",
-        entity="issue",
-        workspace_slug=workspace.slug,
-        stdout=out4,
-    )
-    legacy_issue_proj.refresh_from_db()
-    assert legacy_issue_proj.safe_text == ""
-    assert legacy_issue_proj.source_sha256 == compute_html_sha256("<p>新旧变更</p>")
-
-    # Passing --no-trust-page-v2 projects stale/new v2 pages with trusted=False
-    v2_proj.delete()
-    sync_search_projection(v2_page, trusted=False)
-    v2_proj = SearchTextProjection.objects.get(page=v2_page)
-    v2_proj.delete()
+    # Opt-in --trust-page-v2: ONLY strictly verified v2_page is indexed; spoofed/unverified v2 & v1 remain fail-closed
     call_command(
         "backfill_search_projections",
         entity="page",
         workspace_slug=workspace.slug,
-        no_trust_page_v2=True,
+        trust_page_v2=True,
         stdout=StringIO(),
     )
-    assert SearchTextProjection.objects.get(page=v2_page).safe_text == ""
+    v2_proj = SearchTextProjection.objects.get(page=v2_page)
+    assert v2_proj.entity_type == SearchProjectionEntityType.PAGE.value
+    assert v2_proj.safe_text == "新版文档安全正文"
+    assert SearchTextProjection.objects.get(page=legacy_page).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_empty_json).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_mention).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_legacy_tag).safe_text == ""
+
+    # Mutating legacy_issue HTML makes existing projection stale; re-running updates sha256 with trusted=False
+    Issue.objects.filter(pk=legacy_issue.pk).update(description_html="<p>新旧变更</p>")
+    legacy_issue.refresh_from_db()
+    call_command(
+        "backfill_search_projections",
+        entity="issue",
+        workspace_slug=workspace.slug,
+        stdout=StringIO(),
+    )
+    legacy_issue_proj.refresh_from_db()
+    assert legacy_issue_proj.safe_text == ""
+    assert legacy_issue_proj.source_sha256 == compute_html_sha256("<p>新旧变更</p>")

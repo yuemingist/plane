@@ -6,8 +6,12 @@ from django.core.management.base import BaseCommand, CommandError
 
 from plane.db.models import Issue, IssueComment, Page, SearchProjectionEntityType
 from plane.db.models.search_projection import SEARCH_PROJECTION_VERSION
-from plane.utils.page_document_schema import mask_legacy_references
-from plane.utils.search_projection import compute_html_sha256, sync_search_projection
+from plane.utils.search_projection import (
+    compute_html_sha256,
+    extract_safe_text,
+    is_page_v2_projection_safe,
+    sync_search_projection,
+)
 
 ENTITY_SPECS = (
     (SearchProjectionEntityType.PAGE.value, Page, "description_html"),
@@ -45,21 +49,23 @@ class Command(BaseCommand):
             help="Optional workspace slug to restrict backfill scope.",
         )
         parser.add_argument(
-            "--no-trust-page-v2",
+            "--trust-page-v2",
             action="store_true",
             default=False,
-            help="Project schema v2 pages with trusted=False instead of trusting clean v2 documents.",
+            help=(
+                "Opt-in: project schema v2 pages that strictly pass v2 document & HTML safety checks "
+                "with trusted=True (default is fail-closed for all historical rows)."
+            ),
         )
 
     @staticmethod
     def _is_trusted_backfill(entity_type: str, obj, *, trust_page_v2: bool) -> bool:
-        # Never trust unverified historical Issue/IssueComment or legacy v1 Page HTML.
+        # Fail-closed by default for all historical rows; never trust unverified Issue/Comment/v1 Page HTML.
         if entity_type != SearchProjectionEntityType.PAGE.value or not trust_page_v2:
             return False
         if obj.content_schema_version != 2:
             return False
-        html = obj.description_html or ""
-        return mask_legacy_references(html) == html
+        return is_page_v2_projection_safe(obj.description_json, obj.description_html)
 
     def _backfill_entity(
         self,
@@ -99,17 +105,27 @@ class Command(BaseCommand):
                 html = getattr(obj, html_field, None)
                 expected_sha = compute_html_sha256(html)
                 existing = getattr(obj, "search_projection", None)
-                if (
+                already_synced = (
                     existing is not None
                     and existing.entity_type == entity_type
                     and existing.workspace_id == obj.workspace_id
                     and existing.projection_version == SEARCH_PROJECTION_VERSION
                     and existing.source_sha256 == expected_sha
+                )
+                if already_synced and not (
+                    trust_page_v2
+                    and entity_type == SearchProjectionEntityType.PAGE.value
+                    and existing.safe_text == ""
+                    and bool(extract_safe_text(html))
                 ):
                     stats["skipped"] += 1
                     continue
 
                 trusted = self._is_trusted_backfill(entity_type, obj, trust_page_v2=trust_page_v2)
+                if already_synced and not trusted:
+                    stats["skipped"] += 1
+                    continue
+
                 sync_search_projection(obj, trusted=trusted, force=True)
                 stats["synced"] += 1
                 if trusted:
@@ -133,7 +149,7 @@ class Command(BaseCommand):
 
         target_entity = options["entity"]
         workspace_slug = options["workspace_slug"]
-        trust_page_v2 = not options["no_trust_page_v2"]
+        trust_page_v2 = bool(options["trust_page_v2"])
 
         totals = {"scanned": 0, "synced": 0, "skipped": 0, "trusted": 0, "untrusted": 0}
         for entity_type, model_cls, html_field in ENTITY_SPECS:

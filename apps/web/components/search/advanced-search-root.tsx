@@ -80,6 +80,9 @@ export const AdvancedSearchRoot = observer(function AdvancedSearchRoot({ workspa
   const requestSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevUrlRawQRef = useRef(urlRawQ);
+  const latestFilterRef = useRef({ urlQ, urlEntity, urlProjects, inputValue });
+  latestFilterRef.current = { urlQ, urlEntity, urlProjects, inputValue };
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current) {
@@ -90,14 +93,21 @@ export const AdvancedSearchRoot = observer(function AdvancedSearchRoot({ workspa
 
   useEffect(() => clearDebounceTimer, [clearDebounceTimer]);
 
-  // Sync local input when URL changes via navigation / browser back-forward.
+  // Sync local input only when q in URL changes (e.g. initial load, submit, Clear, browser back/forward),
+  // leaving in-flight typing intact when only entity/project filters change.
   useEffect(() => {
-    clearDebounceTimer();
-    setInputValue(urlRawQ);
+    if (prevUrlRawQRef.current !== urlRawQ) {
+      prevUrlRawQRef.current = urlRawQ;
+      clearDebounceTimer();
+      setInputValue(urlRawQ);
+    }
+  }, [urlRawQ, clearDebounceTimer]);
+
+  useEffect(() => {
     if (urlProjects.length > 0) {
       setIsFiltersOpen(true);
     }
-  }, [urlRawQ, urlProjectsKey, urlProjects.length, clearDebounceTimer]);
+  }, [urlProjectsKey, urlProjects.length]);
 
   const normalizedInput = normalizeSearchInput(inputValue);
   const isOverMaxLength = normalizedInput.length > MAX_SEARCH_QUERY_LENGTH;
@@ -106,15 +116,16 @@ export const AdvancedSearchRoot = observer(function AdvancedSearchRoot({ workspa
     (nextRawQ: string, options?: { replace?: boolean }) => {
       const nextNormalized = normalizeSearchInput(nextRawQ);
       if (nextNormalized.length > MAX_SEARCH_QUERY_LENGTH) return;
-      if (nextNormalized === urlQ) return;
+      const { urlQ: currentQ, urlEntity: currentEntity, urlProjects: currentProjects } = latestFilterRef.current;
+      if (nextNormalized === currentQ) return;
       const nextParams = buildSearchParams({
         q: nextNormalized,
-        entity: urlEntity,
-        projects: urlProjects,
+        entity: currentEntity,
+        projects: currentProjects,
       });
       setSearchParams(nextParams, { replace: options?.replace ?? true });
     },
-    [setSearchParams, urlEntity, urlProjects, urlQ]
+    [setSearchParams]
   );
 
   const handleInputChange = useCallback(
@@ -235,21 +246,33 @@ export const AdvancedSearchRoot = observer(function AdvancedSearchRoot({ workspa
     }
   };
 
+  const resolveQueryForFilterChange = () => {
+    const { inputValue: currentInput, urlQ: currentUrlQ } = latestFilterRef.current;
+    const normalizedCurrent = normalizeSearchInput(currentInput);
+    return normalizedCurrent.length <= MAX_SEARCH_QUERY_LENGTH ? normalizedCurrent : currentUrlQ;
+  };
+
   const handleSelectEntity = (nextEntity: TAdvancedSearchEntity) => {
-    if (nextEntity === urlEntity) return;
+    clearDebounceTimer();
+    const effectiveQ = resolveQueryForFilterChange();
+    const { urlEntity: currentEntity, urlQ: currentUrlQ, urlProjects: currentProjects } = latestFilterRef.current;
+    if (nextEntity === currentEntity && effectiveQ === currentUrlQ) return;
     const nextParams = buildSearchParams({
-      q: urlQ,
+      q: effectiveQ,
       entity: nextEntity,
-      projects: urlProjects,
+      projects: currentProjects,
     });
     setSearchParams(nextParams, { replace: false });
   };
 
   const handleProjectsChange = (selectedIds: string[] | null) => {
+    clearDebounceTimer();
+    const effectiveQ = resolveQueryForFilterChange();
+    const { urlEntity: currentEntity } = latestFilterRef.current;
     const nextProjects = selectedIds ?? [];
     const nextParams = buildSearchParams({
-      q: urlQ,
-      entity: urlEntity,
+      q: effectiveQ,
+      entity: currentEntity,
       projects: nextProjects,
     });
     setSearchParams(nextParams, { replace: false });
@@ -260,8 +283,10 @@ export const AdvancedSearchRoot = observer(function AdvancedSearchRoot({ workspa
   };
 
   const handleClearFilters = () => {
+    clearDebounceTimer();
+    const effectiveQ = resolveQueryForFilterChange();
     const nextParams = buildSearchParams({
-      q: urlQ,
+      q: effectiveQ,
       entity: "all",
       projects: [],
     });
@@ -269,20 +294,25 @@ export const AdvancedSearchRoot = observer(function AdvancedSearchRoot({ workspa
   };
 
   const handleClearProjectsOnly = () => {
+    clearDebounceTimer();
+    const effectiveQ = resolveQueryForFilterChange();
+    const { urlEntity: currentEntity } = latestFilterRef.current;
     const nextParams = buildSearchParams({
-      q: urlQ,
-      entity: urlEntity,
+      q: effectiveQ,
+      entity: currentEntity,
       projects: [],
     });
     setSearchParams(nextParams, { replace: false });
   };
 
   const handleClearInput = () => {
+    clearDebounceTimer();
+    const { urlEntity: currentEntity, urlProjects: currentProjects } = latestFilterRef.current;
     setInputValue("");
     const nextParams = buildSearchParams({
       q: "",
-      entity: urlEntity,
-      projects: urlProjects,
+      entity: currentEntity,
+      projects: currentProjects,
     });
     setSearchParams(nextParams, { replace: false });
   };

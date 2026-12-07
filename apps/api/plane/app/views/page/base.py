@@ -73,7 +73,7 @@ from plane.utils.page_access_fence import (
 from plane.utils.page_document_schema import mask_legacy_references
 from plane.utils.page_policy import accessible_page_links, accessible_pages
 from plane.utils.page_references import active_refs, explicit_links, readable_issues
-from plane.utils.search_projection import compute_html_sha256, extract_safe_text, sync_search_projection
+from plane.utils.search_projection import compute_html_sha256, sync_search_projection
 from plane.utils.wiki_tree import WikiConflict, lock_wiki_project
 
 
@@ -670,9 +670,7 @@ class PageDuplicateEndpoint(BaseAPIView):
             projection_version=SEARCH_PROJECTION_VERSION,
             source_sha256=compute_html_sha256(page.description_html),
         ).first()
-        trusted_copy = bool(
-            source_proj is not None and (source_proj.safe_text != "" or not extract_safe_text(page.description_html))
-        )
+        trusted_copy = bool(source_proj is not None and source_proj.safe_text != "")
 
         page.pk = None
         page.name = f"{page.name} (Copy)"

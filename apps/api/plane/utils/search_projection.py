@@ -353,3 +353,18 @@ def sync_serializer_search_projection(instance, *, raw_html: str | None) -> Sear
     _, _, persisted_html = _target_spec(instance)
     trusted = is_persisted_html_projection_safe(raw_html, persisted_html)
     return sync_search_projection(instance, trusted=trusted)
+
+
+def is_page_v2_projection_safe(body, html: str | None) -> bool:
+    """Verify schema-v2 Page JSON + HTML against Live v2 document & HTML safety policies."""
+    if not isinstance(body, dict) or not isinstance(html, str):
+        return False
+    from plane.utils.page_document_schema import inspect_page_document, mask_legacy_references
+
+    if mask_legacy_references(html) != html:
+        return False
+    try:
+        cleaned_html, _, _ = inspect_page_document(body, html, 2)
+    except Exception:
+        return False
+    return is_persisted_html_projection_safe(html, cleaned_html)

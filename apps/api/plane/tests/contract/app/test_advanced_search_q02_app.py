@@ -472,3 +472,45 @@ def test_advanced_search_cjk_ranking_fingerprint_and_cursor_binding(workspace, c
     assert len(all_returned_ids) == 5
     assert len(set(all_returned_ids)) == 5
     assert set(all_returned_ids) == {str(x.id) for x in same_rank_issues}
+
+
+def test_advanced_search_workspace_guest_caps_stale_project_member_role_on_cycle_and_module(workspace, create_user):
+    admin = create_user
+    ws_guest, guest_client = _make_user("wsguestcap")
+    WorkspaceMember.objects.create(workspace=workspace, member=ws_guest, role=ROLE.GUEST.value)
+
+    project = Project.objects.create(
+        name="CappedProj", identifier="CAP", workspace=workspace, guest_view_all_features=False
+    )
+    ProjectMember.objects.create(project=project, member=admin, workspace=workspace, role=ROLE.ADMIN.value)
+    # Stale elevated ADMIN role on ProjectMember while WorkspaceMember is downgraded to GUEST (5)
+    ProjectMember.objects.create(project=project, member=ws_guest, workspace=workspace, role=ROLE.ADMIN.value)
+
+    state = State.objects.create(project=project, workspace=workspace, name="Todo", group=StateGroup.UNSTARTED.value)
+    guest_issue = Issue(project=project, workspace=workspace, state=state, name="Guest Cap Own Issue")
+    guest_issue.save(created_by_id=ws_guest.id)
+    foreign_issue = Issue(project=project, workspace=workspace, state=state, name="Guest Cap Foreign Issue")
+    foreign_issue.save(created_by_id=admin.id)
+
+    cycle_own = Cycle.objects.create(
+        project=project, workspace=workspace, owned_by=admin, name="CapTest Cycle Own"
+    )
+    CycleIssue.objects.create(project=project, workspace=workspace, cycle=cycle_own, issue=guest_issue)
+
+    cycle_foreign = Cycle.objects.create(
+        project=project, workspace=workspace, owned_by=admin, name="CapTest Cycle Foreign"
+    )
+    CycleIssue.objects.create(project=project, workspace=workspace, cycle=cycle_foreign, issue=foreign_issue)
+
+    module_hidden = Module.objects.create(project=project, workspace=workspace, name="CapTest Module Hidden")
+
+    res_cycles = guest_client.get(_url(workspace.slug), {"q": "CapTest", "entity": "cycle"})
+    assert res_cycles.status_code == status.HTTP_200_OK
+    assert [r["id"] for r in res_cycles.data["results"]] == [str(cycle_own.id)]
+    assert res_cycles.data["counts"]["cycle"] == 1
+    assert res_cycles.data["counts"]["module"] == 0
+
+    res_modules = guest_client.get(_url(workspace.slug), {"q": "CapTest", "entity": "module"})
+    assert res_modules.status_code == status.HTTP_200_OK
+    assert res_modules.data["results"] == []
+    assert str(module_hidden.id) not in {r["id"] for r in res_modules.data["results"]}

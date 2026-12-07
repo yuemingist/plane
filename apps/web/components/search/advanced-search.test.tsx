@@ -468,4 +468,73 @@ describe("Q02 Advanced Search & Power K integration", () => {
     expect(mockTogglePowerKModal).toHaveBeenCalledWith(false);
     expect(mockPush).toHaveBeenCalledWith("/team-alpha/search?q=%E8%B0%83%E7%A0%94&projects=proj-1");
   });
+
+  it("cancels pending debounce and preserves newly selected entity & project filters without stale overwrites", async () => {
+    vi.useFakeTimers();
+    mockSearchWorkspaceResults.mockResolvedValue(makeResponse({ query: "新词", entity: "page" }));
+
+    render(
+      <MemoryRouter initialEntries={["/team-alpha/search?q=%E6%97%A7%E8%AF%8D&entity=all&projects=proj-1"]}>
+        <Routes>
+          <Route
+            path="/:workspaceSlug/search"
+            element={
+              <>
+                <LocationEcho />
+                <AdvancedSearchRoot workspaceSlug="team-alpha" />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const input = screen.getByLabelText("搜索") as HTMLInputElement;
+    // 1. User types new keyword (debounce timer pending), then immediately clicks "page" entity chip before 300ms
+    fireEvent.change(input, { target: { value: "新词" } });
+    fireEvent.click(screen.getByTestId("search-entity-chip-page"));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId("current-location").textContent).toBe(
+      "/team-alpha/search?q=%E6%96%B0%E8%AF%8D&entity=page&projects=proj-1"
+    );
+
+    // Advancing past 300ms must NOT allow any pending timer to overwrite entity=page back to entity=all
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+
+    expect(screen.getByTestId("current-location").textContent).toBe(
+      "/team-alpha/search?q=%E6%96%B0%E8%AF%8D&entity=page&projects=proj-1"
+    );
+    expect(mockSearchWorkspaceResults).toHaveBeenLastCalledWith(
+      "team-alpha",
+      { q: "新词", entity: "page", projects: "proj-1" },
+      expect.any(AbortSignal)
+    );
+
+    // 2. User types another keyword (debounce pending) and immediately clears project filters before 300ms
+    fireEvent.change(input, { target: { value: "迭代" } });
+    fireEvent.click(screen.getByRole("button", { name: "清除" }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+
+    expect(screen.getByTestId("current-location").textContent).toBe(
+      "/team-alpha/search?q=%E8%BF%AD%E4%BB%A3&entity=page"
+    );
+    expect(mockSearchWorkspaceResults).toHaveBeenLastCalledWith(
+      "team-alpha",
+      { q: "迭代", entity: "page" },
+      expect.any(AbortSignal)
+    );
+  });
 });

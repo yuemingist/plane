@@ -382,20 +382,22 @@ class AdvancedSearchEndpoint(BaseAPIView):
         return base_qs.filter(Exists(body_qs)).annotate(rank=Value(RANK_BODY, output_field=IntegerField())), valid_proj
 
     def _cycle_queryset(self, user, workspace, project_ids, normalized_q: str, tokens: list[str]):
-        members = active_issue_project_members(
+        non_guest_members = active_issue_project_members(
+            user,
+            workspace_id=workspace.id,
+            project_ids=project_ids,
+            roles=(ROLE.ADMIN.value, ROLE.MEMBER.value),
+        ).filter(
+            project_id=OuterRef("project_id"),
+            workspace_id=OuterRef("workspace_id"),
+        )
+        all_members = active_issue_project_members(
             user,
             workspace_id=workspace.id,
             project_ids=project_ids,
         ).filter(
             project_id=OuterRef("project_id"),
             workspace_id=OuterRef("workspace_id"),
-        )
-        non_guest_or_all = members.filter(
-            Q(role__in=(ROLE.ADMIN.value, ROLE.MEMBER.value)) | Q(project__guest_view_all_features=True)
-        )
-        restricted_guest = members.filter(
-            role=ROLE.GUEST.value,
-            project__guest_view_all_features=False,
         )
         guest_cycle_issues = CycleIssue.objects.using("default").filter(
             cycle_id=OuterRef("pk"),
@@ -414,7 +416,11 @@ class AdvancedSearchEndpoint(BaseAPIView):
         )
         if project_ids is not None:
             base_qs = base_qs.filter(project_id__in=project_ids)
-        base_qs = base_qs.filter(Exists(non_guest_or_all) | (Exists(restricted_guest) & Exists(guest_cycle_issues)))
+        base_qs = base_qs.filter(
+            Exists(non_guest_members)
+            | Exists(all_members.filter(project__guest_view_all_features=True))
+            | (Exists(all_members.filter(project__guest_view_all_features=False)) & Exists(guest_cycle_issues))
+        )
         match_q = Q()
         for tok in tokens:
             match_q &= Q(name__icontains=tok)
