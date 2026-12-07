@@ -21,6 +21,7 @@ from plane.db.models import (
 from plane.utils.page_access_fence import page_write_guard
 from plane.utils.page_policy import accessible_page_links, accessible_pages, active_page_project_members
 from plane.utils.page_versions import window_end
+from plane.utils.project_issue_summary import accessible_issues, active_issue_workspace_members
 
 
 EDITED = "page.edited"
@@ -48,13 +49,33 @@ def page_event(page, kind, actor_id, source, *, recipient=None, now=None):
 
 
 def notice_queryset(user, slug, entity=None):
-    visible = accessible_pages(user, slug=slug).filter(pk=OuterRef("entity_identifier"))
+    user_id = getattr(user, "id", user)
+    if not user_id or not getattr(user, "is_active", True) or getattr(user, "is_bot", False):
+        return Notification.objects.using("default").none()
+
+    active_workspace = active_issue_workspace_members(user, slug=slug).filter(workspace_id=OuterRef("workspace_id"))
+    visible_pages = accessible_pages(user, slug=slug).filter(pk=OuterRef("entity_identifier"))
+    visible_issues = accessible_issues(user, slug=slug, include_intake=True).filter(
+        pk=OuterRef("entity_identifier"),
+        project_id=OuterRef("project_id"),
+    )
     qs = (
         Notification.objects.using("default")
-        .filter(workspace__slug=slug, receiver=user)
-        .filter(~Q(entity_name="page") | Exists(visible))
+        .filter(
+            workspace__slug=slug,
+            workspace__deleted_at__isnull=True,
+            receiver_id=user_id,
+            receiver__is_active=True,
+            receiver__is_bot=False,
+        )
+        .filter(Exists(active_workspace))
+        .filter(
+            (Q(entity_name="page") & Exists(visible_pages))
+            | (Q(entity_name="issue") & Exists(visible_issues))
+            | ~Q(entity_name__in=("page", "issue"))
+        )
     )
-    qs = qs.annotate(live_page_title=Subquery(visible.order_by().values("name")[:1]))
+    qs = qs.annotate(live_page_title=Subquery(visible_pages.order_by().values("name")[:1]))
     return qs.filter(entity_name=entity) if entity in ("page", "issue") else qs
 
 

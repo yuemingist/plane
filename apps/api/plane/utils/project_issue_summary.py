@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-from django.db.models import Count, F, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from rest_framework.exceptions import PermissionDenied
 
 from plane.app.permissions import ROLE
-from plane.db.models import Issue, ProjectMember, StateGroup
+from plane.db.models import IntakeIssue, Issue, ProjectMember, StateGroup, WorkspaceMember
+from plane.db.models.intake import IntakeIssueStatus
 
 PROGRESS_GROUPS = (
     StateGroup.BACKLOG,
@@ -15,6 +16,160 @@ PROGRESS_GROUPS = (
     StateGroup.COMPLETED,
     StateGroup.CANCELLED,
 )
+ALL_PROJECT_ROLES = tuple(role.value for role in ROLE)
+
+
+def _user_id(user):
+    return getattr(user, "id", user)
+
+
+def _is_eligible_actor(user):
+    if user is None:
+        return False
+    if hasattr(user, "is_active") and not user.is_active:
+        return False
+    if hasattr(user, "is_bot") and user.is_bot:
+        return False
+    return True
+
+
+def active_issue_workspace_members(user, *, slug=None, workspace_id=None):
+    user_id = _user_id(user)
+    if not user_id or not _is_eligible_actor(user):
+        return WorkspaceMember.objects.using("default").none()
+    members = WorkspaceMember.objects.using("default").filter(
+        member_id=user_id,
+        member__is_active=True,
+        member__is_bot=False,
+        is_active=True,
+        deleted_at__isnull=True,
+        role__in=ALL_PROJECT_ROLES,
+        workspace__deleted_at__isnull=True,
+    )
+    if slug is not None:
+        members = members.filter(workspace__slug=slug)
+    if workspace_id is not None:
+        members = members.filter(workspace_id=workspace_id)
+    return members
+
+
+def active_issue_project_members(user, *, slug=None, workspace_id=None, project_id=None, project_ids=None):
+    user_id = _user_id(user)
+    if not user_id or not _is_eligible_actor(user):
+        return ProjectMember.objects.using("default").none()
+    ws_members = active_issue_workspace_members(user, slug=slug, workspace_id=workspace_id).filter(
+        workspace_id=OuterRef("workspace_id")
+    )
+    members = (
+        ProjectMember.objects.using("default")
+        .filter(
+            member_id=user_id,
+            member__is_active=True,
+            member__is_bot=False,
+            is_active=True,
+            deleted_at__isnull=True,
+            role__in=ALL_PROJECT_ROLES,
+            workspace__deleted_at__isnull=True,
+            project__workspace_id=F("workspace_id"),
+            project__archived_at__isnull=True,
+            project__deleted_at__isnull=True,
+        )
+        .filter(Exists(ws_members))
+    )
+    if slug is not None:
+        members = members.filter(workspace__slug=slug)
+    if workspace_id is not None:
+        members = members.filter(workspace_id=workspace_id)
+    if project_id is not None:
+        members = members.filter(project_id=project_id)
+    if project_ids is not None:
+        members = members.filter(project_id__in=project_ids)
+    return members
+
+
+def base_issue_queryset(*, queryset=None, include_archived=False, include_intake=False):
+    if queryset is not None:
+        issues = queryset.filter(deleted_at__isnull=True)
+    elif include_archived or include_intake:
+        issues = Issue.objects.all()
+    else:
+        issues = Issue.issue_objects.all()
+
+    issues = issues.filter(
+        is_draft=False,
+        workspace__deleted_at__isnull=True,
+        project__workspace_id=F("workspace_id"),
+        project__deleted_at__isnull=True,
+        project__archived_at__isnull=True,
+    )
+    if not include_archived:
+        issues = issues.filter(archived_at__isnull=True)
+
+    pending_intake = IntakeIssue.objects.filter(
+        issue_id=OuterRef("pk"),
+        project_id=OuterRef("project_id"),
+        deleted_at__isnull=True,
+        status=IntakeIssueStatus.PENDING.value,
+    )
+    if include_intake:
+        valid_intake = IntakeIssue.objects.filter(
+            issue_id=OuterRef("pk"),
+            project_id=OuterRef("project_id"),
+            deleted_at__isnull=True,
+        )
+        issues = issues.filter(~Q(state__group=StateGroup.TRIAGE.value) | Exists(valid_intake))
+    else:
+        issues = issues.exclude(state__group=StateGroup.TRIAGE.value).filter(~Exists(pending_intake))
+    return issues
+
+
+def accessible_issues(
+    user,
+    *,
+    queryset=None,
+    slug=None,
+    workspace_id=None,
+    project_id=None,
+    project_ids=None,
+    include_archived=False,
+    include_intake=False,
+):
+    """Cross-project Exists-based Issue ACL policy evaluated against primary DB."""
+    user_id = _user_id(user)
+    if not user_id or not _is_eligible_actor(user):
+        base = queryset if queryset is not None else Issue.objects.all()
+        return base.using("default").none()
+
+    issues = base_issue_queryset(
+        queryset=queryset,
+        include_archived=include_archived,
+        include_intake=include_intake,
+    ).using("default")
+    if slug is not None:
+        issues = issues.filter(workspace__slug=slug)
+    if workspace_id is not None:
+        issues = issues.filter(workspace_id=workspace_id)
+    if project_id is not None:
+        issues = issues.filter(project_id=project_id)
+    if project_ids is not None:
+        issues = issues.filter(project_id__in=project_ids)
+
+    members = active_issue_project_members(
+        user,
+        slug=slug,
+        workspace_id=workspace_id,
+        project_id=project_id,
+        project_ids=project_ids,
+    ).filter(
+        project_id=OuterRef("project_id"),
+        workspace_id=OuterRef("workspace_id"),
+    )
+    full_access = members.filter(
+        Q(role__in=(ROLE.ADMIN.value, ROLE.MEMBER.value))
+        | Q(role=ROLE.GUEST.value, project__guest_view_all_features=True)
+    )
+    restricted = members.filter(role=ROLE.GUEST.value, project__guest_view_all_features=False)
+    return issues.filter(Exists(full_access) | (Q(created_by_id=user_id) & Exists(restricted)))
 
 
 def project_membership(user, slug, project_id):
@@ -23,7 +178,7 @@ def project_membership(user, slug, project_id):
             member=user,
             project_id=project_id,
             is_active=True,
-            role__in=[role.value for role in ROLE],
+            role__in=ALL_PROJECT_ROLES,
             workspace__slug=slug,
             workspace__deleted_at__isnull=True,
             project__workspace_id=F("workspace_id"),
@@ -43,11 +198,10 @@ def restricted_guest(membership):
 
 
 def visible_project_issues(membership, *, include_archived=False):
-    if include_archived:
-        issues = Issue.objects.filter(is_draft=False).exclude(state__group=StateGroup.TRIAGE)
-    else:
-        issues = Issue.issue_objects.all()
-    issues = issues.filter(project_id=membership.project_id, workspace_id=membership.workspace_id)
+    issues = base_issue_queryset(include_archived=include_archived).filter(
+        project_id=membership.project_id,
+        workspace_id=membership.workspace_id,
+    )
     if restricted_guest(membership):
         issues = issues.filter(created_by_id=membership.member_id)
     return issues
