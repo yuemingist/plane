@@ -293,6 +293,16 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "Work item due date reminders",
+      "description": "Notify me via email when assigned work items are due soon, due today, or overdue"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "Work item due tomorrow",
+      "due_soon": "Work item due in {days} days",
+      "due_today": "Work item due today",
+      "overdue": "Work item overdue by 1 day"
     }
   }
 }

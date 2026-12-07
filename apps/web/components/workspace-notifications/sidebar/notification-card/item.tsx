@@ -61,6 +61,10 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
 
   // derived values
   const isPageNotification = notification?.entity_name === "page";
+  const isDueDateReminder =
+    !isPageNotification &&
+    (Boolean(notification?.sender?.startsWith("in_app:due_date_reminder:")) ||
+      Boolean(notification?.data?.reminder?.kind));
   const pageId = notification?.entity_identifier || notification?.data?.page?.id || undefined;
   const projectId = notification?.project || undefined;
   const issueId = notification?.data?.issue?.id || undefined;
@@ -126,9 +130,20 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
   if (!workspaceSlug || !notificationId || !notification?.id || !workspace?.id) return <></>;
   if (isPageNotification) {
     if (!pageId) return <></>;
+  } else if (isDueDateReminder) {
+    if (!projectId || !issueId) return <></>;
   } else if (!notificationField || !projectId) {
     return <></>;
   }
+
+  const reminderKind = notification?.data?.reminder?.kind;
+  const reminderLeadDays = notification?.data?.reminder?.lead_days ?? 1;
+  const renderDueDateReminderText = () => {
+    if (reminderKind === "due_today") return t("automations.due_date_reminder_card.due_today");
+    if (reminderKind === "overdue") return t("automations.due_date_reminder_card.overdue");
+    if (reminderLeadDays === 1) return t("automations.due_date_reminder_card.due_tomorrow");
+    return t("automations.due_date_reminder_card.due_soon", { days: reminderLeadDays });
+  };
 
   const pageActivityTime = notification?.data?.latest_at || notification.created_at;
   const aggregateCount = notification?.data?.count ?? 0;
@@ -158,6 +173,8 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
               src={getFileURL(notificationTriggeredBy.avatar_url)}
               size="xl"
             />
+          ) : isDueDateReminder ? (
+            <ClockOutline className="size-5 text-secondary" />
           ) : (
             isPageNotification && <DocumentationOutline className="size-5 text-secondary" />
           )}
@@ -182,6 +199,8 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
                     />
                   )}
                 </div>
+              ) : isDueDateReminder ? (
+                <span className="truncate">{renderDueDateReminderText()}</span>
               ) : (
                 <NotificationContent
                   notification={notification}

@@ -293,6 +293,16 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "작업 항목 마감일 알림 이메일",
+      "description": "할당된 작업 항목의 마감일이 임박했거나 오늘 마감 또는 기한 초과 시 이메일로 알림"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "작업 항목 마감일이 내일입니다",
+      "due_soon": "작업 항목 마감까지 {days}일 남았습니다",
+      "due_today": "작업 항목 마감일이 오늘입니다",
+      "overdue": "작업 항목 마감이 1일 지났습니다"
     }
   }
 }

@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "Automatische herinneringen",
         "description": "Plane stuurt automatisch herinneringen via e-mail en in-app meldingen om je team op koers te houden met deadlines.",
-        "duration": "Stuur herinnering voor"
+        "duration": "Stuur herinnering voor",
+        "days_before": "{days, plural, one {1 day before} other {{days} days before}}",
+        "channels": "Notification channels",
+        "in_app": "In-app notifications",
+        "email": "Email notifications",
+        "admin_only": "Only direct project admins can modify auto-reminder settings.",
+        "toast": {
+          "success": "Auto-reminder settings updated.",
+          "error": "Failed to update auto-reminder settings. Please try again."
+        }
       }
     },
     "empty_state": {

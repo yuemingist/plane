@@ -293,6 +293,16 @@
           }
         }
       }
+    },
+    "due_date_reminder_email": {
+      "title": "Rappels d'échéance par e-mail",
+      "description": "M'avertir par e-mail lorsqu'un élément assigné arrive bientôt à échéance, est dû aujourd'hui ou est en retard"
+    },
+    "due_date_reminder_card": {
+      "due_tomorrow": "Élément dû demain",
+      "due_soon": "Élément dû dans {days} jours",
+      "due_today": "Élément dû aujourd'hui",
+      "overdue": "Élément en retard de 1 jour"
     }
   }
 }

@@ -29,7 +29,7 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
   // translation
   const { t } = useTranslation();
   // form data
-  const { control, reset } = useForm<IUserEmailNotificationSettings>({
+  const { control, reset, setValue } = useForm<IUserEmailNotificationSettings>({
     defaultValues: {
       ...data,
     },
@@ -46,6 +46,7 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
         message: t("email_notification_setting_updated_successfully"),
       });
     } catch (_error) {
+      setValue(key, !value);
       setToast({
         title: t("error"),
         type: "error",
@@ -162,6 +163,27 @@ export const NotificationsProfileSettingsForm = observer(function NotificationsP
                   void handleSettingChange("mention", newValue);
                 }}
                 aria-label={t("mentions")}
+              />
+            )}
+          />
+        }
+      />
+      <SettingsControlItem
+        title={t("automations.due_date_reminder_email.title")}
+        description={t("automations.due_date_reminder_email.description")}
+        control={
+          <Controller
+            control={control}
+            name="due_date_reminder_email"
+            render={({ field: { value, onChange } }) => (
+              <Switch
+                size="sm"
+                checked={Boolean(value)}
+                onCheckedChange={(newValue) => {
+                  onChange(newValue);
+                  void handleSettingChange("due_date_reminder_email", newValue);
+                }}
+                aria-label={t("automations.due_date_reminder_email.title")}
               />
             )}
           />

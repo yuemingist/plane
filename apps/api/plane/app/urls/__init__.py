@@ -32,6 +32,7 @@ from .project_automation import urlpatterns as project_automation_urls
 from .m2_reports import urlpatterns as m2_reports_urls
 from .wiki import urlpatterns as wiki_urls
 from .workflow import urlpatterns as workflow_urls
+from .due_date_reminder import urlpatterns as due_date_reminder_urls
 
 urlpatterns = [
     *analytic_urls,
@@ -64,4 +65,5 @@ urlpatterns = [
     *m2_reports_urls,
     *wiki_urls,
     *workflow_urls,
+    *due_date_reminder_urls,
 ]

@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "自动提醒",
         "description": "Plane 将自动通过电子邮件和应用程序通知来提醒您的团队保持进度。",
-        "duration": "提前提醒"
+        "duration": "提前提醒",
+        "days_before": "提前 {days} 天",
+        "channels": "通知渠道",
+        "in_app": "站内通知",
+        "email": "邮件通知",
+        "admin_only": "仅直接项目管理员可修改自动提醒设置。",
+        "toast": {
+          "success": "自动提醒设置已更新",
+          "error": "更新失败，请重试"
+        }
       }
     },
     "empty_state": {

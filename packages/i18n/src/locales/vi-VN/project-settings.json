@@ -204,7 +204,16 @@
       "auto-remind": {
         "title": "Nhắc nhở tự động",
         "description": "Plane sẽ tự động gửi nhắc nhở qua email và thông báo trong ứng dụng để giữ cho nhóm của bạn trên đường đến các hạn chót.",
-        "duration": "Gửi nhắc nhở trước"
+        "duration": "Gửi nhắc nhở trước",
+        "days_before": "{days, plural, one {1 day before} other {{days} days before}}",
+        "channels": "Notification channels",
+        "in_app": "In-app notifications",
+        "email": "Email notifications",
+        "admin_only": "Only direct project admins can modify auto-reminder settings.",
+        "toast": {
+          "success": "Auto-reminder settings updated.",
+          "error": "Failed to update auto-reminder settings. Please try again."
+        }
       }
     },
     "empty_state": {
