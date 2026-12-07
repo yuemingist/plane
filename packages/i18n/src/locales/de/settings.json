@@ -152,5 +152,12 @@
         "label": "Benutzerdefiniertes Theme"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Einstellungen suchen...",
+    "aria_label": "Einstellungen suchen",
+    "clear_aria_label": "Suche löschen",
+    "empty_title": "Keine passenden Einstellungen gefunden",
+    "clear_button": "Suche löschen"
   }
 }

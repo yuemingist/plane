@@ -152,5 +152,12 @@
         "label": "Aangepast thema"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Instellingen zoeken...",
+    "aria_label": "Instellingen zoeken",
+    "clear_aria_label": "Zoekopdracht wissen",
+    "empty_title": "Geen overeenkomende instellingen gevonden",
+    "clear_button": "Zoekopdracht wissen"
   }
 }

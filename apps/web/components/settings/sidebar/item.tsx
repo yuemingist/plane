@@ -16,7 +16,9 @@ import type { ISvgIcons } from "@plane/blocks/icons";
 import { ensureTrailingSlash } from "@/app/compat/next/helper";
 
 type Props = {
+  id?: string;
   isActive: boolean;
+  isHighlighted?: boolean;
   label: string;
 } & ({ as: "button"; onClick: () => void } | { as: "link"; href: string }) &
   (
@@ -45,11 +47,20 @@ function SettingsSidebarLink(props: { href: string; label: string; startIcon: Re
 
 /** One settings sidebar row; render inside a `List` so arrow keys move between rows. */
 export function SettingsSidebarItem(props: Props) {
-  const { as, isActive, label } = props;
+  const { id, as, isActive, isHighlighted = false, label } = props;
   const startIcon = "icon" in props ? <Icon icon={<props.icon />} size="md" /> : props.iconNode;
 
   return (
-    <ListItem density="comfortable">
+    <ListItem
+      id={id}
+      density="comfortable"
+      data-highlighted={isHighlighted ? "true" : undefined}
+      render={
+        isHighlighted ? (
+          <div className="bg-layer-transparent-hover text-primary ring-1 ring-accent-strong ring-inset" />
+        ) : undefined
+      }
+    >
       {as === "button" ? (
         <ListItemButton
           label={label}

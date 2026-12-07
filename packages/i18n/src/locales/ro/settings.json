@@ -152,5 +152,12 @@
         "label": "Temă personalizată"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Caută setări...",
+    "aria_label": "Caută setări",
+    "clear_aria_label": "Șterge căutarea",
+    "empty_title": "Nu s-au găsit setări potrivite",
+    "clear_button": "Șterge căutarea"
   }
 }

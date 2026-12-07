@@ -152,5 +152,12 @@
         "label": "自訂主題"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "搜尋設定...",
+    "aria_label": "搜尋設定",
+    "clear_aria_label": "清除搜尋",
+    "empty_title": "找不到符合的設定項目",
+    "clear_button": "清除搜尋"
   }
 }

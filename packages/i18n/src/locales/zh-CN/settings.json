@@ -152,5 +152,12 @@
         "label": "自定义主题"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "搜索设置...",
+    "aria_label": "搜索设置",
+    "clear_aria_label": "清除搜索",
+    "empty_title": "未找到匹配的设置项",
+    "clear_button": "清除搜索"
   }
 }

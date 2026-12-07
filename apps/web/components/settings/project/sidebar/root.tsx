@@ -5,26 +5,28 @@
  */
 
 // plane imports
-import { ScrollArea } from "@makeplane/propel/components/scroll-area";
+import { cn } from "@plane/utils";
 // local imports
 import { ProjectSettingsSidebarHeader } from "./header";
 import { ProjectSettingsSidebarItemCategories } from "./item-categories";
 
 type Props = {
   projectId: string;
+  className?: string;
 };
 
 export function ProjectSettingsSidebarRoot(props: Props) {
-  const { projectId } = props;
+  const { projectId, className } = props;
 
   return (
-    <div className="flex h-full min-h-0 w-[250px] shrink-0 animate-fade-in flex-col overflow-hidden border-r border-r-subtle bg-surface-1">
+    <div
+      className={cn(
+        "flex h-full min-h-0 w-[250px] shrink-0 animate-fade-in flex-col overflow-hidden border-r border-r-subtle bg-surface-1",
+        className
+      )}
+    >
       <ProjectSettingsSidebarHeader projectId={projectId} />
-      <ScrollArea orientation="vertical" size="sm">
-        <div className="pb-5">
-          <ProjectSettingsSidebarItemCategories projectId={projectId} />
-        </div>
-      </ScrollArea>
+      <ProjectSettingsSidebarItemCategories projectId={projectId} />
     </div>
   );
 }

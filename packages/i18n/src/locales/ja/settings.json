@@ -152,5 +152,12 @@
         "label": "カスタムテーマ"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "設定を検索...",
+    "aria_label": "設定を検索",
+    "clear_aria_label": "検索をクリア",
+    "empty_title": "一致する設定が見つかりません",
+    "clear_button": "検索をクリア"
   }
 }

@@ -152,5 +152,12 @@
         "label": "Motyw niestandardowy"
       }
     }
+  },
+  "settings_search": {
+    "placeholder": "Szukaj ustawień...",
+    "aria_label": "Szukaj ustawień",
+    "clear_aria_label": "Wyczyść wyszukiwanie",
+    "empty_title": "Nie znaleziono pasujących ustawień",
+    "clear_button": "Wyczyść wyszukiwanie"
   }
 }
