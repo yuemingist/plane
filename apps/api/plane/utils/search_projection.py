@@ -89,15 +89,65 @@ SENSITIVE_ATTRS = frozenset({
 })
 CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
 CSS_IMPORTANT_RE = re.compile(r"\s*!important\s*$", re.I)
-CSS_ZERO_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)%?$")
+CSS_ZERO_RE = re.compile(r"^-?(?:0+(?:\.0+)?|\.0+)%?$")
 CSS_ZERO_LEN_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)(?:[a-z%]+)?$")
+CSS_GLOBAL_KEYWORDS = frozenset({"inherit", "initial", "unset", "revert", "revert-layer"})
+VALID_DISPLAY_KEYWORDS = CSS_GLOBAL_KEYWORDS | frozenset({
+    "none",
+    "block",
+    "inline",
+    "inline-block",
+    "flex",
+    "inline-flex",
+    "grid",
+    "inline-grid",
+    "table",
+    "inline-table",
+    "table-row",
+    "table-cell",
+    "table-column",
+    "table-header-group",
+    "table-footer-group",
+    "table-row-group",
+    "table-column-group",
+    "table-caption",
+    "list-item",
+    "run-in",
+    "contents",
+    "flow",
+    "flow-root",
+    "ruby",
+    "ruby-base",
+    "ruby-text",
+    "ruby-base-container",
+    "ruby-text-container",
+})
+VALID_VISIBILITY_VALUES = CSS_GLOBAL_KEYWORDS | frozenset({"visible", "hidden", "collapse"})
+VALID_FONT_SIZE_KEYWORDS = CSS_GLOBAL_KEYWORDS | frozenset({
+    "xx-small",
+    "x-small",
+    "small",
+    "medium",
+    "large",
+    "x-large",
+    "xx-large",
+    "xxx-large",
+    "smaller",
+    "larger",
+    "math",
+})
+CSS_OPACITY_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?$")
+CSS_FONT_SIZE_LEN_RE = re.compile(
+    r"^(?:0+(?:\.0+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem|pt|pc|in|cm|mm|q|ex|ch|lh|rlh|vw|vh|vmin|vmax|%))$"
+)
 RAW_URL_RE = re.compile(
     r"(?i)"
     r"(?:(?:https?|ftp|file)://[^\s<>\"']+"
     r"|(?<![A-Za-z0-9_])(?:data|javascript|mailto|tel):[^\s<>\"']+"
-    r"|(?<![:A-Za-z0-9_/])//(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:/[^\s<>\"']*)?"
-    r"|(?<![A-Za-z0-9_.-])www\.(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s<>\"']*)?"
-    r"|(?<![A-Za-z0-9_./:-])(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+(?:/[^\s<>\"']*)?|/[^\s<>\"']+))"
+    r"|(?<![:A-Za-z0-9_/])//(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[/?#][^\s<>\"']*)?"
+    r"|(?<![A-Za-z0-9_.-])www\.(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>\"']*)?"
+    r"|(?<![A-Za-z0-9_./:-])(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})"
+    r"(?::\d+(?:[/?#][^\s<>\"']*)?|[/?#][^\s<>\"']+))"
 )
 HORIZONTAL_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 
@@ -107,8 +157,21 @@ def compute_html_sha256(html: str | None) -> str:
     return hashlib.sha256((html or "").encode("utf-8")).hexdigest()
 
 
+def _is_valid_css_value(prop: str, val: str) -> bool:
+    if prop == "display":
+        tokens = val.split()
+        return bool(tokens) and all(tok in VALID_DISPLAY_KEYWORDS for tok in tokens)
+    if prop == "visibility":
+        return val in VALID_VISIBILITY_VALUES
+    if prop == "opacity":
+        return val in CSS_GLOBAL_KEYWORDS or bool(CSS_OPACITY_RE.fullmatch(val))
+    if prop == "font-size":
+        return val in VALID_FONT_SIZE_KEYWORDS or bool(CSS_FONT_SIZE_LEN_RE.fullmatch(val))
+    return False
+
+
 def is_hidden_style(style: str | None) -> bool:
-    """Evaluate cascaded inline CSS declarations to determine whether the element is hidden."""
+    """Evaluate cascaded inline CSS declarations, ignoring invalid property values."""
     if not style or not isinstance(style, str):
         return False
     cleaned = CSS_COMMENT_RE.sub("", style)
@@ -122,8 +185,8 @@ def is_hidden_style(style: str | None) -> bool:
             continue
         raw_val = val.strip()
         is_important = bool(CSS_IMPORTANT_RE.search(raw_val))
-        norm_val = CSS_IMPORTANT_RE.sub("", raw_val).strip().lower()
-        if not norm_val:
+        norm_val = " ".join(CSS_IMPORTANT_RE.sub("", raw_val).strip().lower().split())
+        if not norm_val or not _is_valid_css_value(prop, norm_val):
             continue
         prev = resolved.get(prop)
         if prev is None or is_important or not prev[1]:
@@ -134,7 +197,7 @@ def is_hidden_style(style: str | None) -> bool:
     if resolved.get("visibility", ("", False))[0] in ("hidden", "collapse"):
         return True
     opacity = resolved.get("opacity", ("", False))[0]
-    if opacity and CSS_ZERO_RE.fullmatch(opacity):
+    if opacity and (CSS_ZERO_RE.fullmatch(opacity) or (opacity.startswith("-") and opacity not in CSS_GLOBAL_KEYWORDS)):
         return True
     font_size = resolved.get("font-size", ("", False))[0]
     if font_size and CSS_ZERO_LEN_RE.fullmatch(font_size):
@@ -230,12 +293,13 @@ def _target_spec(instance):
 def sync_search_projection(
     instance,
     *,
-    trusted: bool = True,
+    trusted: bool = False,
     force: bool = False,
 ) -> SearchTextProjection:
     """Idempotently compute and persist the safe search projection from the authoritative persisted HTML."""
     entity_type, fk_field, html = _target_spec(instance)
     source_sha256 = compute_html_sha256(html)
+    expected_safe_text = extract_safe_text(html) if trusted else ""
     lookup = {fk_field: instance}
 
     if not force:
@@ -246,18 +310,17 @@ def sync_search_projection(
             and existing.workspace_id == instance.workspace_id
             and existing.projection_version == SEARCH_PROJECTION_VERSION
             and existing.source_sha256 == source_sha256
-            and (trusted or existing.safe_text == "")
+            and existing.safe_text == expected_safe_text
         ):
             return existing
 
-    safe_text = extract_safe_text(html) if trusted else ""
     with transaction.atomic():
         projection, _ = SearchTextProjection.objects.update_or_create(
             **lookup,
             defaults={
                 "workspace_id": instance.workspace_id,
                 "entity_type": entity_type,
-                "safe_text": safe_text,
+                "safe_text": expected_safe_text,
                 "projection_version": SEARCH_PROJECTION_VERSION,
                 "source_sha256": source_sha256,
             },

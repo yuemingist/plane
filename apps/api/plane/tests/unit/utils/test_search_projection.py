@@ -104,9 +104,9 @@ def test_sync_search_projection_for_page_issue_and_comment_matches_pg15_sha256(w
         comment_html="<p>评论内容 验收通过</p>",
     )
 
-    p_proj = sync_search_projection(page)
-    i_proj = sync_search_projection(issue)
-    c_proj = sync_search_projection(comment)
+    p_proj = sync_search_projection(page, trusted=True)
+    i_proj = sync_search_projection(issue, trusted=True)
+    c_proj = sync_search_projection(comment, trusted=True)
 
     assert p_proj.entity_type == SearchProjectionEntityType.PAGE
     assert p_proj.safe_text == "页面正文 调研进度"
@@ -129,12 +129,12 @@ def test_sync_search_projection_for_page_issue_and_comment_matches_pg15_sha256(w
     assert pg_sha == p_proj.source_sha256
 
     # Repeated sync is idempotent and updates when source HTML changes
-    p_proj_again = sync_search_projection(page)
+    p_proj_again = sync_search_projection(page, trusted=True)
     assert p_proj_again.id == p_proj.id
 
     page.description_html = "<p>更新后的正文</p>"
     page.save(update_fields=["description_html"])
-    p_proj_updated = sync_search_projection(page)
+    p_proj_updated = sync_search_projection(page, trusted=True)
     assert p_proj_updated.id == p_proj.id
     assert p_proj_updated.safe_text == "更新后的正文"
     assert p_proj_updated.source_sha256 == compute_html_sha256(page.description_html)
@@ -154,6 +154,10 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     html = """
     <p>可见首段</p>
     <p style="display:none; display:block">层叠覆写可见</p>
+    <p style="display: none; display: bogus">InvalidDisplayKeepsHidden</p>
+    <p style="visibility: hidden; visibility: invalid">InvalidVisibilityKeepsHidden</p>
+    <p style="opacity: 0; opacity: notanumber">InvalidOpacityKeepsHidden</p>
+    <p style="font-size: 0; font-size: nope">InvalidFontSizeKeepsHidden</p>
     <p style="display:none !important; display:block">ImportantHidden</p>
     <div style="color: red; /*comment*/ display: none !important; font-size: 12px">HiddenDisplay</div>
     <div style="margin: 4px; visibility: collapse">HiddenCollapse</div>
@@ -161,6 +165,8 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     <span style="font-size: 0px">HiddenFontZero</span>
     <p>访问 https://secret.example.com/a/b?t=1 或 //cdn.secret.local/x/y 或 www.private-site.org/path 结束</p>
     <p>内网 internal.example.com/secret/token 与 localhost:8000/private 及 mailto:ops@secret.org tel:12345 结束</p>
+    <p>无路径 example.com?token=secret 与 example.com#secret 与 localhost:8000?a=1 结束</p>
+    <p>无路径前缀 //internal.test?a=1 与 www.example.com#hash 结束</p>
     <p>中文紧邻www.adjacent-url.com/secret/item 结束</p>
     <p>中文路径 https://secret-cjk.example.com/机密文档 结束</p>
     """
@@ -170,10 +176,16 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
         "层叠覆写可见\n"
         "访问 或 或 结束\n"
         "内网 与 及 结束\n"
+        "无路径 与 与 结束\n"
+        "无路径前缀 与 结束\n"
         "中文紧邻 结束\n"
         "中文路径 结束"
     )
     for forbidden in (
+        "InvalidDisplayKeepsHidden",
+        "InvalidVisibilityKeepsHidden",
+        "InvalidOpacityKeepsHidden",
+        "InvalidFontSizeKeepsHidden",
         "ImportantHidden",
         "HiddenDisplay",
         "HiddenCollapse",
@@ -186,6 +198,9 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
         "localhost:8000",
         "ops@secret.org",
         "12345",
+        "example.com",
+        "token=secret",
+        "internal.test",
         "adjacent-url.com",
         "secret-cjk.example.com",
         "机密文档",
@@ -297,12 +312,19 @@ def test_live_v2_inspect_page_document_and_untrusted_backfill(workspace, create_
         description_html=cleaned_html,
         content_schema_version=2,
     )
+    # Omitting trusted defaults to fail-closed (safe_text == "")
+    default_proj = sync_search_projection(page)
+    assert default_proj.safe_text == ""
+    assert default_proj.source_sha256 == compute_html_sha256(page.description_html)
+
+    # Bidirectional trust transitions under the same fingerprint: False -> True -> False
     proj = sync_search_projection(page, trusted=True)
+    assert proj.id == default_proj.id
     assert proj.safe_text == "中文协作段落"
     for forbidden in ("Work item reference", "Page reference", "internal.example.com", "bob@secret.example.com"):
         assert forbidden not in proj.safe_text
 
-    # Untrusted backfill must write empty safe_text while binding authoritative source_sha256
     untrusted_proj = sync_search_projection(page, trusted=False)
+    assert untrusted_proj.id == default_proj.id
     assert untrusted_proj.safe_text == ""
     assert untrusted_proj.source_sha256 == compute_html_sha256(page.description_html)
