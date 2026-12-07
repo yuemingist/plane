@@ -265,7 +265,7 @@ export class PageProtocol {
   private subscriber?: Redis;
   private timer?: NodeJS.Timeout;
   private ready = false;
-  private registered = false;
+  private registrationState: "none" | "registered" | "uncertain" = "none";
   private inflightRegister?: Promise<void>;
   private polling = false;
   private subscribing = false;
@@ -409,10 +409,19 @@ export class PageProtocol {
         boot_id: this.bootId,
         protocol: 2,
         schema_version: this.schemaVersion,
-      }).then(() => {
-        this.registered = true;
-        return undefined;
-      });
+      }).then(
+        () => {
+          this.registrationState = "registered";
+          return undefined;
+        },
+        (error: unknown) => {
+          const explicitClientRejection = error instanceof ApiError && error.status >= 400 && error.status < 500;
+          if (!explicitClientRejection) {
+            this.registrationState = "uncertain";
+          }
+          throw error;
+        }
+      );
       this.inflightRegister = register;
       try {
         await register;
@@ -444,9 +453,17 @@ export class PageProtocol {
     if (this.inflightRegister) {
       await Promise.allSettled([this.inflightRegister]);
     }
-    if (this.registered) {
-      this.registered = false;
-      await this.api("nodes/retire", {});
+    const state = this.registrationState;
+    this.registrationState = "none";
+    if (state === "registered" || state === "uncertain") {
+      try {
+        await this.api("nodes/retire", {});
+      } catch (error) {
+        // An uncertain registration may have never committed; 404 on retire is a clean idempotent exit.
+        if (!(state === "uncertain" && error instanceof ApiError && error.status === 404)) {
+          throw error;
+        }
+      }
     }
   }
 

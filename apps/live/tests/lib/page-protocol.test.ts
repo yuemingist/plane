@@ -315,6 +315,76 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
     expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(true);
   });
 
+  it("calls nodes/retire when nodes/register fails with 5xx/network error (uncertain) and succeeds on 204 or 404", async () => {
+    state.onPostMessage = (worker, { id, request }) => {
+      if (request.kind === "schema-probe") {
+        setTimeout(() => {
+          if (!worker.terminated) worker.emit("message", { id, result: okResult(2) });
+        }, 50);
+      }
+    };
+
+    // Case 1: nodes/register hits 503 (response lost after server commit) -> stop() calls nodes/retire (204).
+    state.fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/nodes/register/")) return Promise.resolve(new Response(null, { status: 503 }));
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+
+    const p1 = new PageProtocol();
+    const s1 = p1.start();
+    await vi.advanceTimersByTimeAsync(50);
+    await s1;
+    expect(p1.isReady()).toBe(false);
+    await expect(p1.stop()).resolves.toBeUndefined();
+    expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(true);
+
+    // Case 2: nodes/register throws network error (uncertain), and nodes/retire returns 404 (not committed) -> clean exit.
+    state.fetchMock.mockReset();
+    state.fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/nodes/register/")) return Promise.reject(new TypeError("network reset"));
+      if (url.endsWith("/nodes/retire/")) return Promise.resolve(new Response(null, { status: 404 }));
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+
+    const p2 = new PageProtocol();
+    const s2 = p2.start();
+    await vi.advanceTimersByTimeAsync(50);
+    await s2;
+    expect(p2.isReady()).toBe(false);
+    await expect(p2.stop()).resolves.toBeUndefined();
+    expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(true);
+  });
+
+  it.each([409, 403])(
+    "skips nodes/retire on stop() when nodes/register was explicitly rejected with %i",
+    async (status) => {
+      state.onPostMessage = (worker, { id, request }) => {
+        if (request.kind === "schema-probe") {
+          setTimeout(() => {
+            if (!worker.terminated) worker.emit("message", { id, result: okResult(2) });
+          }, 50);
+        }
+      };
+
+      state.fetchMock.mockImplementation((input) => {
+        const url = String(input);
+        if (url.endsWith("/nodes/register/")) return Promise.resolve(new Response(null, { status }));
+        return Promise.resolve(new Response(null, { status: 204 }));
+      });
+
+      const protocol = new PageProtocol();
+      const starting = protocol.start();
+      await vi.advanceTimersByTimeAsync(50);
+      await starting;
+      expect(protocol.isReady()).toBe(false);
+
+      await protocol.stop();
+      expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(false);
+    }
+  );
+
   it("never caches or registers schema_version=1 when schema-probe fails, and registers v2 once retry succeeds", async () => {
     state.env.PAGE_LIVE_WORKER_STARTUP_TIMEOUT_MS = 2_000;
     let probeAttempts = 0;

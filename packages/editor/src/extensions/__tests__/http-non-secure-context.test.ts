@@ -48,6 +48,7 @@ vi.mock("@tiptap/react", async (importOriginal) => {
 const { LinkPreview } = await import("@/components/links/link-preview");
 const { CodeBlockComponent } = await import("@/extensions/code/code-block-node-view");
 const { MermaidNodeView } = await import("@/extensions/mermaid/extension");
+const { getEditorRefHelpers } = await import("@/helpers/editor-ref");
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
@@ -270,5 +271,29 @@ describe("Non-secure HTTP context compatibility", () => {
 
     expect(container.querySelector("button[aria-label='Copied code']")).toBeNull();
     expect(container.querySelector("button[aria-label='Copy code']")).not.toBeNull();
+  });
+
+  it("cleans up copy event listener in getEditorRefHelpers().copyMarkdownToClipboard even when execCommand fails or throws", () => {
+    const addSpy = vi.spyOn(document, "addEventListener");
+    const removeSpy = vi.spyOn(document, "removeEventListener");
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => {
+        throw new Error("copy blocked");
+      }),
+      configurable: true,
+    });
+
+    const helpers = getEditorRefHelpers({
+      editor: { getHTML: () => "<p>hello</p>" } as unknown as Parameters<typeof getEditorRefHelpers>[0]["editor"],
+      provider: undefined,
+      getEditorMetaData: vi.fn(() => ({ file_assets: [], user_mentions: [] })) as unknown as Parameters<
+        typeof getEditorRefHelpers
+      >[0]["getEditorMetaData"],
+    });
+
+    expect(() => helpers.copyMarkdownToClipboard()).not.toThrow();
+    const addedCopyHandler = addSpy.mock.calls.find(([type]) => type === "copy")?.[1];
+    expect(addedCopyHandler).toBeDefined();
+    expect(removeSpy).toHaveBeenCalledWith("copy", addedCopyHandler);
   });
 });

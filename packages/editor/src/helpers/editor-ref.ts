@@ -116,7 +116,13 @@ export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
       };
 
       document.addEventListener("copy", copyHandler);
-      document.execCommand("copy");
+      try {
+        document.execCommand("copy");
+      } catch {
+        // Ignore execCommand failures when clipboard copy is blocked.
+      } finally {
+        document.removeEventListener("copy", copyHandler);
+      }
     },
     isAnyDropbarOpen: () => {
       if (!editor) return false;
