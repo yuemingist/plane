@@ -4,7 +4,9 @@
 
 # Django imports
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 # Module imports
 from .base import BaseModel
@@ -106,6 +108,7 @@ class UserNotificationPreference(BaseModel):
     comment = models.BooleanField(default=True)
     mention = models.BooleanField(default=True)
     issue_completed = models.BooleanField(default=True)
+    due_date_reminder_email = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = "UserNotificationPreference"
@@ -147,3 +150,114 @@ class EmailNotificationLog(BaseModel):
         verbose_name_plural = "Email Notification Logs"
         db_table = "email_notification_logs"
         ordering = ("-created_at",)
+
+
+INBOX_TAB_CHOICES = (
+    ("all", "All"),
+    ("mentions", "Mentions"),
+)
+INBOX_ORDER_BY_CHOICES = (
+    ("-created_at", "Newest first"),
+    ("created_at", "Oldest first"),
+    ("-updated_at", "Recently updated"),
+    ("updated_at", "Least recently updated"),
+    ("unread", "Unread first"),
+)
+INBOX_ALLOWED_TABS = frozenset(choice[0] for choice in INBOX_TAB_CHOICES)
+INBOX_ALLOWED_ORDER_BY = frozenset(choice[0] for choice in INBOX_ORDER_BY_CHOICES)
+INBOX_ALLOWED_FILTER_KEYS = frozenset({"type", "entity", "snoozed", "archived", "read"})
+INBOX_ALLOWED_TYPE_KEYS = frozenset({"assigned", "created", "subscribed"})
+INBOX_ALLOWED_ENTITIES = frozenset({"all", "page", "issue"})
+
+
+def default_inbox_filters():
+    return {
+        "type": {
+            "assigned": False,
+            "created": False,
+            "subscribed": False,
+        },
+        "entity": "all",
+        "snoozed": False,
+        "archived": False,
+        "read": False,
+    }
+
+
+def validate_inbox_filters(filters):
+    if not isinstance(filters, dict):
+        raise ValidationError({"default_filters": "Default filters must be a JSON object."})
+    unknown_keys = set(filters) - INBOX_ALLOWED_FILTER_KEYS
+    if unknown_keys:
+        raise ValidationError({"default_filters": f"Unsupported filter keys: {', '.join(sorted(unknown_keys))}."})
+    if "type" in filters:
+        filter_type = filters["type"]
+        if not isinstance(filter_type, dict):
+            raise ValidationError({"default_filters": "Filter 'type' must be an object."})
+        unknown_types = set(filter_type) - INBOX_ALLOWED_TYPE_KEYS
+        if unknown_types:
+            raise ValidationError({"default_filters": f"Unsupported type filters: {', '.join(sorted(unknown_types))}."})
+        for key, val in filter_type.items():
+            if type(val) is not bool:
+                raise ValidationError({"default_filters": f"Type filter '{key}' must be a boolean."})
+    if "entity" in filters and filters["entity"] not in INBOX_ALLOWED_ENTITIES:
+        raise ValidationError({"default_filters": "Invalid entity filter."})
+    for bool_key in ("snoozed", "archived"):
+        if bool_key in filters and type(filters[bool_key]) is not bool:
+            raise ValidationError({"default_filters": f"Filter '{bool_key}' must be a boolean."})
+    if "read" in filters and filters["read"] is not None and type(filters["read"]) is not bool:
+        raise ValidationError({"default_filters": "Filter 'read' must be a boolean or null."})
+
+
+class NotificationInboxPreference(BaseModel):
+    workspace = models.ForeignKey(
+        "db.Workspace",
+        on_delete=models.CASCADE,
+        related_name="inbox_preferences",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="inbox_preferences",
+    )
+    default_tab = models.CharField(
+        max_length=16,
+        choices=INBOX_TAB_CHOICES,
+        default="all",
+    )
+    default_filters = models.JSONField(default=default_inbox_filters)
+    default_order_by = models.CharField(
+        max_length=32,
+        choices=INBOX_ORDER_BY_CHOICES,
+        default="-created_at",
+    )
+
+    class Meta:
+        db_table = "notification_inbox_preferences"
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "user"],
+                condition=Q(deleted_at__isnull=True),
+                name="notification_inbox_pref_unique_workspace_user",
+            ),
+            models.CheckConstraint(
+                condition=Q(default_tab__in=sorted(INBOX_ALLOWED_TABS)),
+                name="notification_inbox_pref_valid_tab",
+            ),
+            models.CheckConstraint(
+                condition=Q(default_order_by__in=sorted(INBOX_ALLOWED_ORDER_BY)),
+                name="notification_inbox_pref_valid_order_by",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.default_tab not in INBOX_ALLOWED_TABS:
+            raise ValidationError({"default_tab": "Invalid default tab."})
+        if self.default_order_by not in INBOX_ALLOWED_ORDER_BY:
+            raise ValidationError({"default_order_by": "Invalid default order_by."})
+        validate_inbox_filters(self.default_filters)
+
+    def __str__(self):
+        return f"InboxPref <{self.workspace_id}:{self.user_id}>"

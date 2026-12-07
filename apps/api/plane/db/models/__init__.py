@@ -56,7 +56,12 @@ from .issue import (
     IssueDescriptionVersion,
 )
 from .module import Module, ModuleIssue, ModuleLink, ModuleMember, ModuleUserProperties
-from .notification import EmailNotificationLog, Notification, UserNotificationPreference
+from .notification import (
+    EmailNotificationLog,
+    Notification,
+    NotificationInboxPreference,
+    UserNotificationPreference,
+)
 from .page import Page, PageLabel, PageLog, ProjectPage, PageVersion
 from .page_collection import PageCollection
 from .page_wave2 import (
@@ -140,3 +145,13 @@ from .description import Description, DescriptionVersion
 
 from .issue_property import IssueProperty, IssuePropertyType, IssuePropertyValue, IssueTypeIssueProperty
 from .workflow import Workflow, WorkflowChangeAction, WorkflowChangeLog, WorkflowTransition
+from .due_date_reminder import (
+    DueDateReminderDelivery,
+    ProjectDueDateReminderSetting,
+    ReminderChannel,
+    ReminderDeliveryStatus,
+    ReminderKind,
+)
+from .page_template import PageTemplate, PageTemplateSeed
+from .project_template import ProjectTemplate, TemplateInstantiationRequest
+from .search_projection import SearchProjectionEntityType, SearchTextProjection
