@@ -532,4 +532,191 @@ describe("PublishedViewRoot", () => {
     expect(screen.getByText("Page 2 remaining item")).toBeTruthy();
     expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
   });
+
+  it("discards stale late loadMore responses when visibilitychange revalidation completes first and continues with fresh cursor", async () => {
+    let revalidated = false;
+    let resolveSlowLoadMore!: (res: Response) => void;
+    const slowLoadMorePromise = new Promise<Response>((resolve) => {
+      resolveSlowLoadMore = resolve;
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/view/meta/")) {
+          return Promise.resolve(jsonResponse(DEFAULT_META));
+        }
+        if (url.endsWith("/view/issues/?per_page=50")) {
+          return Promise.resolve(
+            jsonResponse({
+              next_cursor: revalidated ? "cursor-fresh-2" : "cursor-stale-2",
+              next_page_results: true,
+              total_results: revalidated ? 2 : 3,
+              results: revalidated ? [PAGE_1_ITEMS[0]] : PAGE_1_ITEMS,
+            })
+          );
+        }
+        if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-stale-2")) {
+          return slowLoadMorePromise;
+        }
+        if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-fresh-2")) {
+          return Promise.resolve(
+            jsonResponse({
+              next_cursor: null,
+              next_page_results: false,
+              total_results: 2,
+              results: [
+                {
+                  id: "uuid-secret-fresh-2",
+                  name: "Fresh page 2 item",
+                  sequence_id: 202,
+                  priority: "low",
+                  state_group: "unstarted",
+                  start_date: null,
+                  target_date: null,
+                },
+              ],
+            })
+          );
+        }
+        return Promise.reject(new Error(`Unexpected URL: ${url}`));
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-race-revalidate" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Verify rollback plan")).toBeTruthy();
+    });
+
+    // 1. Trigger slow loadMore with stale cursor
+    fireEvent.click(screen.getByTestId("published-view-load-more"));
+
+    // 2. Before slow loadMore resolves, backend archives item and visibilitychange triggers revalidation
+    revalidated = true;
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Verify rollback plan")).toBeNull();
+    });
+
+    // 3. Stale slow loadMore finally resolves with an archived item; must be discarded
+    resolveSlowLoadMore(
+      jsonResponse({
+        next_cursor: null,
+        next_page_results: false,
+        total_results: 3,
+        results: [
+          {
+            id: "uuid-archived-stale",
+            name: "Archived stale item from old cursor",
+            sequence_id: 999,
+            priority: "urgent",
+            state_group: "started",
+            start_date: null,
+            target_date: null,
+          },
+        ],
+      })
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByText("Archived stale item from old cursor")).toBeNull();
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(1);
+
+    // 4. Load more button is unlocked and uses the fresh cursor from revalidation
+    const loadMoreBtn = screen.getByTestId("published-view-load-more") as HTMLButtonElement;
+    expect(loadMoreBtn.disabled).toBe(false);
+    fireEvent.click(loadMoreBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Fresh page 2 item")).toBeTruthy();
+    });
+    expect(screen.queryByText("Archived stale item from old cursor")).toBeNull();
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+  });
+
+  it("remains on 404 state when a slow loadMore resolves 200 after revalidation returned 404", async () => {
+    let revoked = false;
+    let resolveSlowLoadMore!: (res: Response) => void;
+    const slowLoadMorePromise = new Promise<Response>((resolve) => {
+      resolveSlowLoadMore = resolve;
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (revoked) {
+          return Promise.resolve(jsonResponse({ detail: "Not found" }, 404));
+        }
+        if (url.endsWith("/view/meta/")) {
+          return Promise.resolve(jsonResponse(DEFAULT_META));
+        }
+        if (url.endsWith("/view/issues/?per_page=50")) {
+          return Promise.resolve(
+            jsonResponse({
+              next_cursor: "cursor-slow-2",
+              next_page_results: true,
+              total_results: 3,
+              results: PAGE_1_ITEMS,
+            })
+          );
+        }
+        if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-slow-2")) {
+          return slowLoadMorePromise;
+        }
+        return Promise.reject(new Error(`Unexpected URL: ${url}`));
+      })
+    );
+
+    render(<PublishedViewRoot anchor="anchor-race-404" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Q4 Release Snapshot")).toBeTruthy();
+    });
+
+    // 1. Trigger slow loadMore
+    fireEvent.click(screen.getByTestId("published-view-load-more"));
+
+    // 2. Publication is revoked and revalidation returns 404
+    revoked = true;
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("published-view-not-found")).toBeTruthy();
+    });
+
+    // 3. Old slow loadMore resolves 200; must NOT resurrect the revoked view
+    resolveSlowLoadMore(
+      jsonResponse({
+        next_cursor: null,
+        next_page_results: false,
+        total_results: 3,
+        results: [
+          {
+            id: "uuid-resurrect-attempt",
+            name: "Should never resurrect",
+            sequence_id: 303,
+            priority: "high",
+            state_group: "started",
+            start_date: null,
+            target_date: null,
+          },
+        ],
+      })
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.getByTestId("published-view-not-found")).toBeTruthy();
+    expect(screen.queryByText("Should never resurrect")).toBeNull();
+    expect(screen.queryByTestId("published-view-title")).toBeNull();
+  });
 });

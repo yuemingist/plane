@@ -122,24 +122,29 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
   const [snapshot, setSnapshot] = useState<SnapshotState>(() => createEmptySnapshotState(anchor, "loading"));
   const [filters, setFilters] = useState<IPublishedViewLocalFilters>(DEFAULT_PUBLISHED_VIEW_LOCAL_FILTERS);
 
-  const requestEpochRef = useRef(0);
-  const revalidateSeqRef = useRef(0);
-  const activeAbortRef = useRef<AbortController | null>(null);
-  const revalidateAbortRef = useRef<AbortController | null>(null);
+  const snapshotEpochRef = useRef(0);
+  const loadControllerRef = useRef<AbortController | null>(null);
+  const revalidateControllerRef = useRef<AbortController | null>(null);
+  const loadMoreControllerRef = useRef<AbortController | null>(null);
   const pagesLoadedRef = useRef(0);
   pagesLoadedRef.current = snapshot.pagesLoaded;
 
   const clearToNotFound = useCallback((targetAnchor: string | undefined) => {
+    snapshotEpochRef.current += 1;
+    loadMoreControllerRef.current?.abort();
+    loadMoreControllerRef.current = null;
     setSnapshot(createEmptySnapshotState(targetAnchor, "not_found"));
   }, []);
 
   const loadSnapshot = useCallback(
     async (targetAnchor: string | undefined) => {
-      activeAbortRef.current?.abort();
-      revalidateAbortRef.current?.abort();
+      loadControllerRef.current?.abort();
+      revalidateControllerRef.current?.abort();
+      loadMoreControllerRef.current?.abort();
+      loadMoreControllerRef.current = null;
 
-      requestEpochRef.current += 1;
-      const epoch = requestEpochRef.current;
+      snapshotEpochRef.current += 1;
+      const epoch = snapshotEpochRef.current;
 
       if (!isValidPublishedViewAnchor(targetAnchor)) {
         setSnapshot(createEmptySnapshotState(targetAnchor, "not_found"));
@@ -147,7 +152,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       }
 
       const controller = new AbortController();
-      activeAbortRef.current = controller;
+      loadControllerRef.current = controller;
       setSnapshot(createEmptySnapshotState(targetAnchor, "loading"));
       setFilters(DEFAULT_PUBLISHED_VIEW_LOCAL_FILTERS);
 
@@ -160,7 +165,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           }),
         ]);
 
-        if (controller.signal.aborted || requestEpochRef.current !== epoch) return;
+        if (controller.signal.aborted || snapshotEpochRef.current !== epoch) return;
 
         setSnapshot({
           anchor: targetAnchor,
@@ -175,7 +180,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           loadMoreError: null,
         });
       } catch (error) {
-        if (controller.signal.aborted || isAbortError(error) || requestEpochRef.current !== epoch) return;
+        if (controller.signal.aborted || isAbortError(error) || snapshotEpochRef.current !== epoch) return;
 
         if (isNotFoundError(error)) {
           clearToNotFound(targetAnchor);
@@ -191,8 +196,10 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
   useEffect(() => {
     void loadSnapshot(anchor);
     return () => {
-      activeAbortRef.current?.abort();
-      revalidateAbortRef.current?.abort();
+      loadControllerRef.current?.abort();
+      revalidateControllerRef.current?.abort();
+      loadMoreControllerRef.current?.abort();
+      loadMoreControllerRef.current = null;
     };
   }, [anchor, loadSnapshot]);
 
@@ -202,21 +209,26 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
     if (!isValidPublishedViewAnchor(anchor) || snapshot.status !== "ready") return;
 
     const revalidatePublication = async () => {
-      revalidateAbortRef.current?.abort();
+      revalidateControllerRef.current?.abort();
+      loadMoreControllerRef.current?.abort();
+      loadMoreControllerRef.current = null;
+
+      snapshotEpochRef.current += 1;
+      const epoch = snapshotEpochRef.current;
+
       const controller = new AbortController();
-      revalidateAbortRef.current = controller;
-      const epoch = requestEpochRef.current;
-      revalidateSeqRef.current += 1;
-      const revalidateSeq = revalidateSeqRef.current;
+      revalidateControllerRef.current = controller;
       const targetPages = Math.max(1, pagesLoadedRef.current);
+
+      setSnapshot((prev) =>
+        prev.anchor === anchor && prev.status === "ready" && (prev.isLoadingMore || prev.loadMoreError !== null)
+          ? { ...prev, isLoadingMore: false, loadMoreError: null }
+          : prev
+      );
 
       try {
         const freshMeta = await fetchPublishedViewMeta(anchor, controller.signal);
-        if (
-          controller.signal.aborted ||
-          requestEpochRef.current !== epoch ||
-          revalidateSeqRef.current !== revalidateSeq
-        ) {
+        if (controller.signal.aborted || snapshotEpochRef.current !== epoch) {
           return;
         }
 
@@ -224,9 +236,9 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           anchor,
           targetPages,
           controller.signal,
-          () => requestEpochRef.current !== epoch || revalidateSeqRef.current !== revalidateSeq
+          () => snapshotEpochRef.current !== epoch
         );
-        if (!refreshed) return;
+        if (!refreshed || controller.signal.aborted || snapshotEpochRef.current !== epoch) return;
 
         setSnapshot((prev) =>
           prev.anchor === anchor && prev.status === "ready"
@@ -238,17 +250,13 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
                 hasNextPage: refreshed.hasNextPage,
                 totalResults: refreshed.totalResults,
                 pagesLoaded: refreshed.pagesLoaded,
+                isLoadingMore: false,
                 loadMoreError: null,
               }
             : prev
         );
       } catch (error) {
-        if (
-          controller.signal.aborted ||
-          isAbortError(error) ||
-          requestEpochRef.current !== epoch ||
-          revalidateSeqRef.current !== revalidateSeq
-        ) {
+        if (controller.signal.aborted || isAbortError(error) || snapshotEpochRef.current !== epoch) {
           return;
         }
         if (isNotFoundError(error)) {
@@ -296,12 +304,15 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       return;
     }
 
-    revalidateAbortRef.current?.abort();
-    revalidateSeqRef.current += 1;
-    const epoch = requestEpochRef.current;
+    revalidateControllerRef.current?.abort();
+    loadMoreControllerRef.current?.abort();
+
+    snapshotEpochRef.current += 1;
+    const requestEpoch = snapshotEpochRef.current;
+
     const cursor = snapshot.nextCursor;
     const controller = new AbortController();
-    activeAbortRef.current = controller;
+    loadMoreControllerRef.current = controller;
 
     setSnapshot((prev) => ({ ...prev, isLoadingMore: true, loadMoreError: null }));
 
@@ -312,7 +323,10 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
         signal: controller.signal,
       });
 
-      if (controller.signal.aborted || requestEpochRef.current !== epoch) return;
+      if (controller.signal.aborted || snapshotEpochRef.current !== requestEpoch) return;
+      if (loadMoreControllerRef.current === controller) {
+        loadMoreControllerRef.current = null;
+      }
 
       setSnapshot((prev) => {
         if (prev.anchor !== anchor || prev.status !== "ready") return prev;
@@ -328,7 +342,10 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
         };
       });
     } catch (error) {
-      if (controller.signal.aborted || isAbortError(error) || requestEpochRef.current !== epoch) return;
+      if (controller.signal.aborted || isAbortError(error) || snapshotEpochRef.current !== requestEpoch) return;
+      if (loadMoreControllerRef.current === controller) {
+        loadMoreControllerRef.current = null;
+      }
 
       if (isNotFoundError(error)) {
         clearToNotFound(anchor);
