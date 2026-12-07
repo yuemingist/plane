@@ -61,12 +61,14 @@ export const usePageOperations = (
 
     return {
       copyLink: async () => {
-        await copyUrlToClipboard(pageLink);
-        setToast({
-          type: "success",
-          title: "Link Copied!",
-          message: "Page link copied to clipboard.",
-        });
+        const copied = await copyUrlToClipboard(pageLink);
+        if (copied) {
+          setToast({
+            type: "success",
+            title: "Link Copied!",
+            message: "Page link copied to clipboard.",
+          });
+        }
       },
       duplicate: async () => {
         try {

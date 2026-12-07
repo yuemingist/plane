@@ -167,6 +167,7 @@ export const InboxIssueActionsHeader = observer(function InboxIssueActionsHeader
     if (!inboxIssue || !currentInboxIssueId) return;
     await deleteInboxIssue(workspaceSlug, projectId, currentInboxIssueId).then(() => {
       if (!isNotificationEmbed) router.push(`/${workspaceSlug}/projects/${projectId}/intake`);
+      return undefined;
     });
   };
 
@@ -181,13 +182,16 @@ export const InboxIssueActionsHeader = observer(function InboxIssueActionsHeader
   };
 
   const handleCopyIssueLink = (path: string) =>
-    copyUrlToClipboard(path).then(() =>
-      setToast({
-        type: "success",
-        title: t("common.link_copied"),
-        message: t("common.copied_to_clipboard"),
-      })
-    );
+    copyUrlToClipboard(path).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: t("common.link_copied"),
+          message: t("common.copied_to_clipboard"),
+        });
+      }
+      return undefined;
+    });
 
   const currentIssueIndex = filteredInboxIssueIds.findIndex((issueId) => issueId === currentInboxIssueId) ?? 0;
 

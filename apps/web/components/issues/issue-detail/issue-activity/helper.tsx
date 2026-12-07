@@ -55,12 +55,21 @@ export const useWorkItemCommentOperations = (
             sequenceId: issueDetails.sequence_id,
           });
           const commentLink = `${workItemLink}#comment-${id}`;
-          copyUrlToClipboard(commentLink).then(() => {
-            setToast({
-              title: t("common.success"),
-              type: "success",
-              message: t("issue.comments.copy_link.success"),
-            });
+          void copyUrlToClipboard(commentLink).then((copied) => {
+            if (copied) {
+              setToast({
+                title: t("common.success"),
+                type: "success",
+                message: t("issue.comments.copy_link.success"),
+              });
+            } else {
+              setToast({
+                title: t("common.error.label"),
+                type: "error",
+                message: t("issue.comments.copy_link.error"),
+              });
+            }
+            return undefined;
           });
         } catch (error) {
           console.error("Error in copying comment link:", error);
@@ -210,6 +219,7 @@ export const useWorkItemCommentOperations = (
       },
     };
     return ops;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceSlug, projectId, issueId, createComment, updateComment, uploadEditorAsset, removeComment]);
 
   return operations;

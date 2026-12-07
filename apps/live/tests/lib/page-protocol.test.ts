@@ -272,6 +272,49 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
     expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(false);
   });
 
+  it("waits for inflight nodes/register during stop() and calls nodes/retire when late 204 arrives", async () => {
+    state.onPostMessage = (worker, { id, request }) => {
+      if (request.kind === "schema-probe") {
+        setTimeout(() => {
+          if (!worker.terminated) worker.emit("message", { id, result: okResult(2) });
+        }, 50);
+      }
+    };
+
+    let resolveRegister!: (value: Response) => void;
+    const registerPending = new Promise<Response>((resolve) => {
+      resolveRegister = resolve;
+    });
+
+    state.fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/nodes/register/")) return registerPending;
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+
+    const protocol = new PageProtocol();
+    const startPromise = protocol.start();
+    await vi.advanceTimersByTimeAsync(50);
+
+    // nodes/register is now inflight; stop() must wait for it before deciding on nodes/retire.
+    expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/register/"))).toBe(true);
+    let stopResolved = false;
+    const stopPromise = protocol.stop().then(() => {
+      stopResolved = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(stopResolved).toBe(false);
+    expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(false);
+
+    // Late 204 arrives for nodes/register -> stop() must follow up with nodes/retire and stay not ready.
+    resolveRegister(new Response(null, { status: 204 }));
+    await Promise.all([startPromise, stopPromise]);
+    expect(stopResolved).toBe(true);
+    expect(protocol.isReady()).toBe(false);
+    expect(state.fetchMock.mock.calls.some(([url]) => String(url).endsWith("/nodes/retire/"))).toBe(true);
+  });
+
   it("never caches or registers schema_version=1 when schema-probe fails, and registers v2 once retry succeeds", async () => {
     state.env.PAGE_LIVE_WORKER_STARTUP_TIMEOUT_MS = 2_000;
     let probeAttempts = 0;

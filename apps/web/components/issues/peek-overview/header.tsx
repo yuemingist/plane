@@ -129,12 +129,15 @@ export const IssuePeekOverviewHeader = observer(function IssuePeekOverviewHeader
   const handleCopyText = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     e.preventDefault();
-    copyUrlToClipboard(workItemLink).then(() => {
-      return void setToast({
-        type: "success",
-        title: t("common.link_copied"),
-        message: t("common.link_copied_to_clipboard"),
-      });
+    void copyUrlToClipboard(workItemLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: t("common.link_copied"),
+          message: t("common.link_copied_to_clipboard"),
+        });
+      }
+      return undefined;
     });
   };
 

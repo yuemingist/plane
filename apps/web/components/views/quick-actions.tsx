@@ -62,13 +62,15 @@ export const ViewQuickActions = observer(function ViewQuickActions(props: Props)
 
   const viewLink = `${workspaceSlug}/projects/${projectId}/views/${view.id}`;
   const handleCopyText = () =>
-    // oxlint-disable-next-line promise/always-return
-    copyUrlToClipboard(viewLink).then(() => {
-      setToast({
-        type: "success",
-        title: "Link Copied!",
-        message: "View link copied to clipboard.",
-      });
+    copyUrlToClipboard(viewLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: "Link Copied!",
+          message: "View link copied to clipboard.",
+        });
+      }
+      return undefined;
     });
   const handleOpenInNewTab = () => window.open(`/${viewLink}`, "_blank");
 

@@ -34,7 +34,7 @@ const state = vi.hoisted(() => ({
     published_at: "2026-12-01T12:00:00Z",
   })),
   unpublishView: vi.fn(async () => undefined),
-  copyTextToClipboard: vi.fn(async () => undefined),
+  copyTextToClipboard: vi.fn(async () => true),
   toast: vi.fn(),
 }));
 
@@ -51,7 +51,7 @@ vi.mock("@plane/utils", async () => {
   return {
     ...actual,
     copyTextToClipboard: state.copyTextToClipboard,
-    copyUrlToClipboard: vi.fn(async () => undefined),
+    copyUrlToClipboard: vi.fn(async () => true),
     getPublishViewLink: (anchor?: string) => (anchor ? `https://space.example.test/views/${anchor}` : undefined),
   };
 });
@@ -374,5 +374,28 @@ describe("W16 ViewPublishModal & Admin gating", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("view.publish.snapshot_too_large_error");
     });
+  });
+
+  it("shows error toast instead of success toast when ViewPublishModal clipboard copy returns false", async () => {
+    state.isAdmin = true;
+    state.copyTextToClipboard.mockResolvedValueOnce(false);
+    const view = makeView({ anchor: "pub-anchor-fail" });
+    state.views[view.id] = view;
+    state.publishStatus[view.id] = {
+      published: true,
+      anchor: "pub-anchor-fail",
+      published_at: "2026-12-01T12:00:00Z",
+    };
+
+    render(<ViewPublishModal isOpen onClose={vi.fn()} workspaceSlug="ws" projectId="proj-1" view={view} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "view.publish.copy_link" }));
+    await waitFor(() => {
+      expect(state.toast).toHaveBeenCalledWith({
+        type: "error",
+        title: "common.clipboard_copy_failed",
+      });
+    });
+    expect(state.toast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
   });
 });

@@ -30,17 +30,19 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
   const subIssueOperations: TSubIssueOperations = useMemo(
     () => ({
       copyLink: async (path) => {
-        await copyUrlToClipboard(path);
-        setToast({
-          type: "success",
-          title: t("common.link_copied"),
-          message: t("entity.link_copied_to_clipboard", {
-            entity:
-              issueServiceType === EIssueServiceType.ISSUES
-                ? t("common.sub_work_items", { count: 1 })
-                : t("issue.label", { count: 1 }),
-          }),
-        });
+        const copied = await copyUrlToClipboard(path);
+        if (copied) {
+          setToast({
+            type: "success",
+            title: t("common.link_copied"),
+            message: t("entity.link_copied_to_clipboard", {
+              entity:
+                issueServiceType === EIssueServiceType.ISSUES
+                  ? t("common.sub_work_items", { count: 1 })
+                  : t("issue.label", { count: 1 }),
+            }),
+          });
+        }
       },
       fetchSubIssues: async (workspaceSlug, projectId, parentIssueId) => {
         try {

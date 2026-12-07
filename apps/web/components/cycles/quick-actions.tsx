@@ -61,12 +61,15 @@ export const CycleQuickActions = observer(function CycleQuickActions(props: Prop
 
   const cycleLink = `${workspaceSlug}/projects/${projectId}/cycles/${cycleId}`;
   const handleCopyText = () =>
-    copyUrlToClipboard(cycleLink).then(() => {
-      setToast({
-        type: "success",
-        title: t("common.link_copied"),
-        message: t("common.link_copied_to_clipboard"),
-      });
+    copyUrlToClipboard(cycleLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: t("common.link_copied"),
+          message: t("common.link_copied_to_clipboard"),
+        });
+      }
+      return undefined;
     });
   const handleOpenInNewTab = () => window.open(`/${cycleLink}`, "_blank");
 
@@ -79,6 +82,7 @@ export const CycleQuickActions = observer(function CycleQuickActions(props: Prop
           message: t("project_cycles.action.restore.success.description"),
         });
         router.push(`/${workspaceSlug}/projects/${projectId}/archives/cycles`);
+        return undefined;
       })
       .catch(() => {
         setToast({

@@ -43,13 +43,16 @@ export const ModulesLinksListItem = observer(function ModulesLinksListItem(props
   const Icon = getIconForLink(link.url);
 
   const copyToClipboard = (text: string) => {
-    copyTextToClipboard(text).then(() =>
-      setToast({
-        type: "success",
-        title: "Copied to clipboard",
-        message: "The URL has been successfully copied to your clipboard",
-      })
-    );
+    void copyTextToClipboard(text).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: "Copied to clipboard",
+          message: "The URL has been successfully copied to your clipboard",
+        });
+      }
+      return undefined;
+    });
   };
 
   const linkLabel = link.title && link.title !== "" ? link.title : link.url;

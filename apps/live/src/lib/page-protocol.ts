@@ -266,6 +266,7 @@ export class PageProtocol {
   private timer?: NodeJS.Timeout;
   private ready = false;
   private registered = false;
+  private inflightRegister?: Promise<void>;
   private polling = false;
   private subscribing = false;
   private stopped = false;
@@ -403,9 +404,23 @@ export class PageProtocol {
         }
         this.schemaVersion = probe.schemaVersion;
       }
-      await this.api("nodes/register", { boot_id: this.bootId, protocol: 2, schema_version: this.schemaVersion });
-      this.registered = true;
-      this.ready = !this.stopped && sub.status === "ready";
+      if (this.stopped) return;
+      const register = this.api("nodes/register", {
+        boot_id: this.bootId,
+        protocol: 2,
+        schema_version: this.schemaVersion,
+      }).then(() => {
+        this.registered = true;
+        return undefined;
+      });
+      this.inflightRegister = register;
+      try {
+        await register;
+      } finally {
+        if (this.inflightRegister === register) this.inflightRegister = undefined;
+      }
+      if (this.stopped) return;
+      this.ready = sub.status === "ready";
       void this.poll();
     } finally {
       this.subscribing = false;
@@ -420,15 +435,19 @@ export class PageProtocol {
   async stop(): Promise<void> {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
-    const wasRegistered = this.registered;
-    this.registered = false;
     const sockets = [...this.clients];
     this.freeze();
     await Promise.all(sockets.map((socket) => socket.closed));
     await Promise.allSettled(this.inflightAcks.values());
     this.documents.stop();
     this.subscriber?.disconnect();
-    if (wasRegistered) await this.api("nodes/retire", {});
+    if (this.inflightRegister) {
+      await Promise.allSettled([this.inflightRegister]);
+    }
+    if (this.registered) {
+      this.registered = false;
+      await this.api("nodes/retire", {});
+    }
   }
 
   accept(ws: WebSocket, request: Request) {

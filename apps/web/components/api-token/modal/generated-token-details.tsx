@@ -34,13 +34,16 @@ export function GeneratedTokenDetails(props: Props) {
   const { isMobile } = usePlatformOS();
   const { t } = useTranslation();
   const copyApiToken = (token: string) => {
-    copyTextToClipboard(token).then(() =>
-      setToast({
-        type: "success",
-        title: `${t("success")}!`,
-        message: t("workspace_settings.token_copied"),
-      })
-    );
+    void copyTextToClipboard(token).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: `${t("success")}!`,
+          message: t("workspace_settings.token_copied"),
+        });
+      }
+      return undefined;
+    });
   };
 
   return (

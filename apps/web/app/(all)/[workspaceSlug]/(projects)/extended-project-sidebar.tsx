@@ -89,12 +89,15 @@ export const ExtendedProjectSidebar = observer(function ExtendedProjectSidebar()
   const handleClose = useCallback(() => toggleExtendedProjectSidebar(false), [toggleExtendedProjectSidebar]);
 
   const handleCopyText = (projectId: string) => {
-    copyUrlToClipboard(`${workspaceSlug}/projects/${projectId}/issues`).then(() => {
-      setToast({
-        type: "success",
-        title: t("link_copied"),
-        message: t("project_link_copied_to_clipboard"),
-      });
+    void copyUrlToClipboard(`${workspaceSlug}/projects/${projectId}/issues`).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: t("link_copied"),
+          message: t("project_link_copied_to_clipboard"),
+        });
+      }
+      return undefined;
     });
   };
   return (
@@ -140,6 +143,7 @@ export const ExtendedProjectSidebar = observer(function ExtendedProjectSidebar()
                 type="text"
                 placeholder={t("search")}
                 value={searchQuery}
+                // oxlint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
