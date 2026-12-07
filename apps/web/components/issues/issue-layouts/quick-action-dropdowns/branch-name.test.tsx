@@ -11,7 +11,7 @@ import { BRANCH_NAME_MAX_LENGTH, buildWorkItemBranchName } from "./branch-name.u
 import { useWorkItemDetailMenuItems } from "./helper";
 
 const mocks = vi.hoisted(() => ({
-  copyTextToClipboard: vi.fn(async () => undefined),
+  copyTextToClipboard: vi.fn(async () => true),
   setToast: vi.fn(),
 }));
 
@@ -93,5 +93,40 @@ describe("useWorkItemDetailMenuItems copy branch name action", () => {
       title: "common.copied",
       message: "common.branch_name_copied_to_clipboard",
     });
+  });
+
+  it("emits error toast instead of success toast when copyTextToClipboard returns false", async () => {
+    mocks.copyTextToClipboard.mockResolvedValueOnce(false);
+    const issue = {
+      id: "issue-2",
+      project_id: "proj-1",
+      sequence_id: 43,
+      name: "Fallback fail check",
+    } as TIssue;
+
+    const { result } = renderHook(() =>
+      useWorkItemDetailMenuItems({
+        issue,
+        workspaceSlug: "team",
+        projectIdentifier: "ENG",
+        isEditingAllowed: false,
+        isDeletingAllowed: false,
+        setIssueToEdit: vi.fn(),
+        setCreateUpdateIssueModal: vi.fn(),
+        setDeleteIssueModal: vi.fn(),
+      })
+    );
+
+    const copyBranchItem = result.current.find((item) => item.key === "copy-branch-name");
+    await act(async () => {
+      await copyBranchItem?.action();
+    });
+
+    expect(mocks.setToast).toHaveBeenCalledWith({
+      type: "error",
+      title: "error",
+      message: "common.clipboard_copy_failed",
+    });
+    expect(mocks.setToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
   });
 });

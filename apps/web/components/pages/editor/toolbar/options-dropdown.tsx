@@ -9,6 +9,7 @@ import { observer } from "mobx-react";
 import { ClipboardOutline, ExportOutline, HistoryOutline } from "@makeplane/propel/icons";
 // plane imports
 import { setToast } from "@plane/blocks/toast";
+import { useTranslation } from "@plane/i18n";
 import { Switch } from "@makeplane/propel/components/switch";
 // hooks
 import { useAppRouter } from "@/hooks/use-app-router";
@@ -35,6 +36,7 @@ export const PageOptionsDropdown = observer(function PageOptionsDropdown(props: 
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   // navigation
   const router = useAppRouter();
+  const { t } = useTranslation();
   // store values
   const {
     name,
@@ -75,12 +77,19 @@ export const PageOptionsDropdown = observer(function PageOptionsDropdown(props: 
           key: "copy-markdown",
           action: () => {
             if (!editorRef) return;
-            editorRef.copyMarkdownToClipboard();
-            setToast({
-              type: "success",
-              title: "Success!",
-              message: "Markdown copied to clipboard.",
-            });
+            const copied = editorRef.copyMarkdownToClipboard();
+            if (copied) {
+              setToast({
+                type: "success",
+                title: "Success!",
+                message: "Markdown copied to clipboard.",
+              });
+            } else {
+              setToast({
+                type: "error",
+                title: t("common.clipboard_copy_failed"),
+              });
+            }
           },
           title: "Copy markdown",
           icon: ClipboardOutline,
@@ -121,6 +130,7 @@ export const PageOptionsDropdown = observer(function PageOptionsDropdown(props: 
       router,
       setIsExportModalOpen,
       page.capabilities?.can_export,
+      t,
     ]
   );
 

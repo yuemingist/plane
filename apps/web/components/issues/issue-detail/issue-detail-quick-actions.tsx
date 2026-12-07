@@ -14,7 +14,7 @@ import { Icon } from "@makeplane/propel/components/icon";
 import { setToast } from "@plane/blocks/toast";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { EIssuesStoreType } from "@plane/types";
-import { generateWorkItemLink, copyTextToClipboard } from "@plane/utils";
+import { generateWorkItemLink, copyTextToClipboardStrict } from "@plane/utils";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
@@ -76,7 +76,7 @@ export const IssueDetailQuickActions = observer(function IssueDetailQuickActions
   const handleCopyText = async () => {
     try {
       const originURL = typeof window !== "undefined" && window.location.origin ? window.location.origin : "";
-      await copyTextToClipboard(`${originURL}${workItemLink}`);
+      await copyTextToClipboardStrict(`${originURL}${workItemLink}`);
       setToast({
         type: "success",
         title: t("common.link_copied"),

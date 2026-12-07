@@ -7,6 +7,7 @@
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { CopyOutline, EditOutline, GlobeOutline, UnlinkOutline } from "@makeplane/propel/icons";
+import { copyTextToClipboardStrict } from "@plane/utils";
 // components
 import type { LinkViewProps, LinkViews } from "@/components/links";
 
@@ -24,9 +25,13 @@ export function LinkPreview({
     viewProps.closeLinkView();
   };
 
-  const copyLinkToClipboard = () => {
-    navigator.clipboard.writeText(url);
-    viewProps.closeLinkView();
+  const copyLinkToClipboard = async () => {
+    try {
+      await copyTextToClipboardStrict(url);
+      viewProps.closeLinkView();
+    } catch (error) {
+      console.error("Failed to copy link to clipboard:", error);
+    }
   };
 
   return (
@@ -46,7 +51,7 @@ export function LinkPreview({
             size="sm"
             aria-label="Copy link"
             showTooltip={false}
-            onClick={copyLinkToClipboard}
+            onClick={() => void copyLinkToClipboard()}
             icon={<Icon icon={CopyOutline} />}
           />
           {editor.isEditable && (

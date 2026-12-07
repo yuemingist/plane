@@ -17,7 +17,7 @@ import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Input, InputGroup } from "@makeplane/propel/components/input";
 import type { IWebhook } from "@plane/types";
 // ui
-import { csvDownload, copyTextToClipboard } from "@plane/utils";
+import { csvDownload, copyTextToClipboardStrict } from "@plane/utils";
 // hooks
 import { useWebhook } from "@/hooks/store/use-webhook";
 import { useWorkspace } from "@/hooks/store/use-workspace";
@@ -46,7 +46,7 @@ export const WebhookSecretKey = observer(function WebhookSecretKey(props: Props)
   const handleCopySecretKey = () => {
     if (!webhookSecretKey) return;
 
-    copyTextToClipboard(webhookSecretKey)
+    copyTextToClipboardStrict(webhookSecretKey)
       .then(() =>
         setToast({
           type: "success",
@@ -80,6 +80,7 @@ export const WebhookSecretKey = observer(function WebhookSecretKey(props: Props)
           const csvData = getCurrentHookAsCSV(currentWorkspace, currentWebhook, webhookSecretKey);
           csvDownload(csvData, `webhook-secret-key-${Date.now()}`);
         }
+        return undefined;
       })
       .catch((err) =>
         setToast({

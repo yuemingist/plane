@@ -97,13 +97,20 @@ export const IssueLinkItem = observer(function IssueLinkItem(props: TIssueLinkIt
             size="sm"
             aria-label={t("common.actions.copy_link")}
             icon={<Icon icon={CopyOutline} />}
-            onClick={() => {
-              void copyTextToClipboard(linkDetail.url);
-              setToast({
-                type: "success",
-                title: t("common.link_copied"),
-                message: t("common.link_copied_to_clipboard"),
-              });
+            onClick={async () => {
+              const copied = await copyTextToClipboard(linkDetail.url);
+              if (copied) {
+                setToast({
+                  type: "success",
+                  title: t("common.link_copied"),
+                  message: t("common.link_copied_to_clipboard"),
+                });
+              } else {
+                setToast({
+                  type: "error",
+                  title: t("common.clipboard_copy_failed"),
+                });
+              }
             }}
           />
           <Menu>

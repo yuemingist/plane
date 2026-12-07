@@ -61,16 +61,21 @@ export const PeekOverviewHeader = observer(function PeekOverviewHeader(props: Pr
   const { peekMode, setPeekMode } = useIssueDetails();
   const isClipboardWriteAllowed = useClipboardWritePermission();
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     const urlToCopy = window.location.href;
-
-    copyTextToClipboard(urlToCopy).then(() => {
+    const copied = await copyTextToClipboard(urlToCopy);
+    if (copied) {
       setToast({
         type: "success",
         title: "Link copied!",
         message: "Work item link copied to clipboard.",
       });
-    });
+    } else {
+      setToast({
+        type: "error",
+        title: t("common.clipboard_copy_failed"),
+      });
+    }
   };
 
   const selectedPeekMode = PEEK_MODES.find((m) => m.key === peekMode) ?? null;
@@ -114,7 +119,7 @@ export const PeekOverviewHeader = observer(function PeekOverviewHeader(props: Pr
             type="button"
             variant="ghost"
             size="sm"
-            onClick={handleCopyLink}
+            onClick={() => void handleCopyLink()}
             aria-label={t("copy_link")}
             icon={<Icon icon={<LinkOutline className="-rotate-45" />} />}
           />

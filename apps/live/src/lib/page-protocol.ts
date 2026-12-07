@@ -26,6 +26,8 @@ const MAX_FRAME = 256 * 1024;
 const MAX_BUFFER = 16 * 1024 * 1024;
 const POLL_BATCH = 100;
 const AUTH_TIMEOUT = 3000;
+const WORKER_STARTUP_TIMEOUT_MS = 15_000;
+const WORKER_REQUEST_TIMEOUT_MS = 1_200;
 const RECHECK = { close: 4409, label: "ACCESS_RECHECK_REQUIRED", code: "access_recheck_required" };
 const REVOKED = { close: 4403, label: "ACCESS_REVOKED", code: "access_revoked" };
 const UNAVAILABLE = { close: 1013, label: "ACCESS_TEMPORARILY_UNAVAILABLE", code: "access_unavailable" };
@@ -82,20 +84,94 @@ type Socket = {
   presence: Claim;
 };
 
-class DocumentWorker {
+export class DocumentWorker {
   private worker?: Worker;
+  private workerReady = false;
+  private warmup?: Promise<DocumentResult>;
+  private activeCount = 0;
   private sequence = 0;
   private pending = new Map<
     number,
     { resolve: (value: DocumentResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
   >();
 
+  constructor(
+    private readonly options: {
+      startupTimeoutMs?: number;
+      requestTimeoutMs?: number;
+    } = {}
+  ) {}
+
+  private get startupTimeoutMs(): number {
+    return this.options.startupTimeoutMs ?? env.PAGE_LIVE_WORKER_STARTUP_TIMEOUT_MS ?? WORKER_STARTUP_TIMEOUT_MS;
+  }
+
+  private get requestTimeoutMs(): number {
+    return this.options.requestTimeoutMs ?? WORKER_REQUEST_TIMEOUT_MS;
+  }
+
   async run(request: DocumentRequest): Promise<DocumentResult> {
-    if (this.pending.size > 32) throw new ApiError(503);
-    const worker = this.worker ?? this.start();
+    if (this.activeCount > 32) throw new ApiError(503);
+    this.activeCount += 1;
+    try {
+      const worker = this.worker ?? this.start();
+      if (request.kind === "schema-probe") {
+        if (this.warmup) return await this.warmup;
+        return await this.dispatch(worker, request, this.startupTimeoutMs);
+      }
+      if (this.workerReady) {
+        return await this.dispatch(worker, request, this.requestTimeoutMs);
+      }
+      return await this.runAfterWarmup(worker, request);
+    } finally {
+      this.activeCount -= 1;
+    }
+  }
+
+  private async runAfterWarmup(worker: Worker, request: DocumentRequest): Promise<DocumentResult> {
+    const deadline = Date.now() + this.requestTimeoutMs;
+    const warmup = this.warmup;
+    if (warmup) {
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        // Timeout of a business request during warmup only fails this request with 503;
+        // it must not stop() the worker that is still cold-starting in the background.
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new ApiError(503));
+        }, this.requestTimeoutMs);
+        void warmup.then(
+          () => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve();
+            }
+            return undefined;
+          },
+          (error: unknown) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(error instanceof Error ? error : new ApiError(503));
+            }
+          }
+        );
+      });
+    }
+    const remainingMs = deadline - Date.now();
+    if (!this.workerReady || this.worker !== worker || remainingMs <= 0) {
+      throw new ApiError(503);
+    }
+    return this.dispatch(worker, request, remainingMs);
+  }
+
+  private dispatch(worker: Worker, request: DocumentRequest, timeoutMs: number): Promise<DocumentResult> {
+    if (this.worker !== worker) return Promise.reject(new ApiError(503));
     return new Promise<DocumentResult>((resolve, reject) => {
       const id = ++this.sequence;
-      const timer = setTimeout(() => this.stop(worker), 1200);
+      const timer = setTimeout(() => this.stop(worker), timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       // eslint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
       worker.postMessage({ id, request });
@@ -107,22 +183,44 @@ class DocumentWorker {
       resourceLimits: { maxOldGenerationSizeMb: 128, stackSizeMb: 4 },
     });
     this.worker = worker;
+    this.workerReady = false;
     worker.on("message", ({ id, result }: { id: number; result?: DocumentResult }) => {
       const ticket = this.pending.get(id);
       if (!ticket) return;
       this.pending.delete(id);
       clearTimeout(ticket.timer);
-      if (result) ticket.resolve(result);
-      else ticket.reject(new ApiError(400, "invalid_document"));
+      if (result) {
+        if (this.worker === worker) this.workerReady = true;
+        ticket.resolve(result);
+      } else {
+        ticket.reject(new ApiError(400, "invalid_document"));
+      }
     });
     worker.on("error", () => this.stop(worker));
     worker.on("exit", () => this.stop(worker));
+    const warmup = this.dispatch(worker, { kind: "schema-probe" }, this.startupTimeoutMs)
+      .then((result) => {
+        if (this.worker === worker) this.workerReady = true;
+        return result;
+      })
+      .catch((error: unknown) => {
+        this.stop(worker);
+        throw error;
+      })
+      .finally(() => {
+        if (this.warmup === warmup) this.warmup = undefined;
+      });
+    // Observe background warmup rejections so an unawaited warmup failure never triggers unhandledRejection.
+    warmup.catch(() => {});
+    this.warmup = warmup;
     return worker;
   }
 
   stop(worker = this.worker) {
     if (!worker || this.worker !== worker) return;
     this.worker = undefined;
+    this.workerReady = false;
+    this.warmup = undefined;
     for (const { reject, timer } of this.pending.values()) {
       clearTimeout(timer);
       reject(new ApiError(503));
@@ -167,6 +265,8 @@ export class PageProtocol {
   private subscriber?: Redis;
   private timer?: NodeJS.Timeout;
   private ready = false;
+  private registrationState: "none" | "registered" | "uncertain" = "none";
+  private inflightRegister?: Promise<void>;
   private polling = false;
   private subscribing = false;
   private stopped = false;
@@ -269,7 +369,7 @@ export class PageProtocol {
       void this.subscribe().catch(() => this.freeze());
     });
     subscriber.on("pmessage", this.onWakeup);
-    await this.subscribe();
+    await this.subscribe().catch(() => this.freeze());
     this.timer = setInterval(() => {
       for (const socket of this.clients) {
         if (socket.session && socket.lease <= performance.now()) this.disconnect(socket, UNAVAILABLE);
@@ -297,12 +397,39 @@ export class PageProtocol {
         `${this.namespace}page-content:v1:*`,
         `${this.presence.prefix}*`
       );
-      this.schemaVersion ??= await this.documents.run({ kind: "schema-probe" }).then(
-        (result) => result.schemaVersion ?? 1,
-        () => 1 as const
+      if (this.schemaVersion === undefined) {
+        const probe = await this.documents.run({ kind: "schema-probe" });
+        if (probe.schemaVersion !== 1 && probe.schemaVersion !== 2) {
+          throw new ApiError(503, "schema_probe_incomplete");
+        }
+        this.schemaVersion = probe.schemaVersion;
+      }
+      if (this.stopped) return;
+      const register = this.api("nodes/register", {
+        boot_id: this.bootId,
+        protocol: 2,
+        schema_version: this.schemaVersion,
+      }).then(
+        () => {
+          this.registrationState = "registered";
+          return undefined;
+        },
+        (error: unknown) => {
+          const explicitClientRejection = error instanceof ApiError && error.status >= 400 && error.status < 500;
+          if (!explicitClientRejection) {
+            this.registrationState = "uncertain";
+          }
+          throw error;
+        }
       );
-      await this.api("nodes/register", { boot_id: this.bootId, protocol: 2, schema_version: this.schemaVersion });
-      this.ready = !this.stopped && sub.status === "ready";
+      this.inflightRegister = register;
+      try {
+        await register;
+      } finally {
+        if (this.inflightRegister === register) this.inflightRegister = undefined;
+      }
+      if (this.stopped) return;
+      this.ready = sub.status === "ready";
       void this.poll();
     } finally {
       this.subscribing = false;
@@ -317,14 +444,27 @@ export class PageProtocol {
   async stop(): Promise<void> {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
-    const wasRegistered = !!this.subscriber;
     const sockets = [...this.clients];
     this.freeze();
     await Promise.all(sockets.map((socket) => socket.closed));
     await Promise.allSettled(this.inflightAcks.values());
     this.documents.stop();
     this.subscriber?.disconnect();
-    if (wasRegistered) await this.api("nodes/retire", {});
+    if (this.inflightRegister) {
+      await Promise.allSettled([this.inflightRegister]);
+    }
+    const state = this.registrationState;
+    this.registrationState = "none";
+    if (state === "registered" || state === "uncertain") {
+      try {
+        await this.api("nodes/retire", {});
+      } catch (error) {
+        // An uncertain registration may have never committed; 404 on retire is a clean idempotent exit.
+        if (!(state === "uncertain" && error instanceof ApiError && error.status === 404)) {
+          throw error;
+        }
+      }
+    }
   }
 
   accept(ws: WebSocket, request: Request) {

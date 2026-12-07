@@ -29,6 +29,10 @@ const envSchema = z.object({
     .string()
     .regex(/^[a-z0-9_-]{1,64}$/)
     .default("local"),
+  PAGE_LIVE_WORKER_STARTUP_TIMEOUT_MS: z.preprocess(
+    (value) => (value === "" || value === undefined ? undefined : value),
+    z.coerce.number().int().min(1200).max(120_000).default(15_000)
+  ),
   // Redis configuration
   REDIS_HOST: z.string().optional(),
   REDIS_PORT: z.string().default("6379").transform(Number),

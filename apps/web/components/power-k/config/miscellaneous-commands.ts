@@ -9,7 +9,7 @@ import { LeftSidePaneOutline, LinkOutline, SearchOutline } from "@makeplane/prop
 import { useTranslation } from "@plane/i18n";
 // plane imports
 import { setToast } from "@plane/blocks/toast";
-import { copyTextToClipboard } from "@plane/utils";
+import { copyTextToClipboardStrict } from "@plane/utils";
 // components
 import type { TPowerKCommandConfig } from "@/components/power-k/core/types";
 // hooks
@@ -25,7 +25,7 @@ export const usePowerKMiscellaneousCommands = (): TPowerKCommandConfig[] => {
 
   const copyCurrentPageUrlToClipboard = useCallback(() => {
     const url = new URL(window.location.href);
-    copyTextToClipboard(url.href)
+    copyTextToClipboardStrict(url.href)
       // oxlint-disable-next-line promise/always-return
       .then(() => {
         setToast({

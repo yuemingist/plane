@@ -77,12 +77,19 @@ export const DescriptionVersionsModal = observer(function DescriptionVersionsMod
 
   const handleCopyMarkdown = useCallback(() => {
     if (!editorRef.current) return;
-    editorRef.current.copyMarkdownToClipboard();
-    setToast({
-      type: "success",
-      title: t("toast.success"),
-      message: "Markdown copied to clipboard.",
-    });
+    const copied = editorRef.current.copyMarkdownToClipboard();
+    if (copied) {
+      setToast({
+        type: "success",
+        title: t("toast.success"),
+        message: "Markdown copied to clipboard.",
+      });
+    } else {
+      setToast({
+        type: "error",
+        title: t("common.clipboard_copy_failed"),
+      });
+    }
   }, [t]);
 
   if (!workspaceId) return null;

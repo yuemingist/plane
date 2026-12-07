@@ -29,6 +29,55 @@ type TArgs = Pick<IEditorProps, "getEditorMetaData"> & {
   provider: HocuspocusProvider | undefined;
 };
 
+const saveSelectionRanges = (selection: Selection): Range[] => {
+  if (typeof selection.getRangeAt !== "function") return [];
+  const ranges: Range[] = [];
+  for (let i = 0; i < selection.rangeCount; i += 1) {
+    ranges.push(selection.getRangeAt(i).cloneRange());
+  }
+  return ranges;
+};
+
+const restoreSelectionRanges = (selection: Selection, ranges: Range[]): void => {
+  selection.removeAllRanges?.();
+  for (const range of ranges) {
+    selection.addRange?.(range);
+  }
+};
+
+/**
+ * Triggers `document.execCommand("copy")` with a temporary non-collapsed off-screen node for WebKit,
+ * where `EditorCommand.cpp` skips dispatching the `copy` event when selection is collapsed.
+ */
+const runCopyWithTemporarySelection = (selection: Selection): void => {
+  const mountTarget = document.body ?? document.documentElement;
+  if (!mountTarget || typeof document.createRange !== "function") return;
+
+  const savedRanges = saveSelectionRanges(selection);
+  const tempSpan = document.createElement("span");
+  tempSpan.textContent = " ";
+  tempSpan.setAttribute("aria-hidden", "true");
+  tempSpan.style.position = "fixed";
+  tempSpan.style.left = "-9999px";
+  tempSpan.style.top = "0";
+  tempSpan.style.opacity = "0";
+  tempSpan.style.whiteSpace = "pre";
+  tempSpan.style.pointerEvents = "none";
+  tempSpan.style.userSelect = "text";
+
+  try {
+    mountTarget.appendChild(tempSpan);
+    const range = document.createRange();
+    range.selectNodeContents(tempSpan);
+    selection.removeAllRanges?.();
+    selection.addRange?.(range);
+    document.execCommand("copy");
+  } finally {
+    tempSpan.parentNode?.removeChild(tempSpan);
+    restoreSelectionRanges(selection, savedRanges);
+  }
+};
+
 export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
   const { editor, getEditorMetaData, provider } = args;
 
@@ -98,7 +147,7 @@ export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
       return markdown;
     },
     copyMarkdownToClipboard: () => {
-      if (!editor) return;
+      if (!editor || typeof document === "undefined" || typeof document.execCommand !== "function") return false;
 
       const html = editor.getHTML();
       const metaData = getEditorMetaData(html);
@@ -107,16 +156,47 @@ export const getEditorRefHelpers = (args: TArgs): EditorRefApi => {
         metaData,
       });
 
+      let multiMimeWritten = false;
+      let copyEventFired = false;
+
       const copyHandler = (event: ClipboardEvent) => {
-        event.preventDefault();
-        event.clipboardData?.setData("text/plain", markdown);
-        event.clipboardData?.setData("text/html", html);
-        event.clipboardData?.setData("text/plane-editor-html", html);
-        document.removeEventListener("copy", copyHandler);
+        copyEventFired = true;
+        if (!event.clipboardData || typeof event.clipboardData.setData !== "function") return;
+
+        try {
+          event.preventDefault();
+          event.clipboardData.setData("text/plain", markdown);
+          event.clipboardData.setData("text/html", html);
+          event.clipboardData.setData("text/plane-editor-html", html);
+          multiMimeWritten = true;
+        } catch {
+          multiMimeWritten = false;
+        }
       };
 
+      const selection =
+        typeof document.getSelection === "function"
+          ? document.getSelection()
+          : typeof window !== "undefined" && typeof window.getSelection === "function"
+            ? window.getSelection()
+            : null;
+      const hasNonCollapsedSelection = Boolean(selection && selection.rangeCount > 0 && !selection.isCollapsed);
+
       document.addEventListener("copy", copyHandler);
-      document.execCommand("copy");
+      try {
+        document.execCommand("copy");
+
+        // WebKit suppresses the copy event when no non-collapsed DOM selection exists.
+        if (!copyEventFired && !multiMimeWritten && !hasNonCollapsedSelection && selection) {
+          runCopyWithTemporarySelection(selection);
+        }
+
+        return multiMimeWritten;
+      } catch {
+        return multiMimeWritten;
+      } finally {
+        document.removeEventListener("copy", copyHandler);
+      }
     },
     isAnyDropbarOpen: () => {
       if (!editor) return false;

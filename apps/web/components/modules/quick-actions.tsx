@@ -62,12 +62,15 @@ export const ModuleQuickActions = observer(function ModuleQuickActions(props: Pr
 
   const moduleLink = `${workspaceSlug}/projects/${projectId}/modules/${moduleId}`;
   const handleCopyText = () =>
-    copyUrlToClipboard(moduleLink).then(() => {
-      setToast({
-        type: "success",
-        title: "Link Copied!",
-        message: "Module link copied to clipboard.",
-      });
+    copyUrlToClipboard(moduleLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: "Link Copied!",
+          message: "Module link copied to clipboard.",
+        });
+      }
+      return undefined;
     });
   const handleOpenInNewTab = () => window.open(`/${moduleLink}`, "_blank");
 

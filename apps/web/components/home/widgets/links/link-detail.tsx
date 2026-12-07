@@ -47,12 +47,15 @@ export const ProjectLinkDetail = observer(function ProjectLinkDetail(props: TPro
 
   const handleCopyText = useCallback(() => {
     if (!linkUrl) return;
-    copyTextToClipboard(linkUrl).then(() => {
-      setToast({
-        type: "success",
-        title: t("link_copied"),
-        message: t("view_link_copied_to_clipboard"),
-      });
+    void copyTextToClipboard(linkUrl).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: t("link_copied"),
+          message: t("view_link_copied_to_clipboard"),
+        });
+      }
+      return undefined;
     });
   }, [linkUrl, t]);
 

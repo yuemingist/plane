@@ -139,24 +139,35 @@ export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
   );
 
   const handleCopyIssueLink = () =>
-    copyUrlToClipboard(workItemLink).then(() =>
-      setToast({
-        type: "success",
-        title: "Link copied",
-        message: "Work item link copied to clipboard",
-      })
-    );
+    copyUrlToClipboard(workItemLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: "Link copied",
+          message: "Work item link copied to clipboard",
+        });
+      }
+      return undefined;
+    });
 
   const handleCopyBranchName = async () => {
     const branchName = buildWorkItemBranchName(issue?.sequence_id, issue?.name ?? "");
     if (!branchName) return;
     try {
-      await copyTextToClipboard(branchName);
-      setToast({
-        type: "success",
-        title: t("common.copied"),
-        message: t("common.branch_name_copied_to_clipboard"),
-      });
+      const copied = await copyTextToClipboard(branchName);
+      if (copied) {
+        setToast({
+          type: "success",
+          title: t("common.copied"),
+          message: t("common.branch_name_copied_to_clipboard"),
+        });
+      } else {
+        setToast({
+          type: "error",
+          title: t("error"),
+          message: t("common.clipboard_copy_failed"),
+        });
+      }
     } catch {
       setToast({
         type: "error",

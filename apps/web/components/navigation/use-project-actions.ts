@@ -27,7 +27,15 @@ export const useProjectActions = ({ workspaceSlug, projectId, activeItem }: UseP
     const pathToCopy = activeItem?.href ?? `/${workspaceSlug}/projects/${projectId}/issues`;
 
     try {
-      await copyUrlToClipboard(pathToCopy);
+      const copied = await copyUrlToClipboard(pathToCopy);
+      if (!copied) {
+        setToast({
+          type: "error",
+          title: "Copy failed",
+          message: "We couldn't copy the link. Please try again.",
+        });
+        return;
+      }
       setToast({
         type: "info",
         title: "Link copied!",

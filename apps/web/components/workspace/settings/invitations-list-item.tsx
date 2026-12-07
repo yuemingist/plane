@@ -96,7 +96,14 @@ export const WorkspaceInvitationsListItem = observer(function WorkspaceInvitatio
   const handleCopyText = async () => {
     try {
       const inviteLink = new URL(invitationDetails.invite_link, window.location.origin).href;
-      await copyTextToClipboard(inviteLink);
+      const copied = await copyTextToClipboard(inviteLink);
+      if (!copied) {
+        setToast({
+          type: "error",
+          title: t("common.clipboard_copy_failed"),
+        });
+        return;
+      }
       setToast({
         type: "success",
         title: t("common.link_copied"),

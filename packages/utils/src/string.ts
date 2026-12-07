@@ -56,7 +56,7 @@ export const truncateText = (str: string, length: number) => {
 export const createSimilarString = (str: string) => {
   const shuffled = str
     .split("")
-    .sort(() => Math.random() - 0.5)
+    .toSorted(() => Math.random() - 0.5)
     .join("");
 
   return shuffled;
@@ -69,12 +69,16 @@ export const createSimilarString = (str: string) => {
  * @example
  * await copyUrlToClipboard("issues/123") // copies "https://example.com/issues/123"
  */
-export const copyUrlToClipboard = async (path: string) => {
-  // get origin or default to empty string if not in browser
-  const originUrl = typeof window !== "undefined" ? window.location.origin : "";
-  // create URL object and ensure proper path formatting
-  const url = new URL(path, originUrl);
-  await copyTextToClipboard(url.toString());
+export const copyUrlToClipboard = async (path: string): Promise<boolean> => {
+  try {
+    // get origin or default to empty string if not in browser
+    const originUrl = typeof window !== "undefined" ? window.location.origin : "";
+    // create URL object and ensure proper path formatting
+    const url = new URL(path, originUrl);
+    return await copyTextToClipboard(url.toString());
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -172,7 +176,7 @@ export const checkEmailValidity = (email: string): boolean => {
   if (!email) return false;
 
   const isEmailValid =
-    /^(([^<>()[\]\\.,;:\s@\"]+(\.[^<>()[\]\\.,;:\s@\"]+)*)|(\".+\"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(
+    /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(
       email
     );
 
@@ -255,7 +259,7 @@ export const isCommentEmpty = (comment: Content | undefined): boolean => {
 
   // Handle JSONContent[] (array)
   if (Array.isArray(comment)) {
-    return comment.length === 0 || comment.every(isJSONContentEmpty);
+    return comment.every(isJSONContentEmpty);
   }
 
   // Handle JSONContent (object)
@@ -354,50 +358,108 @@ export const substringMatch = (text: string, searchQuery: string): boolean => {
   }
 };
 
+const HEX_BYTE_TABLE = Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0"));
+
+const formatUuidV4Bytes = (bytes: Uint8Array): string => {
+  // Set RFC 4122 version (4) and variant (10xx) bits.
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => HEX_BYTE_TABLE[byte] ?? "00");
+  return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
+};
+
 /**
- * @description Copies text to clipboard
- * @param {string} text - Text to copy
- * @returns {Promise<void>} Promise that resolves when copying is complete
+ * @description Generates a standard RFC 4122 v4 UUID even in non-secure HTTP contexts
+ * @returns {string} RFC 4122 UUID v4 string
  * @example
- * await copyTextToClipboard("Hello, World!") // copies "Hello, World!" to clipboard
+ * generateRandomUUID() // returns e.g. "550e8400-e29b-41d4-a716-446655440000"
  */
-const fallbackCopyTextToClipboard = (text: string) => {
+export const generateRandomUUID = (): string => {
+  const webCrypto = typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
+  if (webCrypto && typeof webCrypto.randomUUID === "function") {
+    return webCrypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (webCrypto && typeof webCrypto.getRandomValues === "function") {
+    webCrypto.getRandomValues(bytes);
+    return formatUuidV4Bytes(bytes);
+  }
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return formatUuidV4Bytes(bytes);
+};
+
+/**
+ * @description Copies text to clipboard using a temporary textarea fallback
+ * @param {string} text - Text to copy
+ */
+const fallbackCopyTextToClipboard = (text: string): void => {
+  if (typeof document === "undefined" || !document.body) {
+    throw new Error("Clipboard fallback is unavailable");
+  }
   const textArea = document.createElement("textarea");
   textArea.value = text;
+  textArea.setAttribute("readonly", "");
 
   // Avoid scrolling to bottom
   textArea.style.top = "0";
   textArea.style.left = "0";
   textArea.style.position = "fixed";
+  textArea.style.opacity = "0";
 
   document.body.appendChild(textArea);
-  textArea.focus();
-  textArea.select();
-
   try {
+    textArea.focus();
+    textArea.select();
     // FIXME: Even though we are using this as a fallback, execCommand is deprecated 👎. We should find a better way to do this.
     // https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
-    document.execCommand("copy");
-  } catch (_err) {
-    // catch fallback error
+    const copied = typeof document.execCommand === "function" && document.execCommand("copy");
+    if (!copied) {
+      throw new Error("Copy command failed");
+    }
+  } finally {
+    document.body.removeChild(textArea);
   }
-
-  document.body.removeChild(textArea);
 };
 
 /**
- * @description Copies text to clipboard
+ * @description Copies text to clipboard without rejecting; falls back to execCommand('copy') in non-secure contexts
  * @param {string} text - Text to copy
- * @returns {Promise<void>} Promise that resolves when copying is complete
+ * @returns {Promise<boolean>} Promise resolving to true on success or false if both clipboard and fallback fail
  * @example
- * await copyTextToClipboard("Hello, World!") // copies "Hello, World!" to clipboard
+ * await copyTextToClipboard("Hello, World!") // copies "Hello, World!" to clipboard and returns true
  */
-export const copyTextToClipboard = async (text: string): Promise<void> => {
-  if (!navigator.clipboard) {
-    fallbackCopyTextToClipboard(text);
-    return;
+export const copyTextToClipboard = async (text: string): Promise<boolean> => {
+  try {
+    const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (clipboard && typeof clipboard.writeText === "function") {
+      await clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback in restricted/non-secure contexts.
   }
-  await navigator.clipboard.writeText(text);
+  try {
+    fallbackCopyTextToClipboard(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * @description Copies text to clipboard and rejects if both Clipboard API and execCommand fallback fail
+ * @param {string} text - Text to copy
+ * @returns {Promise<void>} Promise that resolves on copy success or rejects when copying fails
+ * @example
+ * await copyTextToClipboardStrict("Hello, World!")
+ */
+export const copyTextToClipboardStrict = async (text: string): Promise<void> => {
+  const copied = await copyTextToClipboard(text);
+  if (!copied) {
+    throw new Error("Copy command failed");
+  }
 };
 
 /**

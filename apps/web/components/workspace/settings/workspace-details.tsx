@@ -112,11 +112,13 @@ export const WorkspaceDetails = observer(function WorkspaceDetails() {
     if (!currentWorkspace) return;
 
     void copyUrlToClipboard(`${currentWorkspace.slug}`)
-      .then(() => {
-        setToast({
-          type: "success",
-          title: "Workspace URL copied to the clipboard.",
-        });
+      .then((copied) => {
+        if (copied) {
+          setToast({
+            type: "success",
+            title: "Workspace URL copied to the clipboard.",
+          });
+        }
         return undefined;
       })
       .catch(() => {

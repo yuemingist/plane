@@ -10,6 +10,7 @@ import { Button } from "@makeplane/propel/components/button";
 import type { EditorRefApi } from "@plane/editor";
 import { useTranslation } from "@plane/i18n";
 import type { TCreatePageWorkItem, TCreatedPageWorkItem, TPageCommentSelection } from "@plane/types";
+import { generateRandomUUID } from "@plane/utils";
 import { ProjectSelect } from "@/components/dropdowns/project/project-select";
 import { useUser } from "@/hooks/store/user";
 import { PageSelectionNotReady, prepareCommittedPageSelection } from "@/services/wiki/committed-page-selection";
@@ -99,7 +100,7 @@ export const CreateWorkItemFromSelection = observer(function CreateWorkItemFromS
           return;
         }
         attempt.current = {
-          key: crypto.randomUUID(),
+          key: generateRandomUUID(),
           payload: {
             target_project_id: targetProject,
             selection: committed.selection,

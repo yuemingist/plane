@@ -151,13 +151,16 @@ export const ProjectCard = observer(function ProjectCard(props: Props) {
 
   const projectLink = `${workspaceSlug}/projects/${project.id}/issues`;
   const handleCopyText = () =>
-    copyUrlToClipboard(projectLink).then(() =>
-      setToast({
-        type: "info",
-        title: "Link Copied!",
-        message: "Project link copied to clipboard.",
-      })
-    );
+    copyUrlToClipboard(projectLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "info",
+          title: "Link Copied!",
+          message: "Project link copied to clipboard.",
+        });
+      }
+      return undefined;
+    });
   const handleOpenInNewTab = () => window.open(`/${projectLink}`, "_blank");
 
   const MENU_ITEMS: TContextMenuItem[] = [

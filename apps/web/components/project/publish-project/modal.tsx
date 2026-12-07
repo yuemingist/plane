@@ -186,13 +186,21 @@ export const PublishProjectModal = observer(function PublishProjectModal(props: 
   const publishLink = `${SPACE_APP_URL}/issues/${projectPublishSettings?.anchor}`;
 
   const handleCopyLink = () =>
-    copyTextToClipboard(publishLink).then(() =>
-      setToast({
-        type: "success",
-        title: "",
-        message: "Published page link copied successfully.",
-      })
-    );
+    copyTextToClipboard(publishLink).then((copied) => {
+      if (copied) {
+        setToast({
+          type: "success",
+          title: "",
+          message: "Published page link copied successfully.",
+        });
+      } else {
+        setToast({
+          type: "error",
+          title: "Couldn't copy to your clipboard",
+        });
+      }
+      return undefined;
+    });
 
   return (
     <Dialog

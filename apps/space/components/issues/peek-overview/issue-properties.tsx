@@ -45,16 +45,21 @@ export const PeekOverviewIssueProperties = observer(function PeekOverviewIssuePr
 
   const { project_details } = usePublish(anchor?.toString());
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     const urlToCopy = window.location.href;
-
-    copyTextToClipboard(urlToCopy).then(() => {
+    const copied = await copyTextToClipboard(urlToCopy);
+    if (copied) {
       setToast({
         type: "info",
         title: "Link copied!",
         message: "Work item link copied to clipboard",
       });
-    });
+    } else {
+      setToast({
+        type: "error",
+        title: t("common.clipboard_copy_failed"),
+      });
+    }
   };
 
   return (
@@ -70,7 +75,7 @@ export const PeekOverviewIssueProperties = observer(function PeekOverviewIssuePr
               variant="ghost"
               size="sm"
               aria-label={t("copy_link")}
-              onClick={handleCopyLink}
+              onClick={() => void handleCopyLink()}
               icon={<Icon icon={<LinkOutline className="-rotate-45" />} />}
             />
           </div>

@@ -30,12 +30,14 @@ export const LayoutQuickActions = observer(function LayoutQuickActions(props: Pr
   const layoutLink = `${workspaceSlug}/projects/${projectId}/${storeType === "EPIC" ? "epics" : "issues"}`;
 
   const handleCopyLink = async () => {
-    await copyUrlToClipboard(layoutLink);
-    setToast({
-      type: "success",
-      title: "Link copied",
-      message: `${storeType === "EPIC" ? "Epics" : "Work items"} link copied to clipboard.`,
-    });
+    const copied = await copyUrlToClipboard(layoutLink);
+    if (copied) {
+      setToast({
+        type: "success",
+        title: "Link copied",
+        message: `${storeType === "EPIC" ? "Epics" : "Work items"} link copied to clipboard.`,
+      });
+    }
   };
 
   const handleOpenInNewTab = () => window.open(`/${layoutLink}`, "_blank");

@@ -29,7 +29,7 @@ import { useTranslation } from "@plane/i18n";
 import { setToast } from "@plane/blocks/toast";
 import type { ICycle, IIssueLabel, IModule, TIssue, TIssuePriorities } from "@plane/types";
 import { EIssueServiceType, EUserPermissions } from "@plane/types";
-import { copyTextToClipboard } from "@plane/utils";
+import { copyTextToClipboardStrict } from "@plane/utils";
 // components
 import type { TPowerKCommandConfig } from "@/components/power-k/core/types";
 // hooks
@@ -148,12 +148,13 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
 
   const copyWorkItemIdToClipboard = useCallback(() => {
     const id = `${projectDetails?.identifier}-${entityDetails?.sequence_id}`;
-    copyTextToClipboard(id)
+    copyTextToClipboardStrict(id)
       .then(() => {
         setToast({
           type: "success",
           title: t("power_k.contextual_actions.work_item.copy_id_toast_success"),
         });
+        return undefined;
       })
       .catch(() => {
         setToast({
@@ -165,12 +166,13 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
   }, [entityDetails?.sequence_id, projectDetails?.identifier]);
 
   const copyWorkItemTitleToClipboard = useCallback(() => {
-    copyTextToClipboard(entityDetails?.name ?? "")
+    copyTextToClipboardStrict(entityDetails?.name ?? "")
       .then(() => {
         setToast({
           type: "success",
           title: t("power_k.contextual_actions.work_item.copy_title_toast_success"),
         });
+        return undefined;
       })
       .catch(() => {
         setToast({
@@ -183,12 +185,13 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
 
   const copyWorkItemUrlToClipboard = useCallback(() => {
     const url = new URL(window.location.href);
-    copyTextToClipboard(url.href)
+    copyTextToClipboardStrict(url.href)
       .then(() => {
         setToast({
           type: "success",
           title: t("power_k.contextual_actions.work_item.copy_url_toast_success"),
         });
+        return undefined;
       })
       .catch(() => {
         setToast({

@@ -138,12 +138,19 @@ export const ViewPublishModal = observer(function ViewPublishModal(props: ViewPu
 
   const handleCopyLink = async () => {
     if (!publishLink) return;
-    await copyTextToClipboard(publishLink);
-    setToast({
-      type: "success",
-      title: t("common.copied"),
-      message: t("view.publish.link_copied"),
-    });
+    const copied = await copyTextToClipboard(publishLink);
+    if (copied) {
+      setToast({
+        type: "success",
+        title: t("common.copied"),
+        message: t("view.publish.link_copied"),
+      });
+    } else {
+      setToast({
+        type: "error",
+        title: t("common.clipboard_copy_failed"),
+      });
+    }
   };
 
   return (

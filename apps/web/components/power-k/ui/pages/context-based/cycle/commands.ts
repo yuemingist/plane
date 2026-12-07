@@ -11,7 +11,7 @@ import { LinkOutline, StarOffOutline, StarOutline } from "@makeplane/propel/icon
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { setToast } from "@plane/blocks/toast";
-import { copyTextToClipboard } from "@plane/utils";
+import { copyTextToClipboardStrict } from "@plane/utils";
 // components
 import type { TPowerKCommandConfig } from "@/components/power-k/core/types";
 // hooks
@@ -51,12 +51,13 @@ export const usePowerKCycleContextBasedActions = (): TPowerKCommandConfig[] => {
 
   const copyCycleUrlToClipboard = useCallback(() => {
     const url = new URL(window.location.href);
-    copyTextToClipboard(url.href)
+    copyTextToClipboardStrict(url.href)
       .then(() => {
         setToast({
           type: "success",
           title: t("power_k.contextual_actions.cycle.copy_url_toast_success"),
         });
+        return undefined;
       })
       .catch(() => {
         setToast({

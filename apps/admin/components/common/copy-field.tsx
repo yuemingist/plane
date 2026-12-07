@@ -12,7 +12,7 @@ import { IconButton } from "@makeplane/propel/components/icon-button";
 import { CopyOutline } from "@makeplane/propel/icons";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
-import { copyTextToClipboard } from "@plane/utils";
+import { copyTextToClipboardStrict } from "@plane/utils";
 
 type Props = {
   label: string;
@@ -37,7 +37,7 @@ export function CopyField(props: Props) {
 
   const handleCopy = async () => {
     try {
-      await copyTextToClipboard(url);
+      await copyTextToClipboardStrict(url);
       setToast({ type: "success", title: t("copied_to_clipboard") });
     } catch (error) {
       console.error(error);

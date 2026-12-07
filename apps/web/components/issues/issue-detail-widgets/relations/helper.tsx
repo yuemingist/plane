@@ -31,12 +31,14 @@ export const useRelationOperations = (
   const issueOperations: TRelationIssueOperations = useMemo(
     () => ({
       copyLink: async (path) => {
-        await copyUrlToClipboard(path);
-        setToast({
-          type: "success",
-          title: t("common.link_copied"),
-          message: t("entity.link_copied_to_clipboard", { entity: entityName }),
-        });
+        const copied = await copyUrlToClipboard(path);
+        if (copied) {
+          setToast({
+            type: "success",
+            title: t("common.link_copied"),
+            message: t("entity.link_copied_to_clipboard", { entity: entityName }),
+          });
+        }
       },
       update: async (workspaceSlug, projectId, issueId, data) => {
         try {
