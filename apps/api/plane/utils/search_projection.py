@@ -10,7 +10,6 @@ from django.db import transaction
 
 from plane.db.models import Issue, IssueComment, Page, SearchProjectionEntityType, SearchTextProjection
 from plane.db.models.search_projection import SEARCH_PROJECTION_VERSION
-from plane.utils.content_validator import STRIPPED_REF_ATTRS, is_hidden_node
 
 # Only native prose containers and inline formatting tags are traversed.
 # Reference nodes, mentions, links, media, hidden blocks, and unknown tags are dropped as whole subtrees.
@@ -78,17 +77,27 @@ ALLOWED_DATA_TYPES = frozenset({
     "tablecell",
     "tableheader",
 })
-SENSITIVE_ATTRS = STRIPPED_REF_ATTRS | frozenset({
+SENSITIVE_ATTRS = frozenset({
+    "data-ref-id",
+    "data-asset-id",
+    "data-entity-id",
+    "data-entity-identifier",
     "entity_identifier",
+    "data-url",
     "href",
     "src",
 })
+CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+CSS_IMPORTANT_RE = re.compile(r"\s*!important\s*$", re.I)
+CSS_ZERO_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)%?$")
+CSS_ZERO_LEN_RE = re.compile(r"^(?:0+(?:\.0+)?|\.0+)(?:[a-z%]+)?$")
 RAW_URL_RE = re.compile(
     r"(?i)"
     r"(?:(?:https?|ftp|file)://[^\s<>\"']+"
-    r"|(?<![A-Za-z0-9_])(?:data|javascript):[^\s<>\"']+"
-    r"|(?<![:A-Za-z0-9_/])//(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s<>\"']*)?"
-    r"|(?<![A-Za-z0-9_.-])www\.(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s<>\"']*)?)"
+    r"|(?<![A-Za-z0-9_])(?:data|javascript|mailto|tel):[^\s<>\"']+"
+    r"|(?<![:A-Za-z0-9_/])//(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:/[^\s<>\"']*)?"
+    r"|(?<![A-Za-z0-9_.-])www\.(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/[^\s<>\"']*)?"
+    r"|(?<![A-Za-z0-9_./:-])(?:localhost|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+(?:/[^\s<>\"']*)?|/[^\s<>\"']+))"
 )
 HORIZONTAL_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 
@@ -96,6 +105,51 @@ HORIZONTAL_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
 def compute_html_sha256(html: str | None) -> str:
     """Return lowercase UTF-8 SHA-256 hex digest matching PG15 sha256(convert_to(html, 'UTF8'))."""
     return hashlib.sha256((html or "").encode("utf-8")).hexdigest()
+
+
+def is_hidden_style(style: str | None) -> bool:
+    """Evaluate cascaded inline CSS declarations to determine whether the element is hidden."""
+    if not style or not isinstance(style, str):
+        return False
+    cleaned = CSS_COMMENT_RE.sub("", style)
+    resolved: dict[str, tuple[str, bool]] = {}
+    for declaration in cleaned.split(";"):
+        if ":" not in declaration:
+            continue
+        prop, val = declaration.split(":", 1)
+        prop = prop.strip().lower()
+        if prop not in ("display", "visibility", "opacity", "font-size"):
+            continue
+        raw_val = val.strip()
+        is_important = bool(CSS_IMPORTANT_RE.search(raw_val))
+        norm_val = CSS_IMPORTANT_RE.sub("", raw_val).strip().lower()
+        if not norm_val:
+            continue
+        prev = resolved.get(prop)
+        if prev is None or is_important or not prev[1]:
+            resolved[prop] = (norm_val, is_important)
+
+    if resolved.get("display", ("", False))[0] == "none":
+        return True
+    if resolved.get("visibility", ("", False))[0] in ("hidden", "collapse"):
+        return True
+    opacity = resolved.get("opacity", ("", False))[0]
+    if opacity and CSS_ZERO_RE.fullmatch(opacity):
+        return True
+    font_size = resolved.get("font-size", ("", False))[0]
+    if font_size and CSS_ZERO_LEN_RE.fullmatch(font_size):
+        return True
+    return False
+
+
+def is_hidden_node(tag: Tag) -> bool:
+    """Return True if a tag hides its subtree via hidden, aria-hidden, or effective inline CSS."""
+    if tag.has_attr("hidden"):
+        return True
+    aria_hidden = tag.get("aria-hidden")
+    if isinstance(aria_hidden, str) and aria_hidden.strip().lower() == "true":
+        return True
+    return is_hidden_style(tag.get("style"))
 
 
 def _is_hidden_or_sensitive(tag: Tag) -> bool:
@@ -156,6 +210,13 @@ def extract_safe_text(html: str | None) -> str:
     return "\n".join(lines)
 
 
+def is_persisted_html_projection_safe(raw_html: str | None, persisted_html: str | None) -> bool:
+    """Return False if sanitization stripped hidden/embed/ref markers while leaving inner text behind."""
+    if not raw_html:
+        return not extract_safe_text(persisted_html)
+    return extract_safe_text(raw_html) == extract_safe_text(persisted_html)
+
+
 def _target_spec(instance):
     if isinstance(instance, Page):
         return SearchProjectionEntityType.PAGE, "page", instance.description_html
@@ -169,15 +230,15 @@ def _target_spec(instance):
 def sync_search_projection(
     instance,
     *,
-    raw_html: str | None = None,
+    trusted: bool = True,
     force: bool = False,
 ) -> SearchTextProjection:
-    """Idempotently compute and persist the safe search projection for a Page, Issue, or IssueComment."""
+    """Idempotently compute and persist the safe search projection from the authoritative persisted HTML."""
     entity_type, fk_field, html = _target_spec(instance)
     source_sha256 = compute_html_sha256(html)
     lookup = {fk_field: instance}
 
-    if not force and raw_html is None:
+    if not force:
         existing = SearchTextProjection.objects.filter(**lookup).first()
         if (
             existing is not None
@@ -185,10 +246,11 @@ def sync_search_projection(
             and existing.workspace_id == instance.workspace_id
             and existing.projection_version == SEARCH_PROJECTION_VERSION
             and existing.source_sha256 == source_sha256
+            and (trusted or existing.safe_text == "")
         ):
             return existing
 
-    safe_text = extract_safe_text(html if raw_html is None else raw_html)
+    safe_text = extract_safe_text(html) if trusted else ""
     with transaction.atomic():
         projection, _ = SearchTextProjection.objects.update_or_create(
             **lookup,

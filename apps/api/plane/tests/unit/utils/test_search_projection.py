@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+from uuid import uuid4
+
 import pytest
 from django.db import IntegrityError, connection, transaction
 
+from plane.app.serializers import IssueCreateSerializer, PageSerializer
 from plane.db.models import (
     Issue,
     IssueComment,
@@ -12,12 +15,15 @@ from plane.db.models import (
     Project,
     SearchProjectionEntityType,
     SearchTextProjection,
+    State,
+    StateGroup,
 )
-from plane.utils.content_validator import validate_html_content
+from plane.utils.page_document_schema import inspect_page_document
 from plane.utils.search_projection import (
     SEARCH_PROJECTION_VERSION,
     compute_html_sha256,
     extract_safe_text,
+    is_persisted_html_projection_safe,
     sync_search_projection,
 )
 
@@ -144,20 +150,31 @@ def test_sync_search_projection_for_page_issue_and_comment_matches_pg15_sha256(w
         )
 
 
-def test_extract_safe_text_strips_complex_hidden_styles_and_bare_urls():
+def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     html = """
     <p>可见首段</p>
+    <p style="display:none; display:block">层叠覆写可见</p>
+    <p style="display:none !important; display:block">ImportantHidden</p>
     <div style="color: red; /*comment*/ display: none !important; font-size: 12px">HiddenDisplay</div>
     <div style="margin: 4px; visibility: collapse">HiddenCollapse</div>
     <div style="opacity: 0 !important">HiddenOpacity</div>
     <span style="font-size: 0px">HiddenFontZero</span>
     <p>访问 https://secret.example.com/a/b?t=1 或 //cdn.secret.local/x/y 或 www.private-site.org/path 结束</p>
+    <p>内网 internal.example.com/secret/token 与 localhost:8000/private 及 mailto:ops@secret.org tel:12345 结束</p>
     <p>中文紧邻www.adjacent-url.com/secret/item 结束</p>
     <p>中文路径 https://secret-cjk.example.com/机密文档 结束</p>
     """
     extracted = extract_safe_text(html)
-    assert extracted == "可见首段\n访问 或 或 结束\n中文紧邻 结束\n中文路径 结束"
+    assert extracted == (
+        "可见首段\n"
+        "层叠覆写可见\n"
+        "访问 或 或 结束\n"
+        "内网 与 及 结束\n"
+        "中文紧邻 结束\n"
+        "中文路径 结束"
+    )
     for forbidden in (
+        "ImportantHidden",
         "HiddenDisplay",
         "HiddenCollapse",
         "HiddenOpacity",
@@ -165,6 +182,10 @@ def test_extract_safe_text_strips_complex_hidden_styles_and_bare_urls():
         "secret.example.com",
         "cdn.secret.local",
         "private-site.org",
+        "internal.example.com",
+        "localhost:8000",
+        "ops@secret.org",
+        "12345",
         "adjacent-url.com",
         "secret-cjk.example.com",
         "机密文档",
@@ -172,35 +193,116 @@ def test_extract_safe_text_strips_complex_hidden_styles_and_bare_urls():
         assert forbidden not in extracted
 
 
-def test_write_to_projection_fail_closed_pipeline(workspace, create_user):
-    project = Project.objects.create(name="WriteProj", identifier="WRP", workspace=workspace)
-    raw_html = (
-        '<p>合法业务正文</p>'
+def test_serializer_preserves_css_override_and_fails_closed_when_markers_stripped(workspace, create_user):
+    project = Project.objects.create(name="SerializerProj", identifier="SER", workspace=workspace)
+    state = State.objects.create(project=project, workspace=workspace, name="Todo", group=StateGroup.UNSTARTED.value)
+
+    # 1. CSS cascade override (display:none; display:block) is NOT modified on write and indexes visible text
+    override_html = '<p style="display:none; display:block">保留可见正文</p>'
+    issue_ser = IssueCreateSerializer(
+        data={"name": "Override Issue", "state_id": str(state.id), "description_html": override_html},
+        context={"project_id": project.id, "workspace_id": workspace.id, "default_assignee_id": None},
+    )
+    assert issue_ser.is_valid(), issue_ser.errors
+    saved_issue = issue_ser.save()
+    assert "display:none; display:block" in saved_issue.description_html
+    assert "保留可见正文" in saved_issue.description_html
+    trusted_flag = is_persisted_html_projection_safe(override_html, saved_issue.description_html)
+    assert trusted_flag is True
+    assert sync_search_projection(saved_issue, trusted=trusted_flag).safe_text == "保留可见正文"
+
+    page_ser = PageSerializer(
+        data={"name": "Override Page"},
+        context={
+            "project_id": project.id,
+            "owned_by_id": create_user.id,
+            "description_json": {},
+            "description_binary": None,
+            "description_html": override_html,
+        },
+    )
+    assert page_ser.is_valid(), page_ser.errors
+    saved_page = page_ser.save()
+    assert "保留可见正文" in saved_page.description_html
+    assert sync_search_projection(
+        saved_page,
+        trusted=is_persisted_html_projection_safe(override_html, saved_page.description_html),
+    ).safe_text == "保留可见正文"
+
+    # 2. Hidden / embed / ref markers stripped by shared validate_html_content -> fail-closed safe_text == ""
+    unsafe_raw_html = (
+        '<p>普通前缀</p>'
         '<span hidden>Secret Hidden</span>'
         '<div style="color:red;display:none">Hidden2</div>'
         '<issue-embed data-ref-id="11111111-1111-1111-1111-111111111111">Secret Issue</issue-embed>'
-        '<page-embed-component data-ref-id="22222222-2222-2222-2222-222222222222">'
-        "Secret Page</page-embed-component>"
-        '<mention-component id="1" entity_identifier="u1" entity_name="user_mention">@Alice</mention-component>'
     )
-    ok, err, clean_html = validate_html_content(raw_html)
-    assert ok and err is None
-    for forbidden in ("Secret Hidden", "Hidden2", "Secret Issue", "Secret Page"):
-        assert forbidden not in clean_html
-
-    page = Page.objects.create(workspace=workspace, owned_by=create_user, name="SafePage", description_html=clean_html)
-    issue = Issue.objects.create(project=project, workspace=workspace, name="SafeIssue", description_html=clean_html)
-    comment = IssueComment.objects.create(
-        project=project, workspace=workspace, issue=issue, actor=create_user, comment_html=clean_html
+    unsafe_issue_ser = IssueCreateSerializer(
+        data={"name": "Unsafe Issue", "state_id": str(state.id), "description_html": unsafe_raw_html},
+        context={"project_id": project.id, "workspace_id": workspace.id, "default_assignee_id": None},
     )
+    assert unsafe_issue_ser.is_valid(), unsafe_issue_ser.errors
+    unsafe_issue = unsafe_issue_ser.save()
+    trusted_issue = is_persisted_html_projection_safe(unsafe_raw_html, unsafe_issue.description_html)
+    assert trusted_issue is False
+    issue_proj = sync_search_projection(unsafe_issue, trusted=trusted_issue)
+    assert issue_proj.safe_text == ""
+    assert issue_proj.source_sha256 == compute_html_sha256(unsafe_issue.description_html)
 
-    for obj in (page, issue, comment):
-        proj = sync_search_projection(obj)
-        assert proj.safe_text == "合法业务正文"
-        for forbidden in ("Secret Hidden", "Hidden2", "Secret Issue", "Secret Page", "@Alice"):
-            assert forbidden not in proj.safe_text
+    unsafe_page_ser = PageSerializer(
+        data={"name": "Unsafe Page"},
+        context={
+            "project_id": project.id,
+            "owned_by_id": create_user.id,
+            "description_json": {},
+            "description_binary": None,
+            "description_html": unsafe_raw_html,
+        },
+    )
+    assert unsafe_page_ser.is_valid(), unsafe_page_ser.errors
+    unsafe_page = unsafe_page_ser.save()
+    trusted_page = is_persisted_html_projection_safe(unsafe_raw_html, unsafe_page.description_html)
+    assert trusted_page is False
+    page_proj = sync_search_projection(unsafe_page, trusted=trusted_page)
+    assert page_proj.safe_text == ""
+    assert page_proj.source_sha256 == compute_html_sha256(unsafe_page.description_html)
 
-    # Also verify optional raw_html path keeps fingerprint aligned with persisted HTML
-    proj_raw = sync_search_projection(issue, raw_html=raw_html)
-    assert proj_raw.safe_text == "合法业务正文"
-    assert proj_raw.source_sha256 == compute_html_sha256(issue.description_html)
+
+def test_live_v2_inspect_page_document_and_untrusted_backfill(workspace, create_user):
+    issue_ref = str(uuid4())
+    page_ref = str(uuid4())
+    doc = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": "中文协作段落 internal.example.com/secret/token"}],
+            },
+            {"type": "issue-embed-component", "attrs": {"ref_id": issue_ref, "kind": "issue"}},
+            {"type": "page-embed-component", "attrs": {"ref_id": page_ref, "kind": "page"}},
+        ],
+    }
+    html = (
+        '<p>中文协作段落 internal.example.com/secret/token mailto:bob@secret.example.com</p>'
+        f'<issue-embed-component data-ref-id="{issue_ref}" data-kind="issue">'
+        "Work item reference</issue-embed-component>"
+        f'<page-embed-component data-ref-id="{page_ref}" data-kind="page">Page reference</page-embed-component>'
+    )
+    cleaned_html, refs, _ = inspect_page_document(doc, html, 2)
+    assert str(issue_ref) in {str(k) for k in refs}
+
+    page = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Live V2 Page",
+        description_html=cleaned_html,
+        content_schema_version=2,
+    )
+    proj = sync_search_projection(page, trusted=True)
+    assert proj.safe_text == "中文协作段落"
+    for forbidden in ("Work item reference", "Page reference", "internal.example.com", "bob@secret.example.com"):
+        assert forbidden not in proj.safe_text
+
+    # Untrusted backfill must write empty safe_text while binding authoritative source_sha256
+    untrusted_proj = sync_search_projection(page, trusted=False)
+    assert untrusted_proj.safe_text == ""
+    assert untrusted_proj.source_sha256 == compute_html_sha256(page.description_html)
