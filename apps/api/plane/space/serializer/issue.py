@@ -36,6 +36,7 @@ from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
 )
+from plane.utils.search_projection import sync_search_projection, sync_serializer_search_projection
 
 
 class IssueStateFlatSerializer(BaseSerializer):
@@ -99,6 +100,18 @@ class IssueCycleDetailSerializer(BaseSerializer):
             "updated_at",
         ]
 
+    def create(self, validated_data):
+        comment = super().create(validated_data)
+        sync_search_projection(comment, trusted=False)
+        return comment
+
+    def update(self, instance, validated_data):
+        comment_updated = "comment_html" in validated_data
+        comment = super().update(instance, validated_data)
+        if comment_updated:
+            sync_search_projection(comment, trusted=False)
+        return comment
+
 
 class IssueModuleDetailSerializer(BaseSerializer):
     module_detail = ModuleBaseSerializer(read_only=True, source="module")
@@ -114,6 +127,18 @@ class IssueModuleDetailSerializer(BaseSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def create(self, validated_data):
+        comment = super().create(validated_data)
+        sync_search_projection(comment, trusted=False)
+        return comment
+
+    def update(self, instance, validated_data):
+        comment_updated = "comment_html" in validated_data
+        comment = super().update(instance, validated_data)
+        if comment_updated:
+            sync_search_projection(comment, trusted=False)
+        return comment
 
 
 class IssueLinkSerializer(BaseSerializer):
@@ -237,6 +262,18 @@ class IssueCommentSerializer(BaseSerializer):
             "updated_at",
         ]
 
+    def create(self, validated_data):
+        comment = super().create(validated_data)
+        sync_search_projection(comment, trusted=False)
+        return comment
+
+    def update(self, instance, validated_data):
+        comment_updated = "comment_html" in validated_data
+        comment = super().update(instance, validated_data)
+        if comment_updated:
+            sync_search_projection(comment, trusted=False)
+        return comment
+
 
 ##TODO: Find a better way to write this serializer
 ## Find a better approach to save manytomany?
@@ -285,6 +322,8 @@ class IssueCreateSerializer(BaseSerializer):
             raise serializers.ValidationError("Start date cannot exceed target date")
 
         # Validate description content for security
+        self._has_description_html = "description_html" in data
+        self._raw_description_html = data.get("description_html")
         if "description_html" in data and data["description_html"]:
             is_valid, error_msg, sanitized_html = validate_html_content(data["description_html"])
             if not is_valid:
@@ -357,6 +396,12 @@ class IssueCreateSerializer(BaseSerializer):
                 batch_size=10,
             )
 
+        raw_html = (
+            getattr(self, "_raw_description_html", None)
+            if getattr(self, "_has_description_html", False)
+            else None
+        )
+        sync_serializer_search_projection(issue, raw_html=raw_html)
         return issue
 
     def update(self, instance, validated_data):
@@ -403,9 +448,18 @@ class IssueCreateSerializer(BaseSerializer):
                 batch_size=10,
             )
 
+        description_updated = "description_html" in validated_data
+        raw_html = (
+            getattr(self, "_raw_description_html", None)
+            if getattr(self, "_has_description_html", False)
+            else validated_data.get("description_html")
+        )
         # Time updation occues even when other related models are updated
         instance.updated_at = timezone.now()
-        return super().update(instance, validated_data)
+        updated = super().update(instance, validated_data)
+        if description_updated:
+            sync_serializer_search_projection(updated, raw_html=raw_html)
+        return updated
 
 
 class CommentReactionSerializer(BaseSerializer):

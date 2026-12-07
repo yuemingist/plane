@@ -737,7 +737,47 @@
       "created_on_date": "创建于 {date}",
       "priority": "优先级：{value}"
     },
-    "locked": "已锁定"
+    "locked": "已锁定",
+    "advanced_search": {
+      "page_label": "{workspace} - 搜索",
+      "title": "搜索",
+      "placeholder": "搜索工作项、页面、评论等…",
+      "empty_prompt": "输入关键词以搜索工作区内的工作项、页面、评论等",
+      "max_length_error": "搜索词最多 {count} 个字符",
+      "clear_search": "清除搜索",
+      "toggle_filters": "筛选条件",
+      "filter_applied": "已应用筛选",
+      "filter_project_label": "项目",
+      "filter_operator_is": "是",
+      "filter_select_projects": "选择项目",
+      "filter_selected_count": "已选 {count} 项",
+      "clear_filters": "清除",
+      "remove_filters": "移除筛选条件",
+      "no_results_title": "没有匹配的结果",
+      "no_results_description": "尝试调整关键词或移除筛选条件",
+      "error_title": "加载搜索结果失败",
+      "retry": "重试",
+      "load_more": "加载更多",
+      "loading_more": "加载中…",
+      "showing_count": "已显示 {count} / {total} 条",
+      "entities": {
+        "all": "全部",
+        "issue": "工作项",
+        "project": "项目",
+        "page": "页面",
+        "comment": "评论",
+        "cycle": "周期",
+        "module": "模块",
+        "issue_view": "视图",
+        "intake": "收集"
+      },
+      "match_source": {
+        "exact": "精确匹配",
+        "title": "标题",
+        "body": "正文",
+        "comment": "评论"
+      }
+    }
   },
   "chart": {
     "x_axis": "X轴",

@@ -101,6 +101,11 @@ export const coreRoutes: RouteConfigEntry[] = [
           route(":workspaceSlug/notifications", "./(all)/[workspaceSlug]/(projects)/notifications/page.tsx"),
         ]),
 
+        // Advanced Search
+        layout("./(all)/[workspaceSlug]/(projects)/search/layout.tsx", [
+          route(":workspaceSlug/search", "./(all)/[workspaceSlug]/(projects)/search/page.tsx"),
+        ]),
+
         // Profile
         layout("./(all)/[workspaceSlug]/(projects)/profile/[userId]/layout.tsx", [
           route(":workspaceSlug/profile/:userId", "./(all)/[workspaceSlug]/(projects)/profile/[userId]/page.tsx"),

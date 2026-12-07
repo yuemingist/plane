@@ -43,11 +43,13 @@ from plane.app.serializers.favorite import get_favorite_entities
 from plane.db.models import (
     Page,
     PageLog,
+    SearchTextProjection,
     UserFavorite,
     ProjectMember,
     ProjectPage,
     UserRecentVisit,
 )
+from plane.db.models.search_projection import SEARCH_PROJECTION_VERSION
 from plane.utils.error_codes import ERROR_CODES
 from plane.utils.order_queryset import PAGE_ORDER_BY_ALLOWLIST, sanitize_order_by
 
@@ -71,6 +73,7 @@ from plane.utils.page_access_fence import (
 from plane.utils.page_document_schema import mask_legacy_references
 from plane.utils.page_policy import accessible_page_links, accessible_pages
 from plane.utils.page_references import active_refs, explicit_links, readable_issues
+from plane.utils.search_projection import compute_html_sha256, extract_safe_text, sync_search_projection
 from plane.utils.wiki_tree import WikiConflict, lock_wiki_project
 
 
@@ -662,6 +665,14 @@ class PageDuplicateEndpoint(BaseAPIView):
 
         # get all the project ids where page is present
         project_ids = ProjectPage.objects.filter(page_id=page_id).values_list("project_id", flat=True)
+        source_proj = SearchTextProjection.objects.filter(
+            page_id=page_id,
+            projection_version=SEARCH_PROJECTION_VERSION,
+            source_sha256=compute_html_sha256(page.description_html),
+        ).first()
+        trusted_copy = bool(
+            source_proj is not None and (source_proj.safe_text != "" or not extract_safe_text(page.description_html))
+        )
 
         page.pk = None
         page.name = f"{page.name} (Copy)"
@@ -670,6 +681,7 @@ class PageDuplicateEndpoint(BaseAPIView):
         page.created_by = request.user
         page.updated_by = request.user
         page.save()
+        sync_search_projection(page, trusted=trusted_copy)
 
         for project_id in project_ids:
             ProjectPage.objects.create(

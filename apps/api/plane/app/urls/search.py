@@ -5,10 +5,15 @@
 from django.urls import path
 
 
-from plane.app.views import GlobalSearchEndpoint, IssueSearchEndpoint, SearchEndpoint
+from plane.app.views import AdvancedSearchEndpoint, GlobalSearchEndpoint, IssueSearchEndpoint, SearchEndpoint
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/search/results/",
+        AdvancedSearchEndpoint.as_view(),
+        name="advanced-search",
+    ),
     path(
         "workspaces/<str:slug>/search/",
         GlobalSearchEndpoint.as_view(),

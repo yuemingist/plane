@@ -4,18 +4,23 @@
  * See the LICENSE file for details.
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { Command } from "cmdk";
 import { useParams } from "next/navigation";
 // plane imports
+import { SearchOutline } from "@makeplane/propel/icons";
 import { WORKSPACE_DEFAULT_SEARCH_RESULT } from "@plane/constants";
+import { useTranslation } from "@plane/i18n";
 import type { IWorkspaceSearchResults } from "@plane/types";
 import { cn } from "@plane/utils";
 // hooks
 import { usePowerK } from "@/hooks/store/use-power-k";
+import { useAppRouter } from "@/hooks/use-app-router";
 import useDebounce from "@/hooks/use-debounce";
 import { WorkspaceService } from "@/services/workspace.service";
 // local imports
 import type { TPowerKContext, TPowerKPageType } from "../../core/types";
+import { PowerKModalCommandItem } from "./command-item";
 import { PowerKModalNoSearchResultsCommand } from "./no-results-command";
 import { PowerKModalSearchResults } from "./search-results";
 // services init
@@ -36,41 +41,60 @@ export function PowerKModalSearchMenu(props: Props) {
   const [resultsCount, setResultsCount] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<IWorkspaceSearchResults>(WORKSPACE_DEFAULT_SEARCH_RESULT);
+  const requestSeqRef = useRef(0);
   const debouncedSearchTerm = useDebounce(searchTerm, 500);
   // navigation
   const { workspaceSlug, projectId } = useParams();
+  const router = useAppRouter();
+  const { t } = useTranslation();
   // store hooks
   const { togglePowerKModal } = usePowerK();
 
   useEffect(() => {
     if (activePage || !workspaceSlug) return;
+    const trimmed = debouncedSearchTerm.trim();
+    if (!trimmed) {
+      requestSeqRef.current += 1;
+      setResults(WORKSPACE_DEFAULT_SEARCH_RESULT);
+      setResultsCount(0);
+      setIsSearching(false);
+      return;
+    }
+
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
     setIsSearching(true);
 
-    if (debouncedSearchTerm) {
-      workspaceService
-        .searchWorkspace(workspaceSlug.toString(), {
+    workspaceService
+      .searchWorkspace(
+        workspaceSlug.toString(),
+        {
           ...(projectId ? { project_id: projectId.toString() } : {}),
-          search: debouncedSearchTerm,
+          search: trimmed,
           workspace_search: !projectId ? true : isWorkspaceLevel,
-        })
-        // oxlint-disable-next-line no-shadow oxlint-disable-next-line promise/always-return
-        .then((results) => {
-          setResults(results);
-          const count = Object.keys(results.results).reduce(
-            (accumulator, key) => results.results[key as keyof typeof results.results]?.length + accumulator,
-            0
-          );
-          setResultsCount(count);
-        })
-        .catch(() => {
-          setResults(WORKSPACE_DEFAULT_SEARCH_RESULT);
-          setResultsCount(0);
-        })
-        .finally(() => setIsSearching(false));
-    } else {
-      setResults(WORKSPACE_DEFAULT_SEARCH_RESULT);
-      setIsSearching(false);
-    }
+        },
+        controller.signal
+      )
+      // oxlint-disable-next-line no-shadow oxlint-disable-next-line promise/always-return
+      .then((res) => {
+        if (seq !== requestSeqRef.current || controller.signal.aborted) return;
+        setResults(res);
+        const count = Object.keys(res.results).reduce(
+          (accumulator, key) => res.results[key as keyof typeof res.results]?.length + accumulator,
+          0
+        );
+        setResultsCount(count);
+      })
+      .catch(() => {
+        if (seq !== requestSeqRef.current || controller.signal.aborted) return;
+        setResults(WORKSPACE_DEFAULT_SEARCH_RESULT);
+        setResultsCount(0);
+      })
+      .finally(() => {
+        if (seq === requestSeqRef.current) setIsSearching(false);
+      });
+
+    return () => controller.abort();
   }, [debouncedSearchTerm, isWorkspaceLevel, projectId, workspaceSlug, activePage]);
 
   if (activePage) return null;
@@ -80,10 +104,39 @@ export function PowerKModalSearchMenu(props: Props) {
     togglePowerKModal(false);
   };
 
+  const trimmedQuery = searchTerm.trim();
+
+  const handleGoToAdvancedSearch = () => {
+    if (!workspaceSlug || !trimmedQuery) return;
+    const params = new URLSearchParams();
+    params.set("q", trimmedQuery);
+    if (!isWorkspaceLevel && projectId) {
+      params.set("projects", projectId.toString());
+    }
+    handleClosePalette();
+    router.push(`/${workspaceSlug.toString()}/search?${params.toString()}`);
+  };
+
   return (
     <>
-      {searchTerm.trim() !== "" && (
-        <div className="mt-4 flex items-center justify-between gap-2 px-4">
+      {trimmedQuery !== "" && workspaceSlug && (
+        <Command.Group>
+          <PowerKModalCommandItem
+            icon={SearchOutline}
+            value="go-to-advanced-search"
+            label={
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="font-medium text-primary">{t("power_k.search_menu.go_to_advanced_search")}</span>
+                <span className="truncate text-caption-sm-regular text-tertiary">{`"${trimmedQuery}"`}</span>
+              </span>
+            }
+            onSelect={handleGoToAdvancedSearch}
+          />
+        </Command.Group>
+      )}
+
+      {trimmedQuery !== "" && (
+        <div className="mt-2 flex items-center justify-between gap-2 px-4">
           <h5
             className={cn("text-caption-sm-regular text-primary", {
               "animate-pulse": isSearching,
@@ -101,7 +154,7 @@ export function PowerKModalSearchMenu(props: Props) {
       )}
 
       {/* Show empty state only when not loading and no results */}
-      {!isSearching && resultsCount === 0 && searchTerm.trim() !== "" && debouncedSearchTerm.trim() !== "" && (
+      {!isSearching && resultsCount === 0 && trimmedQuery !== "" && debouncedSearchTerm.trim() !== "" && (
         <PowerKModalNoSearchResultsCommand
           context={context}
           searchTerm={searchTerm}
@@ -109,7 +162,7 @@ export function PowerKModalSearchMenu(props: Props) {
         />
       )}
 
-      {searchTerm.trim() !== "" && <PowerKModalSearchResults closePalette={handleClosePalette} results={results} />}
+      {trimmedQuery !== "" && <PowerKModalSearchResults closePalette={handleClosePalette} results={results} />}
     </>
   );
 }

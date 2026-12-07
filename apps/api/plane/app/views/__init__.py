@@ -178,6 +178,7 @@ from .page.live import PageLiveAccessEndpoint
 
 from .search.base import GlobalSearchEndpoint, SearchEndpoint
 from .search.issue import IssueSearchEndpoint
+from .search.results import AdvancedSearchEndpoint
 
 
 from .external.base import (

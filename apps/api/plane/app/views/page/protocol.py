@@ -58,6 +58,7 @@ from plane.utils.page_policy import accessible_page_links
 from plane.utils.page_references import project_refs, validate_ref_projection
 from plane.utils.page_notifications import EDITED, page_event
 from plane.utils.page_versions import changed_block_ids, record_checkpoint
+from plane.utils.search_projection import is_persisted_html_projection_safe, sync_search_projection
 
 REVISION = re.compile(r"0|[1-9][0-9]{0,18}\Z")
 SESSION_TTL = timedelta(minutes=2)
@@ -599,6 +600,10 @@ class InternalPageLiveEndpoint(APIView):
                     "updated_by",
                     "updated_at",
                 ],
+            )
+            sync_search_projection(
+                page,
+                trusted=(version == 2 or is_persisted_html_projection_safe(html, page.description_html)),
             )
             project_refs(page, refs)
             commit = PageContentCommit.objects.create(

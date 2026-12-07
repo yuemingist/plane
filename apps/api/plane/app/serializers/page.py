@@ -13,6 +13,7 @@ from plane.utils.content_validator import (
     validate_binary_data,
     validate_html_content,
 )
+from plane.utils.search_projection import sync_serializer_search_projection
 from plane.db.models import (
     Page,
     PageLabel,
@@ -91,7 +92,8 @@ class PageSerializer(BaseSerializer):
         owned_by_id = self.context["owned_by_id"]
         description_json = self.context["description_json"]
         description_binary = self.context["description_binary"]
-        description_html = self.context["description_html"]
+        raw_description_html = self.context["description_html"]
+        description_html = raw_description_html
 
         # The description comes straight from the request, so validate and sanitise it here
         if not isinstance(description_html, str):
@@ -139,6 +141,7 @@ class PageSerializer(BaseSerializer):
                 ],
                 batch_size=10,
             )
+        sync_serializer_search_projection(page, raw_html=raw_description_html)
         return page
 
     def update(self, instance, validated_data):
@@ -159,7 +162,16 @@ class PageSerializer(BaseSerializer):
                 batch_size=10,
             )
 
-        return super().update(instance, validated_data)
+        description_updated = "description_html" in validated_data
+        raw_html = (
+            getattr(self, "_raw_description_html", None)
+            if getattr(self, "_has_description_html", False)
+            else validated_data.get("description_html")
+        )
+        updated = super().update(instance, validated_data)
+        if description_updated:
+            sync_serializer_search_projection(updated, raw_html=raw_html)
+        return updated
 
 
 class PageDetailSerializer(PageSerializer):
@@ -169,6 +181,8 @@ class PageDetailSerializer(PageSerializer):
         fields = PageSerializer.Meta.fields + ["description_html"]
 
     def validate_description_html(self, value):
+        self._has_description_html = True
+        self._raw_description_html = value
         is_valid, error_message, sanitized_html = validate_html_content(value)
         if not is_valid:
             raise serializers.ValidationError(error_message)
@@ -241,6 +255,8 @@ class PageBinaryUpdateSerializer(serializers.Serializer):
 
     def validate_description_html(self, value):
         """Validate the HTML content"""
+        self._has_description_html = True
+        self._raw_description_html = value
         if not value:
             return value
 
@@ -255,11 +271,19 @@ class PageBinaryUpdateSerializer(serializers.Serializer):
     def update(self, instance, validated_data):
         """Update the page instance with validated data"""
         if validated_data:
+            description_updated = "description_html" in validated_data
+            raw_html = (
+                getattr(self, "_raw_description_html", None)
+                if getattr(self, "_has_description_html", False)
+                else validated_data.get("description_html")
+            )
             for field, value in validated_data.items():
                 setattr(instance, field, value)
             # A save from an existing Live session must not write stale placement/access fields.
             fields = [*validated_data, "updated_at", "updated_by"]
-            if "description_html" in validated_data:
+            if description_updated:
                 fields.append("description_stripped")
             instance.save(update_fields=fields)
+            if description_updated:
+                sync_serializer_search_projection(instance, raw_html=raw_html)
         return instance

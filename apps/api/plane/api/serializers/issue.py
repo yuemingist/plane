@@ -31,6 +31,7 @@ from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
 )
+from plane.utils.search_projection import sync_search_projection, sync_serializer_search_projection
 
 from .base import BaseSerializer
 from .cycle import CycleLiteSerializer, CycleSerializer
@@ -99,6 +100,8 @@ class IssueSerializer(BaseSerializer):
         ):
             raise serializers.ValidationError("Start date cannot exceed target date")
 
+        self._has_description_html = "description_html" in data
+        self._raw_description_html = data.get("description_html")
         try:
             if data.get("description_html", None) is not None:
                 parsed = html.fromstring(data["description_html"])
@@ -265,6 +268,12 @@ class IssueSerializer(BaseSerializer):
             except IntegrityError:
                 pass
 
+        raw_html = (
+            getattr(self, "_raw_description_html", None)
+            if getattr(self, "_has_description_html", False)
+            else None
+        )
+        sync_serializer_search_projection(issue, raw_html=raw_html)
         return issue
 
     def update(self, instance, validated_data):
@@ -321,9 +330,18 @@ class IssueSerializer(BaseSerializer):
             except IntegrityError:
                 pass
 
+        description_updated = "description_html" in validated_data
+        raw_html = (
+            getattr(self, "_raw_description_html", None)
+            if getattr(self, "_has_description_html", False)
+            else validated_data.get("description_html")
+        )
         # Time updation occues even when other related models are updated
         instance.updated_at = timezone.now()
-        return super().update(instance, validated_data)
+        updated = super().update(instance, validated_data)
+        if description_updated:
+            sync_serializer_search_projection(updated, raw_html=raw_html)
+        return updated
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -757,6 +775,18 @@ class IssueCommentCreateSerializer(BaseSerializer):
             "edited_at",
         ]
 
+    def create(self, validated_data):
+        comment = super().create(validated_data)
+        sync_search_projection(comment, trusted=False)
+        return comment
+
+    def update(self, instance, validated_data):
+        comment_updated = "comment_html" in validated_data
+        comment = super().update(instance, validated_data)
+        if comment_updated:
+            sync_search_projection(comment, trusted=False)
+        return comment
+
 
 class IssueCommentSerializer(BaseSerializer):
     """
@@ -783,6 +813,8 @@ class IssueCommentSerializer(BaseSerializer):
         exclude = ["comment_stripped", "comment_json"]
 
     def validate(self, data):
+        self._has_comment_html = "comment_html" in data
+        self._raw_comment_html = data.get("comment_html")
         if "comment_html" in data and data["comment_html"]:
             is_valid, error_msg, sanitized_html = validate_html_content(data["comment_html"])
             if not is_valid:
@@ -790,6 +822,28 @@ class IssueCommentSerializer(BaseSerializer):
             if sanitized_html is not None:
                 data["comment_html"] = sanitized_html
         return data
+
+    def create(self, validated_data):
+        comment = super().create(validated_data)
+        raw_html = (
+            getattr(self, "_raw_comment_html", None)
+            if getattr(self, "_has_comment_html", False)
+            else None
+        )
+        sync_serializer_search_projection(comment, raw_html=raw_html)
+        return comment
+
+    def update(self, instance, validated_data):
+        comment_updated = "comment_html" in validated_data
+        raw_html = (
+            getattr(self, "_raw_comment_html", None)
+            if getattr(self, "_has_comment_html", False)
+            else validated_data.get("comment_html")
+        )
+        comment = super().update(instance, validated_data)
+        if comment_updated:
+            sync_serializer_search_projection(comment, raw_html=raw_html)
+        return comment
 
 
 class IssueActivitySerializer(BaseSerializer):

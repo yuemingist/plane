@@ -346,3 +346,10 @@ def sync_search_projection(
             },
         )
     return projection
+
+
+def sync_serializer_search_projection(instance, *, raw_html: str | None) -> SearchTextProjection:
+    """Sync SearchTextProjection for serializer-validated HTML with fail-closed safety verification."""
+    _, _, persisted_html = _target_spec(instance)
+    trusted = is_persisted_html_projection_safe(raw_html, persisted_html)
+    return sync_search_projection(instance, trusted=trusted)

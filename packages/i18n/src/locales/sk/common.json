@@ -737,7 +737,47 @@
       "created_on_date": "Vytvorené dňa {date}",
       "priority": "Priorita: {value}"
     },
-    "locked": "Uzamknuté"
+    "locked": "Uzamknuté",
+    "advanced_search": {
+      "page_label": "{workspace} - Search",
+      "title": "Search",
+      "placeholder": "Search work items, pages, comments, and more...",
+      "empty_prompt": "Enter a keyword to search work items, pages, comments, and more across your workspace.",
+      "max_length_error": "Search query can be at most {count} characters.",
+      "clear_search": "Clear search",
+      "toggle_filters": "Toggle filters",
+      "filter_applied": "Filters applied",
+      "filter_project_label": "Project",
+      "filter_operator_is": "is",
+      "filter_select_projects": "Select projects",
+      "filter_selected_count": "{count} selected",
+      "clear_filters": "Clear",
+      "remove_filters": "Remove filters",
+      "no_results_title": "No matching results",
+      "no_results_description": "Try adjusting your keywords or removing active filters.",
+      "error_title": "Failed to load search results",
+      "retry": "Retry",
+      "load_more": "Load more",
+      "loading_more": "Loading more...",
+      "showing_count": "Showing {count} of {total}",
+      "entities": {
+        "all": "All",
+        "issue": "Work items",
+        "project": "Projects",
+        "page": "Pages",
+        "comment": "Comments",
+        "cycle": "Cycles",
+        "module": "Modules",
+        "issue_view": "Views",
+        "intake": "Intake"
+      },
+      "match_source": {
+        "exact": "Exact match",
+        "title": "Title",
+        "body": "Description",
+        "comment": "Comment"
+      }
+    }
   },
   "chart": {
     "x_axis": "Os X",

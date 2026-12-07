@@ -82,3 +82,45 @@ export type TSearchEntityRequestPayload = {
   team_id?: string;
   issue_id?: string;
 };
+
+export type TAdvancedSearchEntity =
+  | "all"
+  | "issue"
+  | "project"
+  | "page"
+  | "comment"
+  | "cycle"
+  | "module"
+  | "issue_view"
+  | "intake";
+
+export interface IAdvancedSearchProjectRef {
+  id: string;
+  identifier: string;
+  name: string;
+}
+
+export interface IAdvancedSearchResultItem {
+  kind: Exclude<TAdvancedSearchEntity, "all">;
+  id: string;
+  title: string;
+  excerpt: string | null;
+  match_source: "exact" | "title" | "body" | "comment";
+  updated_at: string;
+  sequence_id?: number;
+  issue_id?: string;
+  type_id?: string | null;
+  project: IAdvancedSearchProjectRef | null;
+  link: string;
+}
+
+export type TAdvancedSearchCounts = Record<TAdvancedSearchEntity, number>;
+
+export interface IAdvancedSearchResponse {
+  query: string;
+  entity: TAdvancedSearchEntity;
+  results: IAdvancedSearchResultItem[];
+  counts: TAdvancedSearchCounts;
+  next_cursor: string | null;
+  next_page_results: boolean;
+}
