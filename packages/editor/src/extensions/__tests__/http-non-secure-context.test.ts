@@ -1,0 +1,200 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
+import type { NodeViewProps } from "@tiptap/react";
+import type { ReactNode } from "react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { copyTextToClipboard, generateRandomUUID } from "@plane/utils";
+
+const mocks = vi.hoisted(() => ({
+  mermaidInitialize: vi.fn(),
+  mermaidRender: vi.fn(async (id: string, _code: string) => {
+    const inner = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><text>${id}</text></svg>`;
+    const encoded = Buffer.from(inner, "utf8").toString("base64");
+    return { svg: `<iframe src="data:text/html;charset=UTF-8;base64,${encoded}"></iframe>` };
+  }),
+}));
+
+vi.mock("mermaid", () => ({
+  default: {
+    initialize: mocks.mermaidInitialize,
+    render: mocks.mermaidRender,
+  },
+}));
+
+vi.mock("@plane/i18n", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock("@/hooks/use-schema-v2-editable", () => ({
+  useSchemaV2Editable: () => false,
+}));
+
+vi.mock("@tiptap/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tiptap/react")>();
+  return {
+    ...actual,
+    NodeViewWrapper: ({ children }: { children?: ReactNode }) => createElement("div", null, children),
+    NodeViewContent: () => createElement("code", null, "const x = 1;"),
+  };
+});
+
+const { LinkPreview } = await import("@/components/links/link-preview");
+const { CodeBlockComponent } = await import("@/extensions/code/code-block-node-view");
+const { MermaidNodeView } = await import("@/extensions/mermaid/extension");
+
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
+describe("Non-secure HTTP context compatibility", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    mocks.mermaidInitialize.mockClear();
+    mocks.mermaidRender.mockClear();
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("generates RFC 4122 UUID v4 via getRandomValues when randomUUID is missing and falls back when crypto is absent", () => {
+    const getRandomValues = vi.fn((bytes: Uint8Array) => {
+      bytes.fill(0xab);
+      return bytes;
+    });
+    vi.stubGlobal("crypto", { getRandomValues });
+
+    const fromRandomValues = generateRandomUUID();
+    expect(getRandomValues).toHaveBeenCalledOnce();
+    expect(fromRandomValues).toMatch(UUID_V4_RE);
+    expect(fromRandomValues).toBe("abababab-abab-4bab-abab-abababababab");
+
+    vi.stubGlobal("crypto", undefined);
+    const fromMathRandom = generateRandomUUID();
+    expect(fromMathRandom).toMatch(UUID_V4_RE);
+  });
+
+  it("falls back to execCommand('copy') when navigator.clipboard is unavailable or rejects", async () => {
+    const copiedValues: string[] = [];
+    const execCommand = vi.fn((command: string) => {
+      if (command === "copy") {
+        const textarea = document.body.querySelector("textarea");
+        copiedValues.push(textarea?.value ?? "");
+      }
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
+    vi.stubGlobal("navigator", {});
+
+    await expect(copyTextToClipboard("http://192.168.1.10/page")).resolves.toBeUndefined();
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(copiedValues).toEqual(["http://192.168.1.10/page"]);
+    expect(document.body.querySelector("textarea")).toBeNull();
+
+    vi.stubGlobal("navigator", {
+      clipboard: {
+        writeText: vi.fn(async () => {
+          throw new DOMException("NotAllowedError");
+        }),
+      },
+    });
+    await expect(copyTextToClipboard("fallback-after-reject")).resolves.toBeUndefined();
+    expect(copiedValues).toEqual(["http://192.168.1.10/page", "fallback-after-reject"]);
+  });
+
+  it("renders MermaidNodeView when crypto.randomUUID is unavailable", async () => {
+    vi.stubGlobal("crypto", {
+      getRandomValues: (bytes: Uint8Array) => bytes.fill(0x55),
+    });
+
+    const nodeProps = {
+      node: { attrs: { code: "graph TD\nA-->B" } },
+      editor: {},
+      updateAttributes: vi.fn(),
+    } as unknown as NodeViewProps;
+
+    await act(async () => {
+      root.render(createElement(MermaidNodeView, nodeProps));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mocks.mermaidRender).toHaveBeenCalledOnce();
+    const renderId = mocks.mermaidRender.mock.calls[0]?.[0];
+    expect(renderId).toMatch(/^plane-mermaid-.*-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+    expect(container.querySelector("img[alt='Mermaid']")).not.toBeNull();
+  });
+
+  it("copies link and closes LinkPreview without throwing when navigator.clipboard is undefined", async () => {
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
+    vi.stubGlobal("navigator", {});
+
+    const closeLinkView = vi.fn();
+    await act(async () => {
+      root.render(
+        createElement(LinkPreview, {
+          viewProps: {
+            editor: { isEditable: false } as unknown as NodeViewProps["editor"],
+            from: 0,
+            to: 1,
+            url: "http://192.168.1.10/wiki",
+            closeLinkView,
+          } as unknown as Parameters<typeof LinkPreview>[0]["viewProps"],
+          switchView: vi.fn(),
+        })
+      );
+    });
+
+    const copyButton = container.querySelector("button[aria-label='Copy link']") as HTMLButtonElement | null;
+    expect(copyButton).not.toBeNull();
+
+    await act(async () => {
+      copyButton?.click();
+    });
+
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(closeLinkView).toHaveBeenCalledOnce();
+  });
+
+  it("copies code block content via fallback when navigator.clipboard is undefined", async () => {
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
+    vi.stubGlobal("navigator", {});
+
+    await act(async () => {
+      root.render(
+        createElement(CodeBlockComponent, {
+          node: { attrs: {}, textContent: "console.log('http')" } as unknown as NodeViewProps["node"],
+        })
+      );
+    });
+
+    const copyButton = container.querySelector("button[aria-label='Copy code']") as HTMLButtonElement | null;
+    expect(copyButton).not.toBeNull();
+
+    await act(async () => {
+      copyButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(container.querySelector("button[aria-label='Copied code']")).not.toBeNull();
+  });
+});

@@ -26,6 +26,8 @@ const MAX_FRAME = 256 * 1024;
 const MAX_BUFFER = 16 * 1024 * 1024;
 const POLL_BATCH = 100;
 const AUTH_TIMEOUT = 3000;
+const WORKER_STARTUP_TIMEOUT_MS = 15_000;
+const WORKER_REQUEST_TIMEOUT_MS = 1_200;
 const RECHECK = { close: 4409, label: "ACCESS_RECHECK_REQUIRED", code: "access_recheck_required" };
 const REVOKED = { close: 4403, label: "ACCESS_REVOKED", code: "access_revoked" };
 const UNAVAILABLE = { close: 1013, label: "ACCESS_TEMPORARILY_UNAVAILABLE", code: "access_unavailable" };
@@ -82,20 +84,40 @@ type Socket = {
   presence: Claim;
 };
 
-class DocumentWorker {
+export class DocumentWorker {
   private worker?: Worker;
+  private workerReady = false;
   private sequence = 0;
   private pending = new Map<
     number,
     { resolve: (value: DocumentResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
   >();
 
+  constructor(
+    private readonly options: {
+      startupTimeoutMs?: number;
+      requestTimeoutMs?: number;
+    } = {}
+  ) {}
+
+  private get startupTimeoutMs(): number {
+    return this.options.startupTimeoutMs ?? env.PAGE_LIVE_WORKER_STARTUP_TIMEOUT_MS ?? WORKER_STARTUP_TIMEOUT_MS;
+  }
+
+  private get requestTimeoutMs(): number {
+    return this.options.requestTimeoutMs ?? WORKER_REQUEST_TIMEOUT_MS;
+  }
+
   async run(request: DocumentRequest): Promise<DocumentResult> {
     if (this.pending.size > 32) throw new ApiError(503);
     const worker = this.worker ?? this.start();
+    // Cold worker boot (and initial schema-probe) loads the full editor schema before answering;
+    // keep the tighter per-request timeout once the worker has proven responsive.
+    const timeoutMs =
+      !this.workerReady || request.kind === "schema-probe" ? this.startupTimeoutMs : this.requestTimeoutMs;
     return new Promise<DocumentResult>((resolve, reject) => {
       const id = ++this.sequence;
-      const timer = setTimeout(() => this.stop(worker), 1200);
+      const timer = setTimeout(() => this.stop(worker), timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       // eslint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
       worker.postMessage({ id, request });
@@ -107,7 +129,9 @@ class DocumentWorker {
       resourceLimits: { maxOldGenerationSizeMb: 128, stackSizeMb: 4 },
     });
     this.worker = worker;
+    this.workerReady = false;
     worker.on("message", ({ id, result }: { id: number; result?: DocumentResult }) => {
+      if (this.worker === worker) this.workerReady = true;
       const ticket = this.pending.get(id);
       if (!ticket) return;
       this.pending.delete(id);
@@ -123,6 +147,7 @@ class DocumentWorker {
   stop(worker = this.worker) {
     if (!worker || this.worker !== worker) return;
     this.worker = undefined;
+    this.workerReady = false;
     for (const { reject, timer } of this.pending.values()) {
       clearTimeout(timer);
       reject(new ApiError(503));

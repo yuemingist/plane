@@ -8,6 +8,7 @@ import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "@plane/i18n";
+import { generateRandomUUID } from "@plane/utils";
 import { useSchemaV2Editable } from "@/hooks/use-schema-v2-editable";
 import {
   clampTextLength,
@@ -18,7 +19,7 @@ import {
 import { canWriteSchemaV2 } from "../schema-v2";
 import { MermaidExtensionConfig } from "./extension-config";
 
-function MermaidNodeView({ node, editor, updateAttributes }: NodeViewProps) {
+export function MermaidNodeView({ node, editor, updateAttributes }: NodeViewProps) {
   const { t } = useTranslation();
   const id = useId().replace(/[^\w-]/gu, "");
   const canEdit = useSchemaV2Editable(editor);
@@ -45,7 +46,7 @@ function MermaidNodeView({ node, editor, updateAttributes }: NodeViewProps) {
           maxEdges: 150,
           suppressErrorRendering: true,
         });
-        const { svg } = await mermaid.render(`plane-mermaid-${id}-${crypto.randomUUID()}`, code);
+        const { svg } = await mermaid.render(`plane-mermaid-${id}-${generateRandomUUID()}`, code);
         const vector = extractMermaidSandboxSvg(svg);
         if (active && vector) setRendered({ code, image: `data:image/svg+xml,${encodeURIComponent(vector)}` });
       } catch {

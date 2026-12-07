@@ -12,6 +12,7 @@ import { CopyOutline, TickOutline } from "@makeplane/propel/icons";
 import { useState } from "react";
 // ui
 import { IconButton } from "@makeplane/propel/components/icon-button";
+import { copyTextToClipboard } from "@plane/utils";
 // types
 import type { TCodeBlockAttributes } from "./types";
 import { ECodeBlockAttributeNames } from "./types";
@@ -31,7 +32,7 @@ export function CodeBlockComponent({ node }: Props) {
 
   const copyToClipboard = async (e: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
     try {
-      await navigator.clipboard.writeText(node.textContent);
+      await copyTextToClipboard(node.textContent);
       setCopied(true);
       setTimeout(() => setCopied(false), 1000);
     } catch {

@@ -77,7 +77,10 @@ const setupSelection = (copy = true) => {
   return created;
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("Wiki Wave 3", () => {
   it("requests schema version 2 without changing protocol and reads a structured upgrade rejection", async () => {
@@ -243,5 +246,17 @@ describe("Wiki Wave 3", () => {
     expect(unlink).toHaveBeenCalledWith("team", "page", "item");
     await waitFor(() => expect(screen.queryByText("Public title")).toBeNull());
     expect(screen.getByText("A-1 Shown")).toBeTruthy();
+  });
+
+  it("creates a work item with an RFC 4122 UUID v4 key even when crypto.randomUUID is unavailable", async () => {
+    vi.stubGlobal("crypto", {
+      getRandomValues: (bytes: Uint8Array) => bytes.fill(0x42),
+    });
+    const create = vi.spyOn(workspaceWikiService, "createWorkItemFromSelection").mockResolvedValue(selectionResult);
+    const onCreated = setupSelection(false);
+    fireEvent.change(screen.getByRole("textbox", { name: "common.title" }), { target: { value: "HTTP context item" } });
+    fireEvent.click(screen.getByRole("button", { name: "create_work_item" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(create.mock.calls[0][3]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   });
 });
