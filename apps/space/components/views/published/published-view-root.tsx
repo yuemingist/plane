@@ -33,6 +33,7 @@ interface SnapshotState {
   totalResults: number | null;
   pagesLoaded: number;
   isLoadingMore: boolean;
+  isRevalidating: boolean;
   loadMoreError: string | null;
 }
 
@@ -47,6 +48,7 @@ function createEmptySnapshotState(anchor: string | undefined, status: ViewStatus
     totalResults: null,
     pagesLoaded: 0,
     isLoadingMore: false,
+    isRevalidating: false,
     loadMoreError: null,
   };
 }
@@ -126,11 +128,13 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
   const loadControllerRef = useRef<AbortController | null>(null);
   const revalidateControllerRef = useRef<AbortController | null>(null);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
+  const isRevalidatingRef = useRef(false);
   const pagesLoadedRef = useRef(0);
   pagesLoadedRef.current = snapshot.pagesLoaded;
 
   const clearToNotFound = useCallback((targetAnchor: string | undefined) => {
     snapshotEpochRef.current += 1;
+    isRevalidatingRef.current = false;
     loadMoreControllerRef.current?.abort();
     loadMoreControllerRef.current = null;
     setSnapshot(createEmptySnapshotState(targetAnchor, "not_found"));
@@ -142,6 +146,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       revalidateControllerRef.current?.abort();
       loadMoreControllerRef.current?.abort();
       loadMoreControllerRef.current = null;
+      isRevalidatingRef.current = false;
 
       snapshotEpochRef.current += 1;
       const epoch = snapshotEpochRef.current;
@@ -177,6 +182,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           totalResults: firstPage.total_results,
           pagesLoaded: 1,
           isLoadingMore: false,
+          isRevalidating: false,
           loadMoreError: null,
         });
       } catch (error) {
@@ -200,11 +206,12 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       revalidateControllerRef.current?.abort();
       loadMoreControllerRef.current?.abort();
       loadMoreControllerRef.current = null;
+      isRevalidatingRef.current = false;
     };
   }, [anchor, loadSnapshot]);
 
-  // Revalidate meta + loaded snapshot pages on focus / visibility / bfcache restore
-  // so revoked views clear immediately and moved/archived/deleted items disappear
+  // Revalidate meta + loaded snapshot pages on focus / visibility / bfcache restore.
+  // Revalidation always has priority and cannot be aborted by loadMore.
   useEffect(() => {
     if (!isValidPublishedViewAnchor(anchor) || snapshot.status !== "ready") return;
 
@@ -219,10 +226,11 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       const controller = new AbortController();
       revalidateControllerRef.current = controller;
       const targetPages = Math.max(1, pagesLoadedRef.current);
+      isRevalidatingRef.current = true;
 
       setSnapshot((prev) =>
-        prev.anchor === anchor && prev.status === "ready" && (prev.isLoadingMore || prev.loadMoreError !== null)
-          ? { ...prev, isLoadingMore: false, loadMoreError: null }
+        prev.anchor === anchor && prev.status === "ready"
+          ? { ...prev, isRevalidating: true, isLoadingMore: false, loadMoreError: null }
           : prev
       );
 
@@ -240,6 +248,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
         );
         if (!refreshed || controller.signal.aborted || snapshotEpochRef.current !== epoch) return;
 
+        isRevalidatingRef.current = false;
         setSnapshot((prev) =>
           prev.anchor === anchor && prev.status === "ready"
             ? {
@@ -251,6 +260,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
                 totalResults: refreshed.totalResults,
                 pagesLoaded: refreshed.pagesLoaded,
                 isLoadingMore: false,
+                isRevalidating: false,
                 loadMoreError: null,
               }
             : prev
@@ -261,7 +271,12 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
         }
         if (isNotFoundError(error)) {
           clearToNotFound(anchor);
+          return;
         }
+        isRevalidatingRef.current = false;
+        setSnapshot((prev) =>
+          prev.anchor === anchor && prev.status === "ready" ? { ...prev, isRevalidating: false } : prev
+        );
       }
     };
 
@@ -299,12 +314,13 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
       snapshot.status !== "ready" ||
       !snapshot.hasNextPage ||
       !snapshot.nextCursor ||
-      snapshot.isLoadingMore
+      snapshot.isLoadingMore ||
+      snapshot.isRevalidating ||
+      isRevalidatingRef.current
     ) {
       return;
     }
 
-    revalidateControllerRef.current?.abort();
     loadMoreControllerRef.current?.abort();
 
     snapshotEpochRef.current += 1;
@@ -365,6 +381,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
     snapshot.hasNextPage,
     snapshot.nextCursor,
     snapshot.isLoadingMore,
+    snapshot.isRevalidating,
     clearToNotFound,
     strings.loadMoreError,
   ]);
@@ -411,6 +428,7 @@ export function PublishedViewRoot({ anchor }: { anchor: string | undefined }) {
           hasNextPage={snapshot.hasNextPage}
           totalResults={snapshot.totalResults}
           isLoadingMore={snapshot.isLoadingMore}
+          isRevalidating={snapshot.isRevalidating}
           loadMoreError={snapshot.loadMoreError}
           onLoadMore={() => void handleLoadMore()}
           onClearFilters={handleResetFilters}

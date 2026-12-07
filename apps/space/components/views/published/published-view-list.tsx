@@ -18,6 +18,7 @@ type Props = {
   hasNextPage: boolean;
   totalResults: number | null;
   isLoadingMore: boolean;
+  isRevalidating?: boolean;
   loadMoreError: string | null;
   onLoadMore: () => void;
   onClearFilters: () => void;
@@ -31,6 +32,7 @@ export function PublishedViewList({
   hasNextPage,
   totalResults,
   isLoadingMore,
+  isRevalidating = false,
   loadMoreError,
   onLoadMore,
   onClearFilters,
@@ -189,7 +191,7 @@ export function PublishedViewList({
               data-testid="published-view-load-more"
               label={isLoadingMore ? strings.loadingMore : loadMoreError ? strings.retry : strings.loadMore}
               loading={isLoadingMore}
-              disabled={isLoadingMore}
+              disabled={isLoadingMore || isRevalidating}
               onClick={onLoadMore}
             />
           </div>

@@ -719,4 +719,101 @@ describe("PublishedViewRoot", () => {
     expect(screen.queryByText("Should never resurrect")).toBeNull();
     expect(screen.queryByTestId("published-view-title")).toBeNull();
   });
+
+  it("prioritizes in-flight revalidation over loadMore, keeps button disabled, and paginates with fresh cursor after completion", async () => {
+    let metaCallCount = 0;
+    let revalidateSignal: AbortSignal | undefined;
+    let resolveRevalidateMeta!: (res: Response) => void;
+    const pendingRevalidateMeta = new Promise<Response>((resolve) => {
+      resolveRevalidateMeta = resolve;
+    });
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/view/meta/")) {
+        metaCallCount += 1;
+        if (metaCallCount === 1) {
+          return Promise.resolve(jsonResponse(DEFAULT_META));
+        }
+        revalidateSignal = init?.signal ?? undefined;
+        return pendingRevalidateMeta;
+      }
+      if (url.endsWith("/view/issues/?per_page=50")) {
+        return Promise.resolve(
+          jsonResponse({
+            next_cursor: metaCallCount >= 2 ? "cursor-fresh-2" : "cursor-old-2",
+            next_page_results: true,
+            total_results: metaCallCount >= 2 ? 2 : 3,
+            results: metaCallCount >= 2 ? [PAGE_1_ITEMS[0]] : PAGE_1_ITEMS,
+          })
+        );
+      }
+      if (url.endsWith("/view/issues/?per_page=50&cursor=cursor-fresh-2")) {
+        return Promise.resolve(
+          jsonResponse({
+            next_cursor: null,
+            next_page_results: false,
+            total_results: 2,
+            results: [
+              {
+                id: "uuid-fresh-page-2",
+                name: "New page 2 after revalidation",
+                sequence_id: 404,
+                priority: "medium",
+                state_group: "started",
+                start_date: null,
+                target_date: null,
+              },
+            ],
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<PublishedViewRoot anchor="anchor-reverse-race" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Verify rollback plan")).toBeTruthy();
+    });
+
+    // 1. Trigger revalidation and hold it in flight
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(metaCallCount).toBe(2);
+    });
+
+    // Load more button must be disabled while revalidation is in flight
+    const loadMoreDuringRevalidate = screen.getByTestId("published-view-load-more") as HTMLButtonElement;
+    expect(loadMoreDuringRevalidate.disabled).toBe(true);
+
+    // Even attempting to fire click cannot abort revalidation or request cursor-old-2
+    fireEvent.click(loadMoreDuringRevalidate);
+    expect(revalidateSignal?.aborted).toBe(false);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("cursor=cursor-old-2"))).toBe(false);
+
+    // 2. Complete revalidation (drops archived item and rotates cursor to cursor-fresh-2)
+    resolveRevalidateMeta(jsonResponse(DEFAULT_META));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Verify rollback plan")).toBeNull();
+    });
+
+    // 3. Load more unlocks and uses cursor-fresh-2
+    const loadMoreAfterRevalidate = screen.getByTestId("published-view-load-more") as HTMLButtonElement;
+    await waitFor(() => {
+      expect(loadMoreAfterRevalidate.disabled).toBe(false);
+    });
+    fireEvent.click(loadMoreAfterRevalidate);
+
+    await waitFor(() => {
+      expect(screen.getByText("New page 2 after revalidation")).toBeTruthy();
+    });
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("cursor=cursor-fresh-2"))).toBe(true);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("cursor=cursor-old-2"))).toBe(false);
+    expect(screen.getAllByTestId("published-view-item-row")).toHaveLength(2);
+  });
 });
