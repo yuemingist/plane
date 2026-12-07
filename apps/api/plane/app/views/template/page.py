@@ -2,6 +2,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from urllib.parse import urlparse
+from uuid import UUID, uuid4
+
+import requests
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q, UUIDField, Value
@@ -108,11 +117,86 @@ def _assert_live_readiness(fence):
         deployment=settings.PAGE_LIVE_DEPLOYMENT,
         retired_at__isnull=True,
     )
-    if not settings.PAGE_LIVE_INTERNAL_SECRET or not nodes.exists():
+    internal_url = (getattr(settings, "PAGE_LIVE_INTERNAL_URL", "") or "").rstrip("/")
+    parsed = urlparse(internal_url + "/internal/page-template-seed/") if internal_url else None
+    if (
+        not settings.PAGE_LIVE_INTERNAL_SECRET
+        or parsed is None
+        or parsed.scheme not in ("http", "https")
+        or not parsed.netloc
+        or not nodes.exists()
+    ):
         raise PageFenceError(503, "page_access_unavailable")
     if fence.schema_v2_write_enabled:
         if not (nodes.filter(schema_version=2).exists() and not nodes.exclude(schema_version=2).exists()):
             raise PageFenceError(503, "page_schema_live_upgrade_required")
+    return parsed
+
+
+def _initialize_live_template_seed(*, fence, page_id, title, description_html):
+    parsed = _assert_live_readiness(fence)
+    url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+    body = json.dumps(
+        {
+            "page_id": str(page_id),
+            "title": title,
+            "description_html": description_html,
+            "schema_version": 2 if fence.schema_v2_write_enabled else 1,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    timestamp = str(int(time.time()))
+    nonce = secrets.token_hex(16)
+    signing_input = "\n".join(["POST", parsed.path, timestamp, nonce, hashlib.sha256(body).hexdigest()])
+    signature = hmac.digest(settings.PAGE_LIVE_INTERNAL_SECRET.encode(), signing_input.encode(), "sha256").hex()
+    try:
+        response = requests.post(
+            url,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"PageLive {timestamp}:{nonce}:{signature}",
+            },
+            timeout=(0.8, 3.0),
+            allow_redirects=False,
+        )
+    except requests.RequestException as exc:
+        raise PageFenceError(503, "page_access_unavailable") from exc
+
+    if response.status_code == 409:
+        code = None
+        try:
+            code = response.json().get("code")
+        except (ValueError, AttributeError):
+            code = None
+        raise PageFenceError(503, code or "page_schema_live_upgrade_required")
+    if response.status_code != 200:
+        raise PageFenceError(503, "page_access_unavailable")
+
+    try:
+        payload = response.json()
+        boot_id = UUID(str(payload["boot_id"]))
+        compiled = {
+            "schema_version": payload["schema_version"],
+            "description_binary": payload["description_binary"],
+            "description_html": payload["description_html"],
+            "description_json": payload["description_json"],
+            "title": payload["title"],
+        }
+    except (ValueError, KeyError, TypeError) as exc:
+        raise PageFenceError(503, "page_access_unavailable") from exc
+
+    live_node = LiveNodeRegistration.objects.filter(
+        pk=boot_id,
+        deployment=settings.PAGE_LIVE_DEPLOYMENT,
+        retired_at__isnull=True,
+    ).first()
+    if live_node is None:
+        raise PageFenceError(503, "page_access_unavailable")
+    if fence.schema_v2_write_enabled and live_node.schema_version != 2:
+        raise PageFenceError(503, "page_schema_live_upgrade_required")
+    return live_node, compiled
 
 
 def _serialize_created_page(user, slug, project_id, page_id):
@@ -210,8 +294,15 @@ def _instantiate_page_template(request, workspace, template, target_project_id, 
 
     is_fenced = bool(fence and fence.protocol_enabled)
     if is_fenced:
-        _assert_live_readiness(fence)
+        page_id = uuid4()
+        live_node, compiled = _initialize_live_template_seed(
+            fence=fence,
+            page_id=page_id,
+            title=page_name,
+            description_html=cleaned_html,
+        )
         page = Page(
+            id=page_id,
             workspace_id=workspace.id,
             name=page_name,
             description_html="<p></p>",
@@ -235,12 +326,26 @@ def _instantiate_page_template(request, workspace, template, target_project_id, 
         )
         if collection is not None:
             write_sibling_order([*siblings, page.pk])
-        PageTemplateSeed.objects.create(
+        seed = PageTemplateSeed.objects.create(
             workspace_id=workspace.id,
             page=page,
             template=template,
             description_html=cleaned_html,
             expected_revision=0,
+        )
+        from plane.app.views.page.protocol import commit_page_template_seed
+
+        commit_page_template_seed(
+            page=page,
+            actor=request.user,
+            node=live_node,
+            seed_id=seed.pk,
+            epoch=fence.epoch,
+            version=compiled["schema_version"],
+            binary_b64=compiled["description_binary"],
+            description_json=compiled["description_json"],
+            description_html=compiled["description_html"],
+            title=compiled["title"],
         )
     else:
         page = Page(

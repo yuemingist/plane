@@ -15,6 +15,7 @@ import { CreateProjectForm } from "@/components/projects/create/root";
 import { pageTemplateService } from "@/services/template/page-template.service";
 import { projectTemplateService } from "@/services/template/project-template.service";
 import { ProjectTemplatesSettings } from "./project-templates-settings";
+import { UseProjectTemplateModal } from "./use-project-template-modal";
 import { WorkspaceTemplatesSettings } from "./workspace-templates-settings";
 
 const mocks = vi.hoisted(() => ({
@@ -389,5 +390,99 @@ describe("Step05 W06 Templates UI", () => {
       );
       expect(mocks.routerPush).toHaveBeenCalledWith("/ws-1/projects/new-proj-1/issues");
     });
+  });
+
+  it("reuses stable Idempotency-Key across retries in UseProjectTemplateModal and refreshes on param change or reopen", async () => {
+    mocks.createProjectFromTemplate
+      .mockRejectedValueOnce(new Error("Temporary network timeout"))
+      .mockRejectedValueOnce({ identifier: ["PROJECT_IDENTIFIER_ALREADY_EXIST"] })
+      .mockResolvedValueOnce({ id: "proj-reuse-1", name: "Sprint Alpha", identifier: "SPT9" } as unknown as TProject)
+      .mockResolvedValueOnce({ id: "proj-reuse-2", name: "Sprint Alpha", identifier: "SPT9" } as unknown as TProject);
+
+    const onCloseSpy = vi.fn();
+    const { rerender } = render(
+      <UseProjectTemplateModal isOpen onClose={onCloseSpy} workspaceSlug="ws-1" template={sampleProjectTpl} />
+    );
+
+    const submitBtn = screen.getByRole("button", { name: "templates.settings.use_template.button.default" });
+
+    // Submit 1 -> fails with transient network error
+    fireEvent.click(submitBtn);
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(1));
+    const keyAfterFirstAttempt = mocks.createProjectFromTemplate.mock.calls[0]?.[3] as string;
+    expect(keyAfterFirstAttempt).toBeTruthy();
+
+    // Retry 2 without changing form parameters (even after re-render) -> MUST reuse exact same Idempotency-Key
+    rerender(<UseProjectTemplateModal isOpen onClose={onCloseSpy} workspaceSlug="ws-1" template={sampleProjectTpl} />);
+    fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(2));
+    const keyOnRetry = mocks.createProjectFromTemplate.mock.calls[1]?.[3] as string;
+    expect(keyOnRetry).toBe(keyAfterFirstAttempt);
+
+    // Edit identifier after 409 error -> MUST generate a new Idempotency-Key
+    fireEvent.change(screen.getByLabelText(/project_id/i), { target: { value: "SPT9" } });
+    fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(3));
+    const keyAfterEdit = mocks.createProjectFromTemplate.mock.calls[2]?.[3] as string;
+    expect(keyAfterEdit).not.toBe(keyAfterFirstAttempt);
+
+    // Close and reopen modal with the same template -> MUST generate a fresh Idempotency-Key
+    rerender(
+      <UseProjectTemplateModal isOpen={false} onClose={onCloseSpy} workspaceSlug="ws-1" template={sampleProjectTpl} />
+    );
+    rerender(<UseProjectTemplateModal isOpen onClose={onCloseSpy} workspaceSlug="ws-1" template={sampleProjectTpl} />);
+    fireEvent.change(screen.getByLabelText(/project_id/i), { target: { value: "SPT9" } });
+    fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(4));
+    const keyAfterReopen = mocks.createProjectFromTemplate.mock.calls[3]?.[3] as string;
+    expect(keyAfterReopen).not.toBe(keyAfterEdit);
+  });
+
+  it("reuses stable Idempotency-Key across failed retries in CreateProjectForm and refreshes on edit or template switch", async () => {
+    const secondTemplate: IProjectTemplate = {
+      ...sampleProjectTpl,
+      id: "projtpl-2",
+      name: "Second Template",
+    };
+    vi.spyOn(projectTemplateService, "list").mockResolvedValue([sampleProjectTpl, secondTemplate]);
+    mocks.createProjectFromTemplate
+      .mockRejectedValueOnce(new Error("Gateway 503"))
+      .mockRejectedValueOnce({ identifier: ["PROJECT_IDENTIFIER_ALREADY_EXIST"] })
+      .mockResolvedValueOnce({ id: "proj-form-1", name: "Sprint Alpha", identifier: "SPT3" } as unknown as TProject);
+
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <CreateProjectForm
+          workspaceSlug="ws-1"
+          onClose={vi.fn()}
+          handleNextStep={vi.fn()}
+          updateCoverImageStatus={vi.fn(async () => undefined)}
+        />
+      </SWRConfig>
+    );
+
+    const select = (await screen.findByLabelText(
+      "templates.settings.use_project_template.select_template"
+    )) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "projtpl-1" } });
+    await screen.findByText(/templates\.settings\.use_project_template\.summary/);
+
+    // Attempt 1 -> 503 failure
+    fireEvent.click(screen.getByRole("button", { name: "create_project" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(1));
+    const firstKey = mocks.createProjectFromTemplate.mock.calls[0]?.[3] as string;
+
+    // Retry 2 without edits -> MUST reuse exact same Idempotency-Key
+    fireEvent.click(screen.getByRole("button", { name: "create_project" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(2));
+    const retryKey = mocks.createProjectFromTemplate.mock.calls[1]?.[3] as string;
+    expect(retryKey).toBe(firstKey);
+
+    // Edit identifier -> MUST generate a new Idempotency-Key
+    fireEvent.change(screen.getByLabelText("project_id"), { target: { value: "SPT3" } });
+    fireEvent.click(screen.getByRole("button", { name: "create_project" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(3));
+    const editedKey = mocks.createProjectFromTemplate.mock.calls[2]?.[3] as string;
+    expect(editedKey).not.toBe(firstKey);
   });
 });

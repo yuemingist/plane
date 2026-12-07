@@ -47,6 +47,13 @@ export class Server {
       }
     );
     this.app.post(
+      `${env.LIVE_BASE_PATH.replace(/\/$/u, "")}/internal/page-template-seed/`,
+      express.raw({ type: "application/json", limit: "15mb" }),
+      (req, res) => {
+        void pageProtocol.initializeTemplateSeed(req, res);
+      }
+    );
+    this.app.post(
       `${env.LIVE_BASE_PATH.replace(/\/$/u, "")}/internal/page-export/`,
       express.raw({ type: "application/json", limit: "32mb" }),
       (req, res) => {

@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import { FormProvider, useForm } from "react-hook-form";
 import useSWR from "swr";
@@ -20,7 +20,9 @@ import ProjectCreateButtons from "@/components/project/create/project-create-but
 import {
   extractTemplateErrorMessage,
   getProjectTemplateSummaryCounts,
+  resolveSessionIdempotencyKey,
 } from "@/components/settings/templates/template-helpers";
+import type { TIdempotencySessionCache } from "@/components/settings/templates/template-helpers";
 // hooks
 import { getCoverImageType, uploadCoverImage } from "@/helpers/cover-image.helper";
 import { useProject } from "@/hooks/store/use-project";
@@ -65,6 +67,13 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
   const { isMobile } = usePlatformOS();
   // ties the pinned action row (outside the form) to the form
   const formId = useId();
+  const idempotencyRef = useRef<TIdempotencySessionCache | null>(null);
+  const uploadedCoverRef = useRef<{ source: string; url: string } | null>(null);
+
+  useEffect(() => {
+    idempotencyRef.current = null;
+    uploadedCoverRef.current = null;
+  }, [selectedTemplateId, workspaceSlug]);
 
   const applyTemplateDefaults = useCallback(
     (tpl: IProjectTemplate | null) => {
@@ -112,21 +121,26 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
       const imageType = getCoverImageType(coverImage);
 
       if (imageType === "local_static") {
-        try {
-          uploadedAssetUrl = await uploadCoverImage(coverImage, {
-            workspaceSlug: workspaceSlug.toString(),
-            entityIdentifier: "",
-            entityType: EFileAssetType.PROJECT_COVER,
-            isUserAsset: false,
-          });
-        } catch (error) {
-          console.error("Error uploading cover image:", error);
-          setToast({
-            type: "error",
-            title: t("toast.error"),
-            message: error instanceof Error ? error.message : "Failed to upload cover image",
-          });
-          return Promise.reject(error);
+        if (uploadedCoverRef.current && uploadedCoverRef.current.source === coverImage) {
+          uploadedAssetUrl = uploadedCoverRef.current.url;
+        } else {
+          try {
+            uploadedAssetUrl = await uploadCoverImage(coverImage, {
+              workspaceSlug: workspaceSlug.toString(),
+              entityIdentifier: "",
+              entityType: EFileAssetType.PROJECT_COVER,
+              isUserAsset: false,
+            });
+            uploadedCoverRef.current = { source: coverImage, url: uploadedAssetUrl };
+          } catch (error) {
+            console.error("Error uploading cover image:", error);
+            setToast({
+              type: "error",
+              title: t("toast.error"),
+              message: error instanceof Error ? error.message : "Failed to upload cover image",
+            });
+            return Promise.reject(error);
+          }
         }
       } else {
         formData.cover_image = coverImage;
@@ -135,26 +149,39 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
     }
 
     if (selectedTemplateId) {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const resolvedNetwork = (formData.network === 0 ? 0 : 2) as 0 | 2;
+      const resolvedLead =
+        typeof formData.project_lead === "string" && formData.project_lead ? formData.project_lead : null;
+      const resolvedCover = uploadedAssetUrl ?? formData.cover_image ?? null;
+      const resolvedIdentifier = formData.identifier ?? "";
+      const resolvedDescription = formData.description ?? "";
+      const idempotencyKey = resolveSessionIdempotencyKey(idempotencyRef, {
+        workspaceSlug: workspaceSlug.toString(),
+        templateId: selectedTemplateId,
+        name: formData.name ?? "",
+        identifier: resolvedIdentifier,
+        description: resolvedDescription,
+        coverImage: resolvedCover,
+        network: resolvedNetwork,
+        projectLead: resolvedLead,
+      });
 
       return createProjectFromTemplate(
         workspaceSlug.toString(),
         selectedTemplateId,
         {
           name: formData.name,
-          identifier: formData.identifier ?? "",
-          description: formData.description ?? "",
-          cover_image: uploadedAssetUrl ?? formData.cover_image ?? null,
-          network: (formData.network === 0 ? 0 : 2) as 0 | 2,
-          project_lead:
-            typeof formData.project_lead === "string" && formData.project_lead ? formData.project_lead : null,
+          identifier: resolvedIdentifier,
+          description: resolvedDescription,
+          cover_image: resolvedCover,
+          network: resolvedNetwork,
+          project_lead: resolvedLead,
         },
         idempotencyKey
       )
         .then(async (res) => {
+          idempotencyRef.current = null;
+          uploadedCoverRef.current = null;
           if (uploadedAssetUrl) {
             await updateCoverImageStatus(res.id, uploadedAssetUrl);
             await updateProject(workspaceSlug.toString(), res.id, { cover_image_url: uploadedAssetUrl });
@@ -269,6 +296,8 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
   };
 
   const handleClose = () => {
+    idempotencyRef.current = null;
+    uploadedCoverRef.current = null;
     onClose();
     setShouldAutoSyncIdentifier(true);
     setSelectedTemplateId(templateId ?? "");

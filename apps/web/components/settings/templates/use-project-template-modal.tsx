@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CloseOutline } from "@makeplane/propel/icons";
 import { Button } from "@makeplane/propel/components/button";
@@ -28,7 +28,12 @@ import type { IProjectTemplate } from "@plane/types";
 import { projectIdentifierSanitizer } from "@plane/utils";
 import { useProject } from "@/hooks/store/use-project";
 import { useAppRouter } from "@/hooks/use-app-router";
-import { extractTemplateErrorMessage, getProjectTemplateSummaryCounts } from "./template-helpers";
+import {
+  extractTemplateErrorMessage,
+  getProjectTemplateSummaryCounts,
+  resolveSessionIdempotencyKey,
+} from "./template-helpers";
+import type { TIdempotencySessionCache } from "./template-helpers";
 
 type Props = {
   isOpen: boolean;
@@ -51,8 +56,10 @@ export function UseProjectTemplateModal({ isOpen, onClose, workspaceSlug, templa
   const [identifierError, setIdentifierError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
+  const idempotencyRef = useRef<TIdempotencySessionCache | null>(null);
 
   useEffect(() => {
+    idempotencyRef.current = null;
     if (!isOpen || !template) return;
     const defaultName = template.default_project_name || template.name;
     setName(defaultName);
@@ -63,7 +70,12 @@ export function UseProjectTemplateModal({ isOpen, onClose, workspaceSlug, templa
     setNameError(null);
     setIdentifierError(null);
     setSubmitError(null);
-  }, [isOpen, template]);
+  }, [isOpen, template, workspaceSlug]);
+
+  const handleModalClose = () => {
+    idempotencyRef.current = null;
+    onClose();
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -87,28 +99,36 @@ export function UseProjectTemplateModal({ isOpen, onClose, workspaceSlug, templa
     setIsApplying(true);
 
     try {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const trimmedDescription = description.trim();
+      const idempotencyKey = resolveSessionIdempotencyKey(idempotencyRef, {
+        workspaceSlug,
+        templateId: template.id,
+        name: trimmedName,
+        identifier: cleanedIdentifier,
+        description: trimmedDescription,
+        coverImage: template.cover_image ?? null,
+        network,
+        projectLead: null,
+      });
       const created = await createProjectFromTemplate(
         workspaceSlug,
         template.id,
         {
           name: trimmedName,
           identifier: cleanedIdentifier,
-          description: description.trim(),
+          description: trimmedDescription,
           cover_image: template.cover_image,
           network,
         },
         idempotencyKey
       );
+      idempotencyRef.current = null;
       setToast({
         type: "success",
         title: t("success"),
         message: t("project_created_successfully"),
       });
-      onClose();
+      handleModalClose();
       if (created?.id) {
         router.push(`/${workspaceSlug}/projects/${created.id}/issues`);
       }
@@ -146,7 +166,7 @@ export function UseProjectTemplateModal({ isOpen, onClose, workspaceSlug, templa
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open && !isApplying) onClose();
+        if (!open && !isApplying) handleModalClose();
       }}
     >
       <DialogContent size="md">
@@ -272,7 +292,7 @@ export function UseProjectTemplateModal({ isOpen, onClose, workspaceSlug, templa
                 stretch="auto"
                 disabled={isApplying}
                 label={t("cancel")}
-                onClick={onClose}
+                onClick={handleModalClose}
               />
               <Button
                 type="submit"

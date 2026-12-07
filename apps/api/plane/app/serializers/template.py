@@ -40,6 +40,19 @@ PROJECT_TEMPLATE_WRITABLE_FIELDS = frozenset(
 SAFE_IDENTIFIER_RE = re.compile(r"^[ÇŞĞIİÖÜA-Z0-9]{2,12}$")
 
 
+def _require_mapping_payload(data, string_fields=()):
+    if not isinstance(data, Mapping):
+        raise serializers.ValidationError({"non_field_errors": ["Expected a JSON object."]})
+    errors = {}
+    for field_name in string_fields:
+        if field_name in data:
+            val = data[field_name]
+            if val is not None and not isinstance(val, str):
+                errors[field_name] = ["Must be a string."]
+    if errors:
+        raise serializers.ValidationError(errors)
+
+
 class PageTemplateSerializer(serializers.ModelSerializer):
     scope = serializers.SerializerMethodField(read_only=True)
     name = serializers.CharField(max_length=255)
@@ -84,10 +97,10 @@ class PageTemplateSerializer(serializers.ModelSerializer):
         return "project" if obj.project_id else "workspace"
 
     def to_internal_value(self, data):
-        if isinstance(data, Mapping):
-            disallowed = sorted(set(data) - PAGE_TEMPLATE_WRITABLE_FIELDS)
-            if disallowed:
-                raise serializers.ValidationError({field: ["This field is not allowed."] for field in disallowed})
+        _require_mapping_payload(data, string_fields=("name", "description", "page_title", "description_html"))
+        disallowed = sorted(set(data) - PAGE_TEMPLATE_WRITABLE_FIELDS)
+        if disallowed:
+            raise serializers.ValidationError({field: ["This field is not allowed."] for field in disallowed})
         return super().to_internal_value(data)
 
     def validate_name(self, value):
@@ -127,6 +140,10 @@ class PageTemplateInstantiateSerializer(serializers.Serializer):
     )
     collection_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     parent_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+    def to_internal_value(self, data):
+        _require_mapping_payload(data, string_fields=("name",))
+        return super().to_internal_value(data)
 
     def validate_name(self, value):
         return value.strip()
@@ -188,10 +205,19 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
         )
 
     def to_internal_value(self, data):
-        if isinstance(data, Mapping):
-            disallowed = sorted(set(data) - PROJECT_TEMPLATE_WRITABLE_FIELDS)
-            if disallowed:
-                raise serializers.ValidationError({field: ["This field is not allowed."] for field in disallowed})
+        _require_mapping_payload(
+            data,
+            string_fields=(
+                "name",
+                "description",
+                "default_project_name",
+                "default_project_description",
+                "cover_image",
+            ),
+        )
+        disallowed = sorted(set(data) - PROJECT_TEMPLATE_WRITABLE_FIELDS)
+        if disallowed:
+            raise serializers.ValidationError({field: ["This field is not allowed."] for field in disallowed})
         return super().to_internal_value(data)
 
     def validate_name(self, value):
@@ -245,7 +271,10 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
         for item in value:
             if not isinstance(item, dict):
                 raise serializers.ValidationError("Each state entry must be an object.")
-            name = (item.get("name") or "").strip() if isinstance(item.get("name"), str) else ""
+            raw_name = item.get("name")
+            if not isinstance(raw_name, str):
+                raise serializers.ValidationError("Each state must have a string name.")
+            name = raw_name.strip()
             if not name or len(name) > 255:
                 raise serializers.ValidationError("Each state must have a non-empty name (<= 255 chars).")
             lowered = name.lower()
@@ -253,12 +282,18 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(f"Duplicate state name '{name}'.")
             seen.add(lowered)
             group = item.get("group")
-            if group not in PROJECT_TEMPLATE_STATE_GROUPS:
+            if not isinstance(group, str) or group not in PROJECT_TEMPLATE_STATE_GROUPS:
                 raise serializers.ValidationError(f"Invalid state group '{group}'.")
-            color = (item.get("color") or "#60646C").strip() if isinstance(item.get("color"), str) else "#60646C"
+            raw_color = item.get("color")
+            if raw_color is not None and not isinstance(raw_color, str):
+                raise serializers.ValidationError("Each state color must be a string.")
+            color = (raw_color or "#60646C").strip() if isinstance(raw_color, str) else "#60646C"
             if not color or len(color) > 50:
                 raise serializers.ValidationError("Each state must have a valid color.")
-            is_default = bool(item.get("default", False))
+            raw_default = item.get("default", False)
+            if type(raw_default) is not bool:
+                raise serializers.ValidationError("State default flag must be a boolean.")
+            is_default = raw_default
             if is_default:
                 default_count += 1
             entry = {
@@ -267,8 +302,11 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
                 "color": color,
                 "default": is_default,
             }
-            if isinstance(item.get("description"), str) and item["description"].strip():
-                entry["description"] = item["description"].strip()[:500]
+            raw_desc = item.get("description")
+            if raw_desc is not None and not isinstance(raw_desc, str):
+                raise serializers.ValidationError("Each state description must be a string.")
+            if isinstance(raw_desc, str) and raw_desc.strip():
+                entry["description"] = raw_desc.strip()[:500]
             normalized.append(entry)
         if default_count != 1:
             raise serializers.ValidationError("States config must define exactly one default state.")
@@ -282,19 +320,28 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
         for item in value:
             if not isinstance(item, dict):
                 raise serializers.ValidationError("Each label entry must be an object.")
-            name = (item.get("name") or "").strip() if isinstance(item.get("name"), str) else ""
+            raw_name = item.get("name")
+            if not isinstance(raw_name, str):
+                raise serializers.ValidationError("Each label must have a string name.")
+            name = raw_name.strip()
             if not name or len(name) > 100:
                 raise serializers.ValidationError("Each label must have a non-empty name (<= 100 chars).")
             lowered = name.lower()
             if lowered in seen:
                 raise serializers.ValidationError(f"Duplicate label name '{name}'.")
             seen.add(lowered)
-            color = (item.get("color") or "#60646C").strip() if isinstance(item.get("color"), str) else "#60646C"
+            raw_color = item.get("color")
+            if raw_color is not None and not isinstance(raw_color, str):
+                raise serializers.ValidationError("Each label color must be a string.")
+            color = (raw_color or "#60646C").strip() if isinstance(raw_color, str) else "#60646C"
             if not color or len(color) > 50:
                 raise serializers.ValidationError("Each label must have a valid color.")
             entry = {"name": name, "color": color}
-            if isinstance(item.get("description"), str) and item["description"].strip():
-                entry["description"] = item["description"].strip()[:500]
+            raw_desc = item.get("description")
+            if raw_desc is not None and not isinstance(raw_desc, str):
+                raise serializers.ValidationError("Each label description must be a string.")
+            if isinstance(raw_desc, str) and raw_desc.strip():
+                entry["description"] = raw_desc.strip()[:500]
             normalized.append(entry)
         return normalized
 
@@ -310,13 +357,18 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
             if not isinstance(item, dict):
                 raise serializers.ValidationError("Each issue type entry must be an object.")
             raw_id = item.get("issue_type_id")
-            name = (item.get("name") or "").strip() if isinstance(item.get("name"), str) else ""
+            if raw_id is not None and not isinstance(raw_id, str):
+                raise serializers.ValidationError("Invalid issue_type_id.")
+            raw_name = item.get("name")
+            if raw_name is not None and not isinstance(raw_name, str):
+                raise serializers.ValidationError("Each issue type name must be a string.")
+            name = (raw_name or "").strip() if isinstance(raw_name, str) else ""
             if not name and not raw_id:
                 raise serializers.ValidationError("Each issue type entry must specify name or issue_type_id.")
             entry = {}
             if raw_id:
                 try:
-                    parsed_id = str(UUID(str(raw_id)))
+                    parsed_id = str(UUID(raw_id))
                 except (TypeError, ValueError) as exc:
                     raise serializers.ValidationError("Invalid issue_type_id.") from exc
                 if parsed_id in seen_ids:
@@ -329,7 +381,13 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
                 ).first()
                 if issue_type is None:
                     raise serializers.ValidationError("Referenced work item type does not exist in this workspace.")
+                canonical_name = issue_type.name.strip().lower()
+                if canonical_name in seen_names or (name and name.lower() in seen_names):
+                    raise serializers.ValidationError(f"Duplicate issue type reference '{name or issue_type.name}'.")
                 seen_ids.add(parsed_id)
+                seen_names.add(canonical_name)
+                if name:
+                    seen_names.add(name.lower())
                 entry["issue_type_id"] = parsed_id
                 entry["name"] = name or issue_type.name
             else:
@@ -338,18 +396,36 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
                 lowered = name.lower()
                 if lowered in seen_names:
                     raise serializers.ValidationError(f"Duplicate issue type name '{name}'.")
+                existing_ws_type = IssueType.objects.filter(
+                    workspace_id=workspace_id,
+                    name__iexact=name,
+                    deleted_at__isnull=True,
+                ).first()
+                if existing_ws_type is not None and str(existing_ws_type.id) in seen_ids:
+                    raise serializers.ValidationError(f"Duplicate issue type reference '{name}'.")
+                if existing_ws_type is not None:
+                    seen_ids.add(str(existing_ws_type.id))
                 seen_names.add(lowered)
                 entry["name"] = name
             if "is_epic" in item:
-                entry["is_epic"] = bool(item["is_epic"])
+                if type(item["is_epic"]) is not bool:
+                    raise serializers.ValidationError("is_epic must be a boolean.")
+                entry["is_epic"] = item["is_epic"]
             if "is_default" in item:
-                entry["is_default"] = bool(item["is_default"])
+                if type(item["is_default"]) is not bool:
+                    raise serializers.ValidationError("is_default must be a boolean.")
+                entry["is_default"] = item["is_default"]
                 if entry["is_default"]:
                     default_count += 1
-            if "level" in item and isinstance(item["level"], int) and not isinstance(item["level"], bool):
+            if "level" in item:
+                if type(item["level"]) is not int:
+                    raise serializers.ValidationError("Issue type level must be an integer.")
                 entry["level"] = max(0, min(item["level"], 10))
-            if isinstance(item.get("description"), str) and item["description"].strip():
-                entry["description"] = item["description"].strip()[:500]
+            raw_desc = item.get("description")
+            if raw_desc is not None and not isinstance(raw_desc, str):
+                raise serializers.ValidationError("Issue type description must be a string.")
+            if isinstance(raw_desc, str) and raw_desc.strip():
+                entry["description"] = raw_desc.strip()[:500]
             normalized.append(entry)
         if default_count > 1:
             raise serializers.ValidationError("Issue types config can define at most one default work item type.")
@@ -381,16 +457,25 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"starter_items_config": "Each starter item entry must be an object."}
                 )
-            name = (item.get("name") or "").strip() if isinstance(item.get("name"), str) else ""
+            raw_name = item.get("name")
+            if not isinstance(raw_name, str):
+                raise serializers.ValidationError(
+                    {"starter_items_config": "Each starter item must have a string name."}
+                )
+            name = raw_name.strip()
             if not name or len(name) > 255:
                 raise serializers.ValidationError(
                     {"starter_items_config": "Each starter item must have a non-empty name (<= 255 chars)."}
                 )
-            priority = item.get("priority") or "none"
-            if priority not in PROJECT_TEMPLATE_PRIORITIES:
+            raw_priority = item.get("priority")
+            if raw_priority is None:
+                priority = "none"
+            elif not isinstance(raw_priority, str) or raw_priority not in PROJECT_TEMPLATE_PRIORITIES:
                 raise serializers.ValidationError(
-                    {"starter_items_config": f"Invalid starter item priority '{priority}'."}
+                    {"starter_items_config": f"Invalid starter item priority '{raw_priority}'."}
                 )
+            else:
+                priority = raw_priority
 
             raw_state_name = item.get("state_name")
             if raw_state_name is not None and not isinstance(raw_state_name, str):
@@ -403,8 +488,10 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
                         {"starter_items_config": f"Unknown starter item state '{raw_state_name}'."}
                     )
 
-            raw_labels = item.get("label_names") or []
-            if not isinstance(raw_labels, list):
+            raw_labels = item.get("label_names")
+            if raw_labels is None:
+                raw_labels = []
+            elif not isinstance(raw_labels, list):
                 raise serializers.ValidationError({"starter_items_config": "Starter item label_names must be a list."})
             canonical_labels = []
             seen_item_labels = set()
@@ -488,6 +575,13 @@ class ProjectTemplateInstantiateSerializer(serializers.Serializer):
     )
     project_lead = serializers.UUIDField(required=False, allow_null=True)
 
+    def to_internal_value(self, data):
+        _require_mapping_payload(
+            data,
+            string_fields=("name", "identifier", "description", "cover_image"),
+        )
+        return super().to_internal_value(data)
+
     def validate_name(self, value):
         cleaned = (value or "").strip()
         if cleaned and re.match(Project.FORBIDDEN_IDENTIFIER_CHARS_PATTERN, cleaned):
@@ -504,3 +598,8 @@ class ProjectTemplateInstantiateSerializer(serializers.Serializer):
 
     def validate_cover_image(self, value):
         return validate_safe_cover_image(value)
+
+    def validate_network(self, value):
+        if type(value) is not int or value not in (ProjectNetwork.SECRET.value, ProjectNetwork.PUBLIC.value):
+            raise serializers.ValidationError("Network must be 0 (Secret) or 2 (Public).")
+        return value

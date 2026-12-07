@@ -10,6 +10,7 @@ import secrets
 import time
 from contextlib import contextmanager
 from datetime import timedelta
+from uuid import uuid4
 
 from bs4 import BeautifulSoup
 from django.conf import settings
@@ -506,6 +507,7 @@ class InternalPageLiveEndpoint(APIView):
             if page.content_schema_version == 2 and not binary:
                 raise PageFenceError(409, "page_document_not_validated")
             description_html = None
+            seed_id = None
             if not binary:
                 seed = None
                 if (
@@ -523,6 +525,7 @@ class InternalPageLiveEndpoint(APIView):
                     ).first()
                 if seed is not None:
                     description_html = sanitize_template_html(seed.description_html, allow_empty=True)
+                    seed_id = str(seed.pk)
                 else:
                     description_html = legacy_seed_html(page)
             return no_store(
@@ -530,6 +533,7 @@ class InternalPageLiveEndpoint(APIView):
                     {
                         "description_binary": binary,
                         "description_html": description_html,
+                        "seed_id": seed_id,
                         "title": page.name,
                         "content_revision": str(page.content_revision),
                         "schema_version": page.content_schema_version or 1,
@@ -544,6 +548,17 @@ class InternalPageLiveEndpoint(APIView):
         base_revision = revision(data.get("base_revision"))
         if session.mode != "editor" or epoch != session.epoch:
             raise Http404
+        raw_commit_kind = data.get("commit_kind")
+        raw_seed_id = data.get("seed_id")
+        if raw_commit_kind is not None and raw_commit_kind not in ("edit", "seed_init"):
+            raise serializers.ValidationError({"code": "invalid_commit_kind"})
+        parsed_seed_id = uid(raw_seed_id) if raw_seed_id is not None else None
+        commit_kind = raw_commit_kind or ("seed_init" if parsed_seed_id is not None else "edit")
+        if commit_kind == "seed_init" and parsed_seed_id is None:
+            raise serializers.ValidationError({"code": "invalid_seed_commit"})
+        if commit_kind == "edit" and parsed_seed_id is not None:
+            raise serializers.ValidationError({"code": "invalid_seed_commit"})
+
         binary = data.get("description_binary")
         title = data.get("title")
         html = data.get("description_html")
@@ -585,69 +600,200 @@ class InternalPageLiveEndpoint(APIView):
                     raise PageFenceError(409, "page_schema_write_disabled")
                 if not schema_v2_deployment_ready():
                     raise PageFenceError(503, "page_schema_live_upgrade_required")
-            fingerprint = hashlib.sha256(serializer.validated_data["description_binary"]).hexdigest()
-            prior = PageContentCommit.objects.filter(page=page, actor=session.actor, update_id=update_id).first()
-            if prior:
-                if prior.fingerprint != fingerprint:
-                    raise PageFenceError(409, "page_update_id_conflict")
-                return Response({"content_revision": str(prior.revision), "committed_at": prior.committed_at})
-            if page.content_revision != base_revision:
-                raise PageFenceError(409, "page_revision_conflict")
-            ensure_page_images(page, html)
-            ensure_rich_assets(page, session.actor, assets)
-            validate_ref_projection(page, session.actor, refs)
-            changed = changed_block_ids(page.description_json, body)
-            title_changed = page.name != title
-            edited = title_changed or page.description_html != projection
-            if changed is not None and title_changed:
-                changed.append("@title")
-            page.name = title
-            page.description_binary = serializer.validated_data["description_binary"]
-            page.description_json = body
-            page.description_html = projection
-            page.content_revision += 1
-            page.content_schema_version = version
-            page.updated_by = session.actor
-            page.save(
-                disable_auto_set_user=True,
-                update_fields=[
-                    "name",
-                    "description_binary",
-                    "description_json",
-                    "description_html",
-                    "description_stripped",
-                    "content_revision",
-                    "content_schema_version",
-                    "updated_by",
-                    "updated_at",
-                ],
-            )
-            project_refs(page, refs)
-            commit = PageContentCommit.objects.create(
+            commit = _commit_page_document(
                 page=page,
                 actor=session.actor,
                 epoch=epoch,
-                revision=page.content_revision,
+                base_revision=base_revision,
                 update_id=update_id,
-                fingerprint=fingerprint,
-                changed_blocks=changed,
+                version=version,
+                binary_bytes=serializer.validated_data["description_binary"],
+                body=body,
+                projection=projection,
+                refs=refs,
+                assets=assets,
+                html=html,
+                title=title,
+                commit_kind=commit_kind,
+                seed_id=parsed_seed_id,
             )
-            PageTemplateSeed.objects.filter(
-                page=page,
-                workspace_id=page.workspace_id,
-                consumed_at__isnull=True,
-                expected_revision=base_revision,
-            ).update(consumed_at=commit.committed_at, consumed_by=session.actor)
-            record_checkpoint(page, session.actor, commit.committed_at)
-            if edited:
-                page_event(page, EDITED, session.actor_id, commit.revision, now=commit.committed_at)
-            room = room_for(page.workspace_id, page.pk, epoch)
-            event = {
-                "v": 1,
-                "epoch": str(epoch),
-                "page_id": str(page.pk),
-                "revision": str(commit.revision),
-                "update_id": str(update_id),
-            }
-            transaction.on_commit(lambda: live_publish(f"page-content:v1:{room}", event), robust=True)
             return Response({"content_revision": str(commit.revision), "committed_at": commit.committed_at})
+
+
+def _commit_page_document(
+    *,
+    page,
+    actor,
+    epoch,
+    base_revision,
+    update_id,
+    version,
+    binary_bytes,
+    body,
+    projection,
+    refs,
+    assets,
+    html,
+    title,
+    commit_kind="edit",
+    seed_id=None,
+):
+    if commit_kind not in ("edit", "seed_init"):
+        raise serializers.ValidationError({"code": "invalid_commit_kind"})
+    if commit_kind == "seed_init" and seed_id is None:
+        raise serializers.ValidationError({"code": "invalid_seed_commit"})
+    if commit_kind == "edit" and seed_id is not None:
+        raise serializers.ValidationError({"code": "invalid_seed_commit"})
+
+    fingerprint = hashlib.sha256(binary_bytes).hexdigest()
+    prior = PageContentCommit.objects.filter(page=page, actor=actor, update_id=update_id).first()
+    if prior:
+        if prior.fingerprint != fingerprint:
+            raise PageFenceError(409, "page_update_id_conflict")
+        return prior
+    if page.content_revision != base_revision:
+        raise PageFenceError(409, "page_revision_conflict")
+
+    seed = None
+    if commit_kind == "seed_init":
+        seed = PageTemplateSeed.objects.select_for_update().filter(
+            pk=seed_id,
+            page=page,
+            workspace_id=page.workspace_id,
+        ).first()
+        if seed is None:
+            raise PageFenceError(404, "page_template_seed_not_found")
+        if (
+            seed.consumed_at is not None
+            or page.description_binary is not None
+            or PageContentCommit.objects.filter(page=page).exists()
+        ):
+            raise PageFenceError(409, "page_template_seed_already_consumed")
+        if seed.expected_revision != base_revision:
+            raise PageFenceError(409, "page_revision_conflict")
+
+    ensure_page_images(page, html)
+    ensure_rich_assets(page, actor, assets)
+    validate_ref_projection(page, actor, refs)
+    changed = changed_block_ids(page.description_json, body)
+    title_changed = page.name != title
+    edited = title_changed or page.description_html != projection
+    if changed is not None and title_changed:
+        changed.append("@title")
+    page.name = title
+    page.description_binary = binary_bytes
+    page.description_json = body
+    page.description_html = projection
+    page.content_revision += 1
+    page.content_schema_version = version
+    page.updated_by = actor
+    page.save(
+        disable_auto_set_user=True,
+        update_fields=[
+            "name",
+            "description_binary",
+            "description_json",
+            "description_html",
+            "description_stripped",
+            "content_revision",
+            "content_schema_version",
+            "updated_by",
+            "updated_at",
+        ],
+    )
+    project_refs(page, refs)
+    commit = PageContentCommit.objects.create(
+        page=page,
+        actor=actor,
+        epoch=epoch,
+        revision=page.content_revision,
+        update_id=update_id,
+        fingerprint=fingerprint,
+        changed_blocks=changed,
+    )
+    if commit_kind == "seed_init":
+        updated = PageTemplateSeed.objects.filter(
+            pk=seed.pk,
+            page=page,
+            workspace_id=page.workspace_id,
+            consumed_at__isnull=True,
+            expected_revision=base_revision,
+        ).update(consumed_at=commit.committed_at, consumed_by=actor)
+        if updated != 1:
+            raise PageFenceError(409, "page_template_seed_already_consumed")
+    record_checkpoint(page, actor, commit.committed_at)
+    if edited:
+        page_event(page, EDITED, actor.id, commit.revision, now=commit.committed_at)
+    room = room_for(page.workspace_id, page.pk, epoch)
+    event = {
+        "v": 1,
+        "epoch": str(epoch),
+        "page_id": str(page.pk),
+        "revision": str(commit.revision),
+        "update_id": str(update_id),
+    }
+    transaction.on_commit(lambda: live_publish(f"page-content:v1:{room}", event), robust=True)
+    return commit
+
+
+def commit_page_template_seed(
+    *,
+    page,
+    actor,
+    node,
+    seed_id,
+    epoch,
+    version,
+    binary_b64,
+    description_json,
+    description_html,
+    title,
+):
+    version = schema_version(version)
+    if (
+        not isinstance(binary_b64, str)
+        or not binary_b64
+        or not isinstance(title, str)
+        or not isinstance(description_html, str)
+        or not isinstance(description_json, dict)
+        or len(title) > 1000
+        or len(description_html.encode()) > MAX_SIZE
+        or len(binary_b64) > (MAX_SIZE * 4 // 3 + 4)
+    ):
+        raise serializers.ValidationError({"code": "invalid_document"})
+    serializer = PageBinaryUpdateSerializer(data={"description_binary": binary_b64})
+    serializer.is_valid(raise_exception=True)
+    projection, refs, assets = inspect_page_document(description_json, description_html, version)
+    with commit_guard(page.workspace_id, version):
+        fence = page_fence(page.workspace_id)
+        if not fence or not fence.protocol_enabled or fence.epoch != epoch:
+            raise PageFenceError(503, "page_access_unavailable")
+        if not LiveNodeRegistration.objects.filter(
+            pk=node.pk,
+            deployment=settings.PAGE_LIVE_DEPLOYMENT,
+            retired_at__isnull=True,
+        ).exists():
+            raise PageFenceError(503, "page_access_unavailable")
+        if version == 2:
+            if not fence.schema_v2_write_enabled:
+                raise PageFenceError(409, "page_schema_write_disabled")
+            if not schema_v2_deployment_ready():
+                raise PageFenceError(503, "page_schema_live_upgrade_required")
+        locked_page = Page.objects.select_for_update().get(pk=page.pk)
+        return _commit_page_document(
+            page=locked_page,
+            actor=actor,
+            epoch=epoch,
+            base_revision=0,
+            update_id=uuid4(),
+            version=version,
+            binary_bytes=serializer.validated_data["description_binary"],
+            body=description_json,
+            projection=projection,
+            refs=refs,
+            assets=assets,
+            html=description_html,
+            title=title,
+            commit_kind="seed_init",
+            seed_id=seed_id,
+        )

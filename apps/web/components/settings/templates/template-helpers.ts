@@ -84,3 +84,52 @@ export function extractTemplateErrorMessage(error: unknown, fallback: string): s
   }
   return fallback;
 }
+
+export type TProjectTemplateIdempotencyParams = {
+  workspaceSlug: string;
+  templateId: string;
+  name: string;
+  identifier: string;
+  description: string;
+  coverImage: string | null;
+  network: 0 | 2;
+  projectLead: string | null;
+};
+
+export type TIdempotencySessionCache = {
+  signature: string;
+  key: string;
+};
+
+export function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function buildProjectTemplateAttemptSignature(params: TProjectTemplateIdempotencyParams): string {
+  return JSON.stringify([
+    params.workspaceSlug,
+    params.templateId,
+    params.name,
+    params.identifier,
+    params.description,
+    params.coverImage,
+    params.network,
+    params.projectLead,
+  ]);
+}
+
+export function resolveSessionIdempotencyKey(
+  cacheRef: { current: TIdempotencySessionCache | null },
+  params: TProjectTemplateIdempotencyParams
+): string {
+  const signature = buildProjectTemplateAttemptSignature(params);
+  if (cacheRef.current && cacheRef.current.signature === signature) {
+    return cacheRef.current.key;
+  }
+  const key = generateIdempotencyKey();
+  cacheRef.current = { signature, key };
+  return key;
+}

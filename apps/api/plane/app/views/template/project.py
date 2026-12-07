@@ -7,10 +7,11 @@ import json
 
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Prefetch, Subquery
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.html import escape
 from rest_framework import status
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from plane.app.permissions import ROLE
@@ -30,6 +31,7 @@ from plane.db.models import (
     ProjectIdentifier,
     ProjectIssueType,
     ProjectMember,
+    ProjectNetwork,
     ProjectTemplate,
     ProjectUserProperty,
     State,
@@ -59,6 +61,24 @@ PROJECT_BOOLEAN_FEATURE_FIELDS = (
 )
 
 
+def _assert_project_replay_access(user, workspace, project):
+    _require_active_workspace_member(user, workspace.slug, admin_only=False)
+    if project.deleted_at is not None or project.archived_at is not None:
+        raise Http404("Project does not exist.")
+    project_member = ProjectMember.objects.filter(
+        project_id=project.id,
+        workspace_id=workspace.id,
+        member=user,
+        is_active=True,
+        deleted_at__isnull=True,
+    ).first()
+    if project.network == ProjectNetwork.SECRET.value:
+        if project_member is None or project_member.role < ROLE.MEMBER.value:
+            raise PermissionDenied("You do not have permission to access this project.")
+    elif project_member is not None and project_member.role < ROLE.MEMBER.value:
+        raise PermissionDenied("You do not have permission to access this project.")
+
+
 def _serialize_instantiated_project(user, slug, project_id):
     sort_order = ProjectUserProperty.objects.filter(
         user=user,
@@ -66,7 +86,12 @@ def _serialize_instantiated_project(user, slug, project_id):
         workspace__slug=slug,
     ).values("sort_order")
     project = (
-        Project.objects.filter(pk=project_id, workspace__slug=slug)
+        Project.objects.filter(
+            pk=project_id,
+            workspace__slug=slug,
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        )
         .select_related("workspace", "workspace__owner", "default_assignee", "project_lead")
         .annotate(
             is_favorite=Exists(
@@ -98,6 +123,9 @@ def _serialize_instantiated_project(user, slug, project_id):
         )
         .first()
     )
+    if project is None:
+        raise Http404("Project does not exist.")
+    _assert_project_replay_access(user, project.workspace, project)
     return ProjectListSerializer(project).data
 
 
@@ -236,11 +264,13 @@ class WorkspaceProjectTemplateInstantiateEndpoint(BaseAPIView):
                         workspace=workspace,
                         deleted_at__isnull=True,
                     ).first()
-                    if existing_project is not None:
-                        return Response(
-                            _serialize_instantiated_project(request.user, slug, existing_project.id),
-                            status=status.HTTP_200_OK,
-                        )
+                    if existing_project is None or existing_project.archived_at is not None:
+                        raise Http404("Project does not exist.")
+                    _assert_project_replay_access(request.user, workspace, existing_project)
+                    return Response(
+                        _serialize_instantiated_project(request.user, slug, existing_project.id),
+                        status=status.HTTP_200_OK,
+                    )
 
         if Project.objects.filter(workspace=workspace, name=project_name).exists():
             raise ValidationError({"name": ["PROJECT_NAME_ALREADY_EXIST"]})
@@ -365,9 +395,9 @@ class WorkspaceProjectTemplateInstantiateEndpoint(BaseAPIView):
 
         default_issue_type = None
         if template.is_issue_type_enabled:
+            resolved_entries = {}
             first_non_epic_type = None
             first_type = None
-            has_explicit_default = False
             for type_cfg in template.issue_types_config or []:
                 if type_cfg.get("issue_type_id"):
                     issue_type = IssueType.objects.filter(
@@ -399,29 +429,43 @@ class WorkspaceProjectTemplateInstantiateEndpoint(BaseAPIView):
                         raise ConflictError({"issue_types_config": f"Work item type '{type_name}' is inactive."})
 
                 is_default = bool(type_cfg.get("is_default", False))
-                ProjectIssueType.objects.get_or_create(
-                    project=project,
-                    issue_type=issue_type,
-                    defaults={
-                        "workspace": workspace,
+                existing_entry = resolved_entries.get(issue_type.pk)
+                if existing_entry is None:
+                    resolved_entries[issue_type.pk] = {
+                        "issue_type": issue_type,
                         "level": int(type_cfg.get("level", issue_type.level or 0)),
                         "is_default": is_default,
-                        "created_by": request.user,
-                    },
-                )
+                    }
+                else:
+                    existing_entry["is_default"] = existing_entry["is_default"] or is_default
+                    if "level" in type_cfg:
+                        existing_entry["level"] = int(type_cfg["level"])
+
                 if first_type is None:
                     first_type = issue_type
                 if not issue_type.is_epic and first_non_epic_type is None:
                     first_non_epic_type = issue_type
-                if is_default:
-                    default_issue_type = issue_type
-                    has_explicit_default = True
 
-            if not has_explicit_default:
-                fallback_type = first_non_epic_type or first_type
-                if fallback_type is not None:
-                    ProjectIssueType.objects.filter(project=project, issue_type=fallback_type).update(is_default=True)
-                    default_issue_type = fallback_type
+            explicit_defaults = [entry["issue_type"] for entry in resolved_entries.values() if entry["is_default"]]
+            if len(explicit_defaults) > 1:
+                raise ValidationError(
+                    {"issue_types_config": "Issue types config can define at most one default work item type."}
+                )
+            default_issue_type = explicit_defaults[0] if explicit_defaults else (first_non_epic_type or first_type)
+
+            for entry in resolved_entries.values():
+                issue_type = entry["issue_type"]
+                is_canonical_default = default_issue_type is not None and issue_type.pk == default_issue_type.pk
+                ProjectIssueType.objects.update_or_create(
+                    project=project,
+                    issue_type=issue_type,
+                    defaults={
+                        "workspace": workspace,
+                        "level": entry["level"],
+                        "is_default": is_canonical_default,
+                        "created_by": request.user,
+                    },
+                )
 
         for idx, starter_cfg in enumerate(template.starter_items_config or []):
             state_name = (starter_cfg.get("state_name") or "").strip().lower()
