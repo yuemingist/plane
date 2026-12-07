@@ -174,6 +174,8 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
     <p>无路径 example.com?token=secret 与 example.com#secret 与 localhost:8000?a=1 结束</p>
     <p>无路径前缀 //internal.test?a=1 与 www.example.com#hash 结束</p>
     <p>IP地址 127.0.0.1:8000/secret 与 192.168.1.1?token=1 与 //10.0.0.1/x 与 [::1]:8000/secret 版本 v1.5.1 保留</p>
+    <p>映射IPv6 [::ffff:192.0.2.128]:8080/secret 与 //[::ffff:127.0.0.1]?k=v 结束</p>
+    <p>嵌套IPv6 [2001:db8::192.0.2.1]?token=1 非法 [::ffff:999.0.0.1]:80/keep 保留</p>
     <p>中文紧邻www.adjacent-url.com/secret/item 结束</p>
     <p>中文路径 https://secret-cjk.example.com/机密文档 结束</p>
     """
@@ -187,6 +189,8 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
         "无路径 与 与 结束\n"
         "无路径前缀 与 结束\n"
         "IP地址 与 与 与 版本 v1.5.1 保留\n"
+        "映射IPv6 与 结束\n"
+        "嵌套IPv6 非法 [::ffff:999.0.0.1]:80/keep 保留\n"
         "中文紧邻 结束\n"
         "中文路径 结束"
     )
@@ -219,6 +223,8 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
         "192.168.1.1",
         "10.0.0.1",
         "::1",
+        "::ffff:192.0.2.128",
+        "2001:db8::192.0.2.1",
         "adjacent-url.com",
         "secret-cjk.example.com",
         "机密文档",

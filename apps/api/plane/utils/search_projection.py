@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 import hashlib
+import ipaddress
 import re
 
 from bs4 import BeautifulSoup, Comment, Doctype, NavigableString, ProcessingInstruction, Tag
@@ -145,9 +146,10 @@ CSS_FONT_SIZE_LEN_RE = re.compile(
 HOST_AUTHORITY_RE = (
     r"(?:localhost"
     r"|(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}"
-    r"|\[[0-9a-f:]+\]"
+    r"|\[[0-9a-f:.]+\]"
     r"|(?:[a-z0-9-]+\.)+[a-z]{2,})"
 )
+BRACKETED_HOST_RE = re.compile(r"^(?:[a-z]+://|//)?\[([^\]]+)\]", re.I)
 RAW_URL_RE = re.compile(
     r"(?i)"
     r"(?:(?:https?|ftp|file)://[^\s<>\"']+"
@@ -157,6 +159,18 @@ RAW_URL_RE = re.compile(
     rf"|(?<![A-Za-z0-9_./:-]){HOST_AUTHORITY_RE}(?::\d+(?:[/?#][^\s<>\"']*)?|[/?#][^\s<>\"']+))"
 )
 HORIZONTAL_SPACE_RE = re.compile(r"[ \t\r\f\v]+")
+
+
+def _replace_raw_url(match: re.Match[str]) -> str:
+    """Strip matched URLs while preserving invalid bracketed IPv6-like text."""
+    token = match.group(0)
+    bracket_match = BRACKETED_HOST_RE.match(token)
+    if bracket_match:
+        try:
+            ipaddress.IPv6Address(bracket_match.group(1))
+        except ValueError:
+            return token
+    return " "
 
 
 def compute_html_sha256(html: str | None) -> str:
@@ -272,7 +286,7 @@ def extract_safe_text(html: str | None) -> str:
     raw = "".join(chunks)
     lines = []
     for line in raw.splitlines():
-        cleaned = RAW_URL_RE.sub(" ", line)
+        cleaned = RAW_URL_RE.sub(_replace_raw_url, line)
         cleaned = HORIZONTAL_SPACE_RE.sub(" ", cleaned).strip()
         if cleaned:
             lines.append(cleaned)
