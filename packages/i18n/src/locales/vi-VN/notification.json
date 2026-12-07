@@ -14,7 +14,8 @@
       "mark_archive": "Lưu trữ",
       "mark_unarchive": "Hủy lưu trữ",
       "mark_snooze": "Tạm hoãn",
-      "mark_unsnooze": "Hủy tạm hoãn"
+      "mark_unsnooze": "Hủy tạm hoãn",
+      "mark_all_as_read_in_view": "Đánh dấu tất cả trong chế độ xem hiện tại đã đọc (bỏ qua tìm kiếm)"
     },
     "toasts": {
       "read": "Thông báo đã được đánh dấu là đã đọc",
@@ -22,7 +23,8 @@
       "archived": "Thông báo đã được đánh dấu là đã lưu trữ",
       "unarchived": "Thông báo đã được đánh dấu là đã hủy lưu trữ",
       "snoozed": "Thông báo đã được tạm hoãn",
-      "unsnoozed": "Thông báo đã được hủy tạm hoãn"
+      "unsnoozed": "Thông báo đã được hủy tạm hoãn",
+      "mark_all_read": "Đã đánh dấu tất cả thông báo trong chế độ xem hiện tại là đã đọc"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Xem cập nhật về mục công việc được giao cho bạn tại đây"
       },
       "mentions": {
-        "title": "Không có mục công việc được giao",
-        "description": "Xem cập nhật về mục công việc được giao cho bạn tại đây"
+        "title": "Đề cập cho các mục công việc của bạn sẽ xuất hiện ở đây",
+        "description": "Khi có người nhắc đến bạn trong mục công việc hoặc bình luận, thông báo sẽ hiện ở đây."
+      },
+      "search": {
+        "title": "Không có thông báo phù hợp",
+        "description": "Hãy thử điều chỉnh từ khóa hoặc xóa bộ lọc đang áp dụng.",
+        "clear_action": "Xóa tìm kiếm và bộ lọc"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Chọn ngày",
         "select_time": "Chọn giờ",
         "no_available_time": "Không có giờ khả dụng cho ngày này"
+      }
+    },
+    "search": {
+      "label": "Tìm kiếm thông báo",
+      "placeholder": "Tìm kiếm thông báo...",
+      "clear": "Xóa tìm kiếm"
+    },
+    "order_by": {
+      "label": "Sắp xếp theo",
+      "newest_first": "Mới nhất trước",
+      "oldest_first": "Cũ nhất trước",
+      "recently_updated": "Cập nhật gần đây",
+      "unread_first": "Chưa đọc trước"
+    },
+    "default_view": {
+      "label": "Chế độ xem mặc định",
+      "menu_title": "Chọn chế độ xem mặc định",
+      "default_tab": "Tab mặc định",
+      "density": {
+        "label": "Mật độ danh sách",
+        "full": "Đầy đủ",
+        "compact": "Thu gọn"
+      },
+      "save_current": "Đặt chế độ xem hiện tại làm mặc định",
+      "reset_default": "Khôi phục mặc định hệ thống",
+      "toasts": {
+        "saved": "Đã lưu làm chế độ xem hộp thư mặc định",
+        "save_error": "Không thể lưu chế độ xem mặc định",
+        "reset": "Đã khôi phục chế độ xem mặc định",
+        "reset_error": "Không thể khôi phục chế độ xem mặc định",
+        "density_updated": "Đã cập nhật mật độ danh sách",
+        "density_error": "Không thể cập nhật mật độ danh sách"
       }
     }
   }

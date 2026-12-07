@@ -8,6 +8,8 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  TNotificationInboxDefaultView,
+  TNotificationInboxDefaultViewPayload,
   TNotificationPaginatedInfo,
   TNotificationPaginatedInfoQueryParams,
   TNotification,
@@ -22,9 +24,12 @@ export class WorkspaceNotificationService extends APIService {
     super(API_BASE_URL);
   }
 
-  async fetchUnreadNotificationsCount(workspaceSlug: string): Promise<TUnreadNotificationsCount | undefined> {
+  async fetchUnreadNotificationsCount(
+    workspaceSlug: string,
+    signal?: AbortSignal
+  ): Promise<TUnreadNotificationsCount | undefined> {
     try {
-      const { data } = await this.get(`/api/workspaces/${workspaceSlug}/users/notifications/unread/`);
+      const { data } = await this.get(`/api/workspaces/${workspaceSlug}/users/notifications/unread/`, {}, { signal });
       return data || undefined;
     } catch (error) {
       throw error;
@@ -33,12 +38,54 @@ export class WorkspaceNotificationService extends APIService {
 
   async fetchNotifications(
     workspaceSlug: string,
-    params: TNotificationPaginatedInfoQueryParams
+    params: TNotificationPaginatedInfoQueryParams,
+    signal?: AbortSignal
   ): Promise<TNotificationPaginatedInfo | undefined> {
     try {
-      const { data } = await this.get(`/api/workspaces/${workspaceSlug}/users/notifications/`, {
-        params,
-      });
+      const { data } = await this.get(
+        `/api/workspaces/${workspaceSlug}/users/notifications/`,
+        {
+          params,
+        },
+        { signal }
+      );
+      return data || undefined;
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async fetchDefaultView(
+    workspaceSlug: string,
+    signal?: AbortSignal
+  ): Promise<TNotificationInboxDefaultView | undefined> {
+    try {
+      const { data } = await this.get(
+        `/api/workspaces/${workspaceSlug}/users/notifications/default-view/`,
+        {},
+        { signal }
+      );
+      return data || undefined;
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async updateDefaultView(
+    workspaceSlug: string,
+    payload: TNotificationInboxDefaultViewPayload
+  ): Promise<TNotificationInboxDefaultView | undefined> {
+    try {
+      const { data } = await this.patch(`/api/workspaces/${workspaceSlug}/users/notifications/default-view/`, payload);
+      return data || undefined;
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async resetDefaultView(workspaceSlug: string): Promise<TNotificationInboxDefaultView | undefined> {
+    try {
+      const { data } = await this.delete(`/api/workspaces/${workspaceSlug}/users/notifications/default-view/`);
       return data || undefined;
     } catch (error) {
       throw error;

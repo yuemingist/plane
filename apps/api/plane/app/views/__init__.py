@@ -219,6 +219,8 @@ from .analytic.project_analytics import (
 )
 
 from .notification.base import (
+    NotificationInboxPreferenceEndpoint,
+    NotificationInboxPreferenceResetEndpoint,
     NotificationViewSet,
     UnreadNotificationEndpoint,
     UserNotificationPreferenceEndpoint,

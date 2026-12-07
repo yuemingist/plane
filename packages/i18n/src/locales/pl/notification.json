@@ -14,7 +14,8 @@
       "mark_archive": "Archiwizuj",
       "mark_unarchive": "Przywróć z archiwum",
       "mark_snooze": "Odłóż",
-      "mark_unsnooze": "Anuluj odłożenie"
+      "mark_unsnooze": "Anuluj odłożenie",
+      "mark_all_as_read_in_view": "Oznacz wszystko w bieżącym widoku jako przeczytane (ignoruje wyszukiwanie)"
     },
     "toasts": {
       "read": "Powiadomienie oznaczono jako przeczytane",
@@ -22,7 +23,8 @@
       "archived": "Zarchiwizowano",
       "unarchived": "Przywrócono z archiwum",
       "snoozed": "Odłożono",
-      "unsnoozed": "Anulowano odłożenie"
+      "unsnoozed": "Anulowano odłożenie",
+      "mark_all_read": "Wszystkie powiadomienia w bieżącym widoku oznaczono jako przeczytane"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Aktualizacje przypisanych elementów pojawią się tutaj."
       },
       "mentions": {
-        "title": "Brak wzmianek",
-        "description": "Twoje wzmianki pojawią się tutaj."
+        "title": "Wzmianki dotyczące Twoich elementów roboczych pojawią się tutaj",
+        "description": "Gdy ktoś wspomni o Tobie w elemencie roboczym lub komentarzu, pojawi się to tutaj."
+      },
+      "search": {
+        "title": "Brak pasujących powiadomień",
+        "description": "Spróbuj zmienić wyszukiwanie lub wyczyścić aktywne filtry.",
+        "clear_action": "Wyczyść wyszukiwanie i filtry"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Wybierz datę",
         "select_time": "Wybierz godzinę",
         "no_available_time": "Brak dostępnych godzin dla tej daty"
+      }
+    },
+    "search": {
+      "label": "Szukaj powiadomień",
+      "placeholder": "Szukaj powiadomień...",
+      "clear": "Wyczyść wyszukiwanie"
+    },
+    "order_by": {
+      "label": "Sortuj według",
+      "newest_first": "Najnowsze",
+      "oldest_first": "Najstarsze",
+      "recently_updated": "Ostatnio zaktualizowane",
+      "unread_first": "Najpierw nieprzeczytane"
+    },
+    "default_view": {
+      "label": "Widok domyślny",
+      "menu_title": "Wybierz widok domyślny",
+      "default_tab": "Domyślna karta",
+      "density": {
+        "label": "Gęstość listy",
+        "full": "Pełny",
+        "compact": "Kompaktowy"
+      },
+      "save_current": "Ustaw bieżący widok jako domyślny",
+      "reset_default": "Przywróć domyślny systemu",
+      "toasts": {
+        "saved": "Zapisano jako domyślny widok skrzynki",
+        "save_error": "Nie udało się zapisać widoku domyślnego",
+        "reset": "Przywrócono domyślny widok systemu",
+        "reset_error": "Nie udało się przywrócić widoku domyślnego",
+        "density_updated": "Zaktualizowano gęstość listy",
+        "density_error": "Nie udało się zaktualizować gęstości"
       }
     }
   }

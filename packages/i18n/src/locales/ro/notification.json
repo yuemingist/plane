@@ -14,7 +14,8 @@
       "mark_archive": "Arhivează",
       "mark_unarchive": "Dezarhivează",
       "mark_snooze": "Amână",
-      "mark_unsnooze": "Dezactivează amânarea"
+      "mark_unsnooze": "Dezactivează amânarea",
+      "mark_all_as_read_in_view": "Marchează tot din vizualizarea curentă ca citit (ignoră căutarea)"
     },
     "toasts": {
       "read": "Notificare marcată ca citită",
@@ -22,7 +23,8 @@
       "archived": "Notificare arhivată",
       "unarchived": "Notificare dezarhivată",
       "snoozed": "Notificare amânată",
-      "unsnoozed": "Notificare reactivată"
+      "unsnoozed": "Notificare reactivată",
+      "mark_all_read": "Toate notificările din vizualizarea curentă au fost marcate ca citite"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Actualizările pentru activitățile atribuite ție pot fi\nvăzute aici"
       },
       "mentions": {
-        "title": "Nicio activitate atribuită",
-        "description": "Actualizările pentru activitățile atribuite ție pot fi\nvăzute aici"
+        "title": "Mențiunile pentru elementele dvs. de lucru vor apărea aici",
+        "description": "Când cineva vă menționează într-un element de lucru sau comentariu, va apărea aici."
+      },
+      "search": {
+        "title": "Nicio notificare potrivită",
+        "description": "Încercați să ajustați căutarea sau să ștergeți filtrele active.",
+        "clear_action": "Șterge căutarea și filtrele"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Selectați data",
         "select_time": "Selectați ora",
         "no_available_time": "Nicio oră disponibilă pentru această dată"
+      }
+    },
+    "search": {
+      "label": "Căutare notificări",
+      "placeholder": "Căutare notificări...",
+      "clear": "Șterge căutarea"
+    },
+    "order_by": {
+      "label": "Sortează după",
+      "newest_first": "Cele mai noi",
+      "oldest_first": "Cele mai vechi",
+      "recently_updated": "Actualizate recent",
+      "unread_first": "Necitite primele"
+    },
+    "default_view": {
+      "label": "Vizualizare implicită",
+      "menu_title": "Selectați vizualizarea implicită",
+      "default_tab": "Filă implicită",
+      "density": {
+        "label": "Densitate listă",
+        "full": "Complet",
+        "compact": "Compact"
+      },
+      "save_current": "Setează vizualizarea curentă ca implicită",
+      "reset_default": "Restaurează valorile implicite",
+      "toasts": {
+        "saved": "Salvat ca vizualizare implicită",
+        "save_error": "Nu s-a putut salva vizualizarea implicită",
+        "reset": "Vizualizarea implicită a fost restaurată",
+        "reset_error": "Nu s-a putut restaura vizualizarea implicită",
+        "density_updated": "Densitatea listei a fost actualizată",
+        "density_error": "Nu s-a putut actualiza densitatea"
       }
     }
   }

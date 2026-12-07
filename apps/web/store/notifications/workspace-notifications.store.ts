@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { orderBy, isEmpty, update, set } from "lodash-es";
+import { isEmpty, update, set } from "lodash-es";
 import { action, makeObservable, observable, runInAction } from "mobx";
 import { computedFn } from "mobx-utils";
 // plane imports
@@ -12,25 +12,32 @@ import type { TNotificationTab } from "@plane/constants";
 import {
   ENotificationTab,
   ENotificationLoader,
+  ENotificationOrderBy,
   ENotificationQueryParamType,
   ENotificationEntityFilter,
 } from "@plane/constants";
 import type {
   TNotification,
   TNotificationFilter,
+  TNotificationInboxDefaultView,
+  TNotificationInboxOrderBy,
   TNotificationLite,
   TNotificationPaginatedInfo,
   TNotificationPaginatedInfoQueryParams,
   TUnreadNotificationsCount,
 } from "@plane/types";
-// helpers
-import { convertToEpoch } from "@plane/utils";
 // services
 import workspaceNotificationService from "@/services/workspace-notification.service";
 // store
 import type { INotification } from "@/store/notifications/notification";
 import { Notification } from "@/store/notifications/notification";
 import type { CoreRootStore } from "@/store/root.store";
+import {
+  createDefaultInboxFilters,
+  isAbortError,
+  normalizeInboxFilters,
+  resolveInitialInboxView,
+} from "./inbox-view.utils";
 
 type TNotificationLoader = ENotificationLoader | undefined;
 type TNotificationQueryParamType = ENotificationQueryParamType;
@@ -40,11 +47,17 @@ export interface IWorkspaceNotificationStore {
   loader: TNotificationLoader;
   unreadNotificationsCount: TUnreadNotificationsCount;
   notifications: Record<string, INotification>; // notification_id -> notification
+  orderedNotificationIds: string[];
   currentNotificationTab: TNotificationTab;
   currentSelectedNotificationId: string | undefined;
   paginationInfo: Omit<TNotificationPaginatedInfo, "results"> | undefined;
   filters: TNotificationFilter;
-  // computed
+  orderBy: TNotificationInboxOrderBy;
+  searchQuery: string;
+  isSearchInputOpen: boolean;
+  defaultView: TNotificationInboxDefaultView | undefined;
+  isSavingDefaultView: boolean;
+  activeWorkspaceSlug: string | undefined;
   // computed functions
   notificationIdsByWorkspaceId: (workspaceId: string) => string[] | undefined;
   notificationLiteByNotificationId: (notificationId: string | undefined) => TNotificationLite;
@@ -53,8 +66,18 @@ export interface IWorkspaceNotificationStore {
   updateFilters: <T extends keyof TNotificationFilter>(key: T, value: TNotificationFilter[T]) => void;
   updateBulkFilters: (filters: Partial<TNotificationFilter>) => void;
   // actions
+  cancelPendingRequests: () => void;
+  resetForWorkspace: (workspaceSlug?: string) => void;
+  initializeWorkspaceInbox: (
+    workspaceSlug: string,
+    urlSearchParams?: URLSearchParams | null
+  ) => Promise<TNotificationPaginatedInfo | undefined>;
   setCurrentNotificationTab: (tab: TNotificationTab) => void;
   setCurrentSelectedNotificationId: (notificationId: string | undefined) => void;
+  setOrderBy: (orderBy: TNotificationInboxOrderBy) => void;
+  setSearchQuery: (searchQuery: string) => void;
+  setSearchInputOpen: (isOpen: boolean) => void;
+  clearSearchAndFilters: () => void;
   setUnreadNotificationsCount: (type: "increment" | "decrement", newCount?: number) => void;
   getUnreadNotificationsCount: (workspaceSlug: string) => Promise<TUnreadNotificationsCount | undefined>;
   getNotifications: (
@@ -62,7 +85,13 @@ export interface IWorkspaceNotificationStore {
     loader?: TNotificationLoader,
     queryCursorType?: TNotificationQueryParamType
   ) => Promise<TNotificationPaginatedInfo | undefined>;
-  markAllNotificationsAsRead: (workspaceId: string) => Promise<void>;
+  markAllNotificationsAsRead: (workspaceSlug: string) => Promise<void>;
+  setDefaultTabPreference: (
+    workspaceSlug: string,
+    tab: TNotificationTab
+  ) => Promise<TNotificationInboxDefaultView | undefined>;
+  saveCurrentAsDefaultView: (workspaceSlug: string) => Promise<TNotificationInboxDefaultView | undefined>;
+  resetDefaultView: (workspaceSlug: string) => Promise<TNotificationInboxDefaultView | undefined>;
 }
 
 export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
@@ -75,20 +104,22 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     mention_unread_notifications_count: 0,
   };
   notifications: Record<string, INotification> = {};
+  orderedNotificationIds: string[] = [];
   currentNotificationTab: TNotificationTab = ENotificationTab.ALL;
   currentSelectedNotificationId: string | undefined = undefined;
   paginationInfo: Omit<TNotificationPaginatedInfo, "results"> | undefined = undefined;
-  filters: TNotificationFilter = {
-    type: {
-      assigned: false,
-      created: false,
-      subscribed: false,
-    },
-    entity: ENotificationEntityFilter.ALL,
-    snoozed: false,
-    archived: false,
-    read: false,
-  };
+  filters: TNotificationFilter = createDefaultInboxFilters();
+  orderBy: TNotificationInboxOrderBy = ENotificationOrderBy.NEWEST_FIRST;
+  searchQuery = "";
+  isSearchInputOpen = false;
+  defaultView: TNotificationInboxDefaultView | undefined = undefined;
+  isSavingDefaultView = false;
+  activeWorkspaceSlug: string | undefined = undefined;
+
+  private activeListAbortController: AbortController | null = null;
+  private activeDefaultViewAbortController: AbortController | null = null;
+  private latestRequestSeq = 0;
+  private latestInitSeq = 0;
 
   constructor(protected store: CoreRootStore) {
     makeObservable(this, {
@@ -96,14 +127,27 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       loader: observable.ref,
       unreadNotificationsCount: observable,
       notifications: observable,
+      orderedNotificationIds: observable.ref,
       currentNotificationTab: observable.ref,
       currentSelectedNotificationId: observable,
       paginationInfo: observable,
       filters: observable,
-      // computed
+      orderBy: observable.ref,
+      searchQuery: observable.ref,
+      isSearchInputOpen: observable.ref,
+      defaultView: observable,
+      isSavingDefaultView: observable.ref,
+      activeWorkspaceSlug: observable.ref,
       // helper actions
+      cancelPendingRequests: action,
+      resetForWorkspace: action,
+      initializeWorkspaceInbox: action,
       setCurrentNotificationTab: action,
       setCurrentSelectedNotificationId: action,
+      setOrderBy: action,
+      setSearchQuery: action,
+      setSearchInputOpen: action,
+      clearSearchAndFilters: action,
       setUnreadNotificationsCount: action,
       mutateNotifications: action,
       updateFilters: action,
@@ -112,24 +156,27 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       getUnreadNotificationsCount: action,
       getNotifications: action,
       markAllNotificationsAsRead: action,
+      setDefaultTabPreference: action,
+      saveCurrentAsDefaultView: action,
+      resetDefaultView: action,
     });
   }
 
-  // computed
-
   // computed functions
   /**
-   * @description get notification ids by workspace id
+   * @description get notification ids by workspace id, preserving server order
    * @param { string } workspaceId
    */
   notificationIdsByWorkspaceId = computedFn((workspaceId: string) => {
     if (!workspaceId || isEmpty(this.notifications)) return undefined;
-    const workspaceNotifications = orderBy(
-      Object.values(this.notifications || []),
-      (n) => convertToEpoch(n.created_at),
-      ["desc"]
-    );
-    const workspaceNotificationIds = workspaceNotifications
+
+    const orderedNotifications = this.orderedNotificationIds
+      .map((id) => this.notifications[id])
+      .filter((n): n is INotification => Boolean(n));
+
+    const sourceList = orderedNotifications.length > 0 ? orderedNotifications : Object.values(this.notifications || []);
+
+    return sourceList
       .filter((n) => n.workspace === workspaceId)
       .filter((n) => (this.filters.entity === ENotificationEntityFilter.PAGE ? n.entity_name === "page" : true))
       .filter((n) =>
@@ -139,26 +186,13 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       )
       .filter((n) => {
         if (!this.filters.archived && !this.filters.snoozed) {
-          if (n.archived_at) {
-            return false;
-          } else if (n.snoozed_till) {
-            return false;
-          } else {
-            return true;
-          }
-        } else {
-          if (this.filters.snoozed) {
-            return Boolean(n.snoozed_till);
-          } else if (this.filters.archived) {
-            return Boolean(n.archived_at);
-          } else {
-            return true;
-          }
+          return !n.archived_at && !n.snoozed_till;
         }
+        if (this.filters.snoozed) return Boolean(n.snoozed_till);
+        if (this.filters.archived) return Boolean(n.archived_at);
+        return true;
       })
-      // .filter((n) => (this.filters.read ? (n.read_at ? true : false) : n.read_at ? false : true))
       .map((n) => n.id);
-    return workspaceNotificationIds;
   });
 
   /**
@@ -200,18 +234,21 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
             ? this.paginationInfo?.next_cursor
             : `${this.paginatedCount}:${0}:0`;
 
+    const trimmedSearch = this.searchQuery.trim();
     const queryParams: TNotificationPaginatedInfoQueryParams = {
       type: queryParamsType,
       entity: this.filters.entity === ENotificationEntityFilter.PAGE ? "page" : undefined,
       snoozed: this.filters.snoozed || false,
       archived: this.filters.archived || false,
-      read: undefined,
+      read: this.filters.read === true ? false : undefined,
+      order_by: this.orderBy,
       per_page: this.paginatedCount,
       cursor: queryCursorNext,
     };
 
-    // NOTE: This validation is required to show all the read and unread notifications in a single place it may change in future.
-    queryParams.read = this.filters.read === true ? false : undefined;
+    if (trimmedSearch) {
+      queryParams.search = trimmedSearch;
+    }
 
     if (this.currentNotificationTab === ENotificationTab.MENTIONS) queryParams.mentioned = true;
 
@@ -219,6 +256,93 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   };
 
   // helper actions
+  cancelPendingRequests = (): void => {
+    if (this.activeListAbortController) {
+      this.activeListAbortController.abort();
+      this.activeListAbortController = null;
+    }
+    if (this.activeDefaultViewAbortController) {
+      this.activeDefaultViewAbortController.abort();
+      this.activeDefaultViewAbortController = null;
+    }
+    this.latestRequestSeq += 1;
+    this.latestInitSeq += 1;
+  };
+
+  resetForWorkspace = (workspaceSlug?: string): void => {
+    this.cancelPendingRequests();
+    this.activeWorkspaceSlug = workspaceSlug;
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    this.paginationInfo = undefined;
+    this.currentSelectedNotificationId = undefined;
+    this.defaultView = undefined;
+    this.searchQuery = "";
+    this.isSearchInputOpen = false;
+    this.filters = createDefaultInboxFilters();
+    this.currentNotificationTab = ENotificationTab.ALL;
+    this.orderBy = ENotificationOrderBy.NEWEST_FIRST;
+    this.loader = undefined;
+  };
+
+  initializeWorkspaceInbox = async (
+    workspaceSlug: string,
+    urlSearchParams?: URLSearchParams | null
+  ): Promise<TNotificationPaginatedInfo | undefined> => {
+    if (!workspaceSlug) return undefined;
+
+    if (this.activeWorkspaceSlug !== workspaceSlug) {
+      this.resetForWorkspace(workspaceSlug);
+    } else {
+      this.cancelPendingRequests();
+    }
+
+    const initSeq = ++this.latestInitSeq;
+    const defaultViewController = new AbortController();
+    this.activeDefaultViewAbortController = defaultViewController;
+    this.loader = ENotificationLoader.INIT_LOADER;
+
+    let savedDefaultView: TNotificationInboxDefaultView | undefined;
+    try {
+      savedDefaultView = await workspaceNotificationService.fetchDefaultView(
+        workspaceSlug,
+        defaultViewController.signal
+      );
+    } catch (error) {
+      if (isAbortError(error) || defaultViewController.signal.aborted) {
+        return undefined;
+      }
+      // Degrade safely to system defaults if preference fetch fails
+      savedDefaultView = undefined;
+    } finally {
+      if (this.activeDefaultViewAbortController === defaultViewController) {
+        this.activeDefaultViewAbortController = null;
+      }
+    }
+
+    if (initSeq !== this.latestInitSeq || this.activeWorkspaceSlug !== workspaceSlug) {
+      return undefined;
+    }
+
+    const resolved = resolveInitialInboxView({
+      urlSearchParams,
+      savedDefaultView,
+    });
+
+    runInAction(() => {
+      this.defaultView = savedDefaultView;
+      this.currentNotificationTab = resolved.tab;
+      this.filters = resolved.filters;
+      this.orderBy = resolved.orderBy;
+      this.searchQuery = resolved.searchQuery;
+      this.isSearchInputOpen = resolved.searchQuery.length > 0;
+      this.notifications = {};
+      this.orderedNotificationIds = [];
+    });
+
+    return this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+  };
+
   /**
    * @description mutate and validate current existing and new notifications
    * @param { TNotification[] } notifications
@@ -234,6 +358,10 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     });
   };
 
+  private resolveWorkspaceSlug(): string | undefined {
+    return this.activeWorkspaceSlug || this.store.router.workspaceSlug;
+  }
+
   /**
    * @description update filters
    * @param { T extends keyof TNotificationFilter } key
@@ -241,11 +369,12 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
    */
   updateFilters = <T extends keyof TNotificationFilter>(key: T, value: TNotificationFilter[T]) => {
     set(this.filters, key, value);
-    const { workspaceSlug } = this.store.router;
+    const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    set(this, "notifications", {});
-    this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
   /**
@@ -257,11 +386,12 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       set(this.filters, key, value);
     });
 
-    const { workspaceSlug } = this.store.router;
+    const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    set(this, "notifications", {});
-    this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
   // actions
@@ -272,11 +402,12 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   setCurrentNotificationTab = (tab: TNotificationTab): void => {
     set(this, "currentNotificationTab", tab);
 
-    const { workspaceSlug } = this.store.router;
+    const workspaceSlug = this.resolveWorkspaceSlug();
     if (!workspaceSlug) return;
 
-    set(this, "notifications", {});
-    this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
   /**
@@ -286,6 +417,48 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
    */
   setCurrentSelectedNotificationId = (notificationId: string | undefined): void => {
     set(this, "currentSelectedNotificationId", notificationId);
+  };
+
+  setOrderBy = (orderBy: TNotificationInboxOrderBy): void => {
+    if (this.orderBy === orderBy) return;
+    this.orderBy = orderBy;
+
+    const workspaceSlug = this.resolveWorkspaceSlug();
+    if (!workspaceSlug) return;
+
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+  };
+
+  setSearchQuery = (searchQuery: string): void => {
+    const normalized = searchQuery;
+    if (this.searchQuery === normalized) return;
+    this.searchQuery = normalized;
+
+    const workspaceSlug = this.resolveWorkspaceSlug();
+    if (!workspaceSlug) return;
+
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+  };
+
+  setSearchInputOpen = (isOpen: boolean): void => {
+    this.isSearchInputOpen = isOpen;
+  };
+
+  clearSearchAndFilters = (): void => {
+    this.searchQuery = "";
+    this.isSearchInputOpen = false;
+    this.filters = createDefaultInboxFilters();
+
+    const workspaceSlug = this.resolveWorkspaceSlug();
+    if (!workspaceSlug) return;
+
+    this.notifications = {};
+    this.orderedNotificationIds = [];
+    void this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
   };
 
   /**
@@ -319,18 +492,27 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   /**
    * @description get unread notifications count
    * @param { string } workspaceSlug,
-   * @param { TNotificationQueryParamType } queryCursorType,
-   * @returns { number | undefined }
+   * @returns { Promise<TUnreadNotificationsCount | undefined> }
    */
-  getUnreadNotificationsCount = async (workspaceSlug: string): Promise<TUnreadNotificationsCount | undefined> => {
+  getUnreadNotificationsCount = async (
+    workspaceSlug: string,
+    signal?: AbortSignal
+  ): Promise<TUnreadNotificationsCount | undefined> => {
     try {
-      const unreadNotificationCount = await workspaceNotificationService.fetchUnreadNotificationsCount(workspaceSlug);
-      if (unreadNotificationCount)
+      const unreadNotificationCount = await workspaceNotificationService.fetchUnreadNotificationsCount(
+        workspaceSlug,
+        signal
+      );
+      if (unreadNotificationCount && !signal?.aborted) {
         runInAction(() => {
           set(this, "unreadNotificationsCount", unreadNotificationCount);
         });
+      }
       return unreadNotificationCount || undefined;
     } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        return undefined;
+      }
       console.error("WorkspaceNotificationStore -> getUnreadNotificationsCount -> error", error);
       throw error;
     }
@@ -340,38 +522,87 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
    * @description get all workspace notification
    * @param { string } workspaceSlug,
    * @param { TNotificationLoader } loader,
-   * @returns { TNotification | undefined }
+   * @returns { Promise<TNotificationPaginatedInfo | undefined> }
    */
   getNotifications = async (
     workspaceSlug: string,
     loader: TNotificationLoader = ENotificationLoader.INIT_LOADER,
     queryParamType: TNotificationQueryParamType = ENotificationQueryParamType.INIT
   ): Promise<TNotificationPaginatedInfo | undefined> => {
+    if (queryParamType !== ENotificationQueryParamType.NEXT && this.activeListAbortController) {
+      this.activeListAbortController.abort();
+    }
+
+    const controller = new AbortController();
+    this.activeListAbortController = controller;
+    const requestSeq = ++this.latestRequestSeq;
+
+    if (this.activeWorkspaceSlug === undefined) {
+      this.activeWorkspaceSlug = workspaceSlug;
+    }
+
     this.loader = loader;
     try {
       const queryParams = this.generateNotificationQueryParams(queryParamType);
-      await this.getUnreadNotificationsCount(workspaceSlug);
-      const notificationResponse = await workspaceNotificationService.fetchNotifications(workspaceSlug, queryParams);
+      const [unreadCount, notificationResponse] = await Promise.all([
+        this.getUnreadNotificationsCount(workspaceSlug, controller.signal),
+        workspaceNotificationService.fetchNotifications(workspaceSlug, queryParams, controller.signal),
+      ]);
+
+      void unreadCount;
+      if (
+        requestSeq !== this.latestRequestSeq ||
+        controller.signal.aborted ||
+        (this.activeWorkspaceSlug && this.activeWorkspaceSlug !== workspaceSlug)
+      ) {
+        return undefined;
+      }
+
       if (notificationResponse) {
         const { results, ...paginationInfo } = notificationResponse;
         runInAction(() => {
-          if (results) {
-            this.mutateNotifications(results);
+          const nextResults = results || [];
+          if (queryParamType !== ENotificationQueryParamType.NEXT) {
+            this.notifications = {};
+            this.orderedNotificationIds = [];
+          }
+          if (nextResults.length > 0) {
+            this.mutateNotifications(nextResults);
+            const incomingIds = nextResults.map((item) => item.id).filter(Boolean);
+            if (queryParamType === ENotificationQueryParamType.NEXT) {
+              const existing = new Set(this.orderedNotificationIds);
+              this.orderedNotificationIds = [
+                ...this.orderedNotificationIds,
+                ...incomingIds.filter((id) => !existing.has(id)),
+              ];
+            } else {
+              this.orderedNotificationIds = incomingIds;
+            }
           }
           set(this, "paginationInfo", paginationInfo);
         });
       }
       return notificationResponse;
     } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) {
+        return undefined;
+      }
       console.error("WorkspaceNotificationStore -> getNotifications -> error", error);
       throw error;
     } finally {
-      runInAction(() => (this.loader = undefined));
+      if (this.activeListAbortController === controller) {
+        this.activeListAbortController = null;
+      }
+      if (requestSeq === this.latestRequestSeq) {
+        runInAction(() => {
+          this.loader = undefined;
+        });
+      }
     }
   };
 
   /**
-   * @description mark all notifications as read
+   * @description mark all notifications as read (scoped to active tab and filters, excluding search keyword)
    * @param { string } workspaceSlug,
    * @returns { void }
    */
@@ -379,11 +610,13 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     try {
       this.loader = ENotificationLoader.MARK_ALL_AS_READY;
       const queryParams = this.generateNotificationQueryParams(ENotificationQueryParamType.INIT);
-      const params = {
+      const params: TNotificationPaginatedInfoQueryParams = {
         type: queryParams.type,
+        entity: queryParams.entity,
         snoozed: queryParams.snoozed,
         archived: queryParams.archived,
         read: queryParams.read,
+        mentioned: this.currentNotificationTab === ENotificationTab.MENTIONS,
       };
       await workspaceNotificationService.markAllNotificationsAsRead(workspaceSlug, params);
       runInAction(() => {
@@ -394,17 +627,98 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
             : "mention_unread_notifications_count",
           () => 0
         );
-        Object.values(this.notifications).forEach((notification) =>
-          notification.mutateNotification({
-            read_at: new Date().toUTCString(),
-          })
-        );
+        const nowIso = new Date().toISOString();
+        Object.values(this.notifications).forEach((notification) => {
+          const matchesTab =
+            this.currentNotificationTab === ENotificationTab.MENTIONS
+              ? Boolean(notification.is_mentioned_notification)
+              : !notification.is_mentioned_notification;
+          if (matchesTab && notification.read_at === null) {
+            notification.mutateNotification({ read_at: nowIso });
+          }
+        });
       });
+      await this.getUnreadNotificationsCount(workspaceSlug);
+      if (this.filters.read || this.orderBy === ENotificationOrderBy.UNREAD_FIRST) {
+        await this.getNotifications(
+          workspaceSlug,
+          ENotificationLoader.MUTATION_LOADER,
+          ENotificationQueryParamType.CURRENT
+        );
+      }
     } catch (error) {
       console.error("WorkspaceNotificationStore -> markAllNotificationsAsRead -> error", error);
       throw error;
     } finally {
-      runInAction(() => (this.loader = undefined));
+      runInAction(() => {
+        if (this.loader === ENotificationLoader.MARK_ALL_AS_READY) {
+          this.loader = undefined;
+        }
+      });
+    }
+  };
+
+  setDefaultTabPreference = async (
+    workspaceSlug: string,
+    tab: TNotificationTab
+  ): Promise<TNotificationInboxDefaultView | undefined> => {
+    this.isSavingDefaultView = true;
+    try {
+      const updated = await workspaceNotificationService.updateDefaultView(workspaceSlug, {
+        default_tab: tab,
+      });
+      if (updated) {
+        runInAction(() => {
+          this.defaultView = updated;
+        });
+      }
+      return updated;
+    } finally {
+      runInAction(() => {
+        this.isSavingDefaultView = false;
+      });
+    }
+  };
+
+  saveCurrentAsDefaultView = async (workspaceSlug: string): Promise<TNotificationInboxDefaultView | undefined> => {
+    this.isSavingDefaultView = true;
+    try {
+      const updated = await workspaceNotificationService.updateDefaultView(workspaceSlug, {
+        default_tab: this.currentNotificationTab,
+        default_filters: normalizeInboxFilters(this.filters),
+        default_order_by: this.orderBy,
+      });
+      if (updated) {
+        runInAction(() => {
+          this.defaultView = updated;
+        });
+      }
+      return updated;
+    } finally {
+      runInAction(() => {
+        this.isSavingDefaultView = false;
+      });
+    }
+  };
+
+  resetDefaultView = async (workspaceSlug: string): Promise<TNotificationInboxDefaultView | undefined> => {
+    this.isSavingDefaultView = true;
+    try {
+      const reset = await workspaceNotificationService.resetDefaultView(workspaceSlug);
+      runInAction(() => {
+        this.defaultView = reset;
+        this.currentNotificationTab = ENotificationTab.ALL;
+        this.filters = createDefaultInboxFilters();
+        this.orderBy = ENotificationOrderBy.NEWEST_FIRST;
+        this.notifications = {};
+        this.orderedNotificationIds = [];
+      });
+      await this.getNotifications(workspaceSlug, ENotificationLoader.INIT_LOADER, ENotificationQueryParamType.INIT);
+      return reset;
+    } finally {
+      runInAction(() => {
+        this.isSavingDefaultView = false;
+      });
     }
   };
 }

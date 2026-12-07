@@ -14,7 +14,8 @@
       "mark_archive": "Arşivle",
       "mark_unarchive": "Arşivden çıkar",
       "mark_snooze": "Ertelenmiş",
-      "mark_unsnooze": "Ertelenmemiş"
+      "mark_unsnooze": "Ertelenmemiş",
+      "mark_all_as_read_in_view": "Geçerli görünümdeki tümünü okundu işaretle (aramayı yoksayar)"
     },
     "toasts": {
       "read": "Bildirim okundu olarak işaretlendi",
@@ -22,7 +23,8 @@
       "archived": "Bildirim arşivlendi",
       "unarchived": "Bildirim arşivden çıkarıldı",
       "snoozed": "Bildirim ertelendi",
-      "unsnoozed": "Bildirim ertelenmedi"
+      "unsnoozed": "Bildirim ertelenmedi",
+      "mark_all_read": "Geçerli görünümdeki tüm bildirimler okundu olarak işaretlendi"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Size atanan iş öğelerinin güncellemelerini\n burada görebilirsiniz"
       },
       "mentions": {
-        "title": "Atanan iş öğesi yok",
-        "description": "Size atanan iş öğelerinin güncellemelerini\n burada görebilirsiniz"
+        "title": "İş öğeleriniz için bahsetmeler burada görünecek",
+        "description": "Biri sizden bir iş öğesinde veya yorumda bahsettiğinde burada görünür."
+      },
+      "search": {
+        "title": "Eşleşen bildirim yok",
+        "description": "Aramanızı değiştirmeyi veya etkin filtreleri temizlemeyi deneyin.",
+        "clear_action": "Aramayı ve filtreleri temizle"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Tarih seçin",
         "select_time": "Saat seçin",
         "no_available_time": "Bu tarih için uygun saat yok"
+      }
+    },
+    "search": {
+      "label": "Bildirimlerde ara",
+      "placeholder": "Bildirimlerde ara...",
+      "clear": "Aramayı temizle"
+    },
+    "order_by": {
+      "label": "Sırala",
+      "newest_first": "En yeni",
+      "oldest_first": "En eski",
+      "recently_updated": "Son güncellenen",
+      "unread_first": "Önce okunmayanlar"
+    },
+    "default_view": {
+      "label": "Varsayılan görünüm",
+      "menu_title": "Varsayılan görünümü seçin",
+      "default_tab": "Varsayılan sekme",
+      "density": {
+        "label": "Liste yoğunluğu",
+        "full": "Tam",
+        "compact": "Kompakt"
+      },
+      "save_current": "Geçerli görünümü varsayılan yap",
+      "reset_default": "Sistem varsayılanına dön",
+      "toasts": {
+        "saved": "Varsayılan gelen kutusu görünümü kaydedildi",
+        "save_error": "Varsayılan görünüm kaydedilemedi",
+        "reset": "Sistem varsayılan görünümü geri yüklendi",
+        "reset_error": "Varsayılan görünüm geri yüklenemedi",
+        "density_updated": "Liste yoğunluğu güncellendi",
+        "density_error": "Liste yoğunluğu güncellenemedi"
       }
     }
   }

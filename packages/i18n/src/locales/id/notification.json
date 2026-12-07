@@ -14,7 +14,8 @@
       "mark_archive": "Arsipkan",
       "mark_unarchive": "Hapus arsip",
       "mark_snooze": "Tunda",
-      "mark_unsnooze": "Hapus tunda"
+      "mark_unsnooze": "Hapus tunda",
+      "mark_all_as_read_in_view": "Tandai semua di tampilan saat ini sudah dibaca (abaikan pencarian)"
     },
     "toasts": {
       "read": "Notifikasi ditandai sebagai dibaca",
@@ -22,7 +23,8 @@
       "archived": "Notifikasi ditandai sebagai diarsipkan",
       "unarchived": "Notifikasi ditandai sebagai dihapus arsip",
       "snoozed": "Notifikasi ditunda",
-      "unsnoozed": "Notifikasi dihapus tunda"
+      "unsnoozed": "Notifikasi dihapus tunda",
+      "mark_all_read": "Semua notifikasi di tampilan saat ini ditandai sudah dibaca"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Pembaruan untuk item kerja yang ditugaskan kepada Anda dapat dilihat di sini"
       },
       "mentions": {
-        "title": "Tidak ada item kerja yang ditugaskan",
-        "description": "Pembaruan untuk item kerja yang ditugaskan kepada Anda dapat dilihat di sini"
+        "title": "Penyebutan untuk item kerja Anda akan muncul di sini",
+        "description": "Saat seseorang menyebut Anda di item kerja atau komentar, itu akan muncul di sini."
+      },
+      "search": {
+        "title": "Tidak ada notifikasi yang cocok",
+        "description": "Coba ubah kata kunci pencarian atau hapus filter aktif.",
+        "clear_action": "Hapus pencarian dan filter"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Pilih tanggal",
         "select_time": "Pilih waktu",
         "no_available_time": "Tidak ada waktu yang tersedia untuk tanggal ini"
+      }
+    },
+    "search": {
+      "label": "Cari notifikasi",
+      "placeholder": "Cari notifikasi...",
+      "clear": "Hapus pencarian"
+    },
+    "order_by": {
+      "label": "Urutkan",
+      "newest_first": "Terbaru dahulu",
+      "oldest_first": "Terlama dahulu",
+      "recently_updated": "Baru diperbarui",
+      "unread_first": "Belum dibaca dahulu"
+    },
+    "default_view": {
+      "label": "Tampilan default",
+      "menu_title": "Pilih tampilan default",
+      "default_tab": "Tab default",
+      "density": {
+        "label": "Kepadatan daftar",
+        "full": "Penuh",
+        "compact": "Ringkas"
+      },
+      "save_current": "Jadikan tampilan saat ini default",
+      "reset_default": "Pulihkan default sistem",
+      "toasts": {
+        "saved": "Disimpan sebagai tampilan kotak masuk default",
+        "save_error": "Gagal menyimpan tampilan default",
+        "reset": "Tampilan default sistem dipulihkan",
+        "reset_error": "Gagal memulihkan tampilan default",
+        "density_updated": "Kepadatan daftar diperbarui",
+        "density_error": "Gagal memperbarui kepadatan daftar"
       }
     }
   }

@@ -6,12 +6,14 @@
 
 import { observer } from "mobx-react";
 // plane imports
-import { ENotificationLoader, ENotificationQueryParamType } from "@plane/constants";
+import type { TNotificationViewMode } from "@plane/constants";
+import { ENotificationLoader, ENotificationQueryParamType, ENotificationViewMode } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 // components
 import { NotificationItem } from "@/components/workspace-notifications/sidebar/notification-card/item";
 // hooks
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
+import { useUserProfile } from "@/hooks/store/user";
 
 type TNotificationCardListRoot = {
   workspaceSlug: string;
@@ -22,8 +24,13 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
   const { workspaceSlug, workspaceId } = props;
   // hooks
   const { loader, paginationInfo, getNotifications, notificationIdsByWorkspaceId } = useWorkspaceNotifications();
+  const { data: userProfile } = useUserProfile();
   const notificationIds = notificationIdsByWorkspaceId(workspaceId);
   const { t } = useTranslation();
+  const viewMode: TNotificationViewMode =
+    userProfile?.notification_view_mode === ENotificationViewMode.COMPACT
+      ? ENotificationViewMode.COMPACT
+      : ENotificationViewMode.FULL;
 
   const getNextNotifications = async () => {
     try {
@@ -37,7 +44,12 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
   return (
     <>
       {notificationIds.map((notificationId: string) => (
-        <NotificationItem key={notificationId} workspaceSlug={workspaceSlug} notificationId={notificationId} />
+        <NotificationItem
+          key={notificationId}
+          workspaceSlug={workspaceSlug}
+          notificationId={notificationId}
+          viewMode={viewMode}
+        />
       ))}
 
       {/* fetch next page notifications */}

@@ -14,7 +14,8 @@
       "mark_archive": "Archivar",
       "mark_unarchive": "Desarchivar",
       "mark_snooze": "Posponer",
-      "mark_unsnooze": "Quitar posposición"
+      "mark_unsnooze": "Quitar posposición",
+      "mark_all_as_read_in_view": "Marcar todo en la vista actual como leído (ignora la búsqueda)"
     },
     "toasts": {
       "read": "Notificación marcada como leída",
@@ -22,7 +23,8 @@
       "archived": "Notificación marcada como archivada",
       "unarchived": "Notificación marcada como no archivada",
       "snoozed": "Notificación pospuesta",
-      "unsnoozed": "Notificación posposición cancelada"
+      "unsnoozed": "Notificación posposición cancelada",
+      "mark_all_read": "Todas las notificaciones de la vista actual marcadas como leídas"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Las actualizaciones de elementos de trabajo asignados a ti se pueden\n ver aquí"
       },
       "mentions": {
-        "title": "No hay elementos de trabajo asignados",
-        "description": "Las actualizaciones de elementos de trabajo asignados a ti se pueden\n ver aquí"
+        "title": "Las menciones a tus elementos de trabajo aparecerán aquí",
+        "description": "Cuando alguien te mencione en un elemento de trabajo o comentario, aparecerá aquí."
+      },
+      "search": {
+        "title": "No hay notificaciones coincidentes",
+        "description": "Prueba a ajustar tu búsqueda o borrar los filtros activos.",
+        "clear_action": "Borrar búsqueda y filtros"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Seleccionar fecha",
         "select_time": "Seleccionar hora",
         "no_available_time": "No hay horas disponibles para esta fecha"
+      }
+    },
+    "search": {
+      "label": "Buscar notificaciones",
+      "placeholder": "Buscar notificaciones...",
+      "clear": "Borrar búsqueda"
+    },
+    "order_by": {
+      "label": "Ordenar por",
+      "newest_first": "Más recientes primero",
+      "oldest_first": "Más antiguos primero",
+      "recently_updated": "Actualizados recientemente",
+      "unread_first": "No leídos primero"
+    },
+    "default_view": {
+      "label": "Vista predeterminada",
+      "menu_title": "Seleccionar vista predeterminada",
+      "default_tab": "Pestaña predeterminada",
+      "density": {
+        "label": "Densidad de lista",
+        "full": "Completa",
+        "compact": "Compacta"
+      },
+      "save_current": "Establecer vista actual como predeterminada",
+      "reset_default": "Restaurar valores predeterminados",
+      "toasts": {
+        "saved": "Guardado como vista predeterminada",
+        "save_error": "No se pudo guardar la vista predeterminada",
+        "reset": "Vista predeterminada del sistema restaurada",
+        "reset_error": "No se pudo restaurar la vista predeterminada",
+        "density_updated": "Densidad de lista actualizada",
+        "density_error": "No se pudo actualizar la densidad de lista"
       }
     }
   }

@@ -12,13 +12,40 @@ import { EmptyStateCompact } from "@plane/blocks/empty-state";
 
 type TNotificationEmptyStateProps = {
   currentNotificationTab: ENotificationTab;
+  hasActiveSearchOrFilters?: boolean;
+  onClearSearchAndFilters?: () => void;
 };
 
 export const NotificationEmptyState = observer(function NotificationEmptyState({
   currentNotificationTab,
+  hasActiveSearchOrFilters = false,
+  onClearSearchAndFilters,
 }: TNotificationEmptyStateProps) {
   // plane imports
   const { t } = useTranslation();
+
+  if (hasActiveSearchOrFilters) {
+    return (
+      <EmptyStateCompact
+        assetKey="search"
+        assetClassName="size-24"
+        title={t("notification.empty_state.search.title")}
+        description={t("notification.empty_state.search.description")}
+        actions={
+          onClearSearchAndFilters
+            ? [
+                {
+                  label: t("notification.empty_state.search.clear_action"),
+                  onClick: onClearSearchAndFilters,
+                  variant: "secondary",
+                },
+              ]
+            : undefined
+        }
+        className="max-w-none px-5"
+      />
+    );
+  }
 
   return (
     <>

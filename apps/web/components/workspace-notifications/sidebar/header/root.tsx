@@ -12,9 +12,12 @@ import { useTranslation } from "@plane/i18n";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { ArrowLeftOutline, MarkAllReadOutline, RefreshOutline } from "@makeplane/propel/icons";
+import { setToast } from "@plane/blocks/toast";
 // hooks
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
 import { usePlatformOS } from "@/hooks/use-platform-os";
+// local imports
+import { NotificationDefaultViewMenu } from "./default-view-menu";
 
 type TNotificationSidebarHeader = {
   workspaceSlug: string;
@@ -28,7 +31,9 @@ export const NotificationSidebarHeader = observer(function NotificationSidebarHe
   const { t } = useTranslation();
   const { isMobile } = usePlatformOS();
   const navigate = useNavigate();
-  const { loader, getNotifications, markAllNotificationsAsRead } = useWorkspaceNotifications();
+  const { loader, searchQuery, getNotifications, markAllNotificationsAsRead } = useWorkspaceNotifications();
+
+  const hasActiveSearch = searchQuery.trim().length > 0;
 
   const refreshNotifications = async () => {
     if (loader) return;
@@ -44,6 +49,11 @@ export const NotificationSidebarHeader = observer(function NotificationSidebarHe
     if (loader) return;
     try {
       await markAllNotificationsAsRead(workspaceSlug);
+      setToast({
+        type: "success",
+        title: t("common.success"),
+        message: t("notification.toasts.mark_all_read"),
+      });
     } catch (error) {
       console.error(error);
     }
@@ -79,7 +89,11 @@ export const NotificationSidebarHeader = observer(function NotificationSidebarHe
           variant="ghost"
           icon={<Icon icon={MarkAllReadOutline} />}
           loading={loader === ENotificationLoader.MARK_ALL_AS_READY}
-          aria-label={t("notification.options.mark_all_as_read")}
+          aria-label={
+            hasActiveSearch
+              ? t("notification.options.mark_all_as_read_in_view")
+              : t("notification.options.mark_all_as_read")
+          }
           showTooltip={!isMobile}
           onClick={() => {
             void handleMarkAllNotificationsAsRead();
@@ -98,6 +112,9 @@ export const NotificationSidebarHeader = observer(function NotificationSidebarHe
             void refreshNotifications();
           }}
         />
+
+        {/* default view settings menu */}
+        <NotificationDefaultViewMenu workspaceSlug={workspaceSlug} />
       </div>
     </div>
   );

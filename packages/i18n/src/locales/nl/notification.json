@@ -14,7 +14,8 @@
       "mark_archive": "Archiveren",
       "mark_unarchive": "Dearchiveren",
       "mark_snooze": "Uitstellen",
-      "mark_unsnooze": "Uitstel opheffen"
+      "mark_unsnooze": "Uitstel opheffen",
+      "mark_all_as_read_in_view": "Alles in huidige weergave als gelezen markeren (negeert zoekopdracht)"
     },
     "toasts": {
       "read": "Melding gemarkeerd als gelezen",
@@ -22,7 +23,8 @@
       "archived": "Melding gemarkeerd als gearchiveerd",
       "unarchived": "Melding gemarkeerd als gedearchiveerd",
       "snoozed": "Melding uitgesteld",
-      "unsnoozed": "Uitstel van melding opgeheven"
+      "unsnoozed": "Uitstel van melding opgeheven",
+      "mark_all_read": "Alle meldingen in de huidige weergave als gelezen gemarkeerd"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Updates over je werk\nverschijnen hier"
       },
       "mentions": {
-        "title": "Geen vermeldingen",
-        "description": "Wanneer iemand je vermeldt,\nzie je dat hier"
+        "title": "Vermeldingen voor je werkitems verschijnen hier",
+        "description": "Wanneer iemand je vermeldt in een werkitem of opmerking, verschijnt dat hier."
+      },
+      "search": {
+        "title": "Geen overeenkomende meldingen",
+        "description": "Pas je zoekopdracht aan of wis actieve filters.",
+        "clear_action": "Zoekopdracht en filters wissen"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Selecteer datum",
         "select_time": "Selecteer tijd",
         "no_available_time": "Geen beschikbare tijd voor deze datum"
+      }
+    },
+    "search": {
+      "label": "Meldingen zoeken",
+      "placeholder": "Meldingen zoeken...",
+      "clear": "Zoekopdracht wissen"
+    },
+    "order_by": {
+      "label": "Sorteren op",
+      "newest_first": "Nieuwste eerst",
+      "oldest_first": "Oudste eerst",
+      "recently_updated": "Recent bijgewerkt",
+      "unread_first": "Ongelezen eerst"
+    },
+    "default_view": {
+      "label": "Standaardweergave",
+      "menu_title": "Standaardweergave kiezen",
+      "default_tab": "Standaardtabblad",
+      "density": {
+        "label": "Lijstdichtheid",
+        "full": "Volledig",
+        "compact": "Compact"
+      },
+      "save_current": "Huidige weergave als standaard instellen",
+      "reset_default": "Systeemstandaard herstellen",
+      "toasts": {
+        "saved": "Opgeslagen als standaard inboxweergave",
+        "save_error": "Kon standaardweergave niet opslaan",
+        "reset": "Systeemstandaardweergave hersteld",
+        "reset_error": "Kon standaardweergave niet herstellen",
+        "density_updated": "Lijstdichtheid bijgewerkt",
+        "density_error": "Kon lijstdichtheid niet bijwerken"
       }
     }
   }

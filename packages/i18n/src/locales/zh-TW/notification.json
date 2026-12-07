@@ -14,7 +14,8 @@
       "mark_archive": "封存",
       "mark_unarchive": "取消封存",
       "mark_snooze": "延後",
-      "mark_unsnooze": "取消延後"
+      "mark_unsnooze": "取消延後",
+      "mark_all_as_read_in_view": "將目前檢視的通知全部標記為已讀（不含搜尋字詞限制）"
     },
     "toasts": {
       "read": "通知已標記為已讀",
@@ -22,7 +23,8 @@
       "archived": "通知已標記為已封存",
       "unarchived": "通知已標記為未封存",
       "snoozed": "通知已延後",
-      "unsnoozed": "通知已取消延後"
+      "unsnoozed": "通知已取消延後",
+      "mark_all_read": "目前檢視的通知已全部標記為已讀"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "您可以在這裡看到指派給您的工作事項的更新"
       },
       "mentions": {
-        "title": "沒有指派的工作事項",
-        "description": "您可以在這裡看到指派給您的工作事項的更新"
+        "title": "您的工作項的提及將顯示在此處",
+        "description": "當有人在工作項或評論中提及您時，將顯示在此處。"
+      },
+      "search": {
+        "title": "沒有找到相符的通知",
+        "description": "請嘗試調整搜尋關鍵字或清除目前篩選條件。",
+        "clear_action": "清除搜尋與篩選"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "選擇日期",
         "select_time": "選擇時間",
         "no_available_time": "此日期沒有可用的時間"
+      }
+    },
+    "search": {
+      "label": "搜尋通知",
+      "placeholder": "搜尋通知…",
+      "clear": "清除搜尋"
+    },
+    "order_by": {
+      "label": "排序方式",
+      "newest_first": "最新優先",
+      "oldest_first": "最舊優先",
+      "recently_updated": "最近更新",
+      "unread_first": "未讀優先"
+    },
+    "default_view": {
+      "label": "預設檢視",
+      "menu_title": "選擇預設檢視",
+      "default_tab": "預設分頁",
+      "density": {
+        "label": "清單密度",
+        "full": "完整",
+        "compact": "緊湊"
+      },
+      "save_current": "將目前檢視設為預設",
+      "reset_default": "恢復系統預設",
+      "toasts": {
+        "saved": "已儲存為預設收件匣檢視",
+        "save_error": "儲存預設收件匣檢視失敗",
+        "reset": "已恢復系統預設檢視",
+        "reset_error": "恢復預設檢視失敗",
+        "density_updated": "清單密度已更新",
+        "density_error": "更新清單密度失敗"
       }
     }
   }

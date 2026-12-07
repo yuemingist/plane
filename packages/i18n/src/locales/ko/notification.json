@@ -14,7 +14,8 @@
       "mark_archive": "아카이브",
       "mark_unarchive": "아카이브 해제",
       "mark_snooze": "미루기",
-      "mark_unsnooze": "미루기 해제"
+      "mark_unsnooze": "미루기 해제",
+      "mark_all_as_read_in_view": "현재 보기의 모든 알림을 읽음으로 표시(검색 제외)"
     },
     "toasts": {
       "read": "알림이 읽음으로 표시되었습니다",
@@ -22,7 +23,8 @@
       "archived": "알림이 아카이브되었습니다",
       "unarchived": "알림이 아카이브 해제되었습니다",
       "snoozed": "알림이 미루기되었습니다",
-      "unsnoozed": "알림이 미루기 해제되었습니다"
+      "unsnoozed": "알림이 미루기 해제되었습니다",
+      "mark_all_read": "현재 보기의 모든 알림을 읽음으로 표시했습니다"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "할당된 작업 항목의 업데이트를 여기에서 확인할 수 있습니다"
       },
       "mentions": {
-        "title": "할당된 작업 항목 없음",
-        "description": "할당된 작업 항목의 업데이트를 여기에서 확인할 수 있습니다"
+        "title": "작업 항목에 대한 언급이 여기에 표시됩니다",
+        "description": "작업 항목이나 댓글에서 나를 언급하면 여기에 표시됩니다."
+      },
+      "search": {
+        "title": "일치하는 알림이 없습니다",
+        "description": "검색어를 조정하거나 활성 필터를 지워 보세요.",
+        "clear_action": "검색 및 필터 지우기"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "날짜 선택",
         "select_time": "시간 선택",
         "no_available_time": "이 날짜에 사용 가능한 시간이 없습니다"
+      }
+    },
+    "search": {
+      "label": "알림 검색",
+      "placeholder": "알림 검색...",
+      "clear": "검색 지우기"
+    },
+    "order_by": {
+      "label": "정렬 기준",
+      "newest_first": "최신순",
+      "oldest_first": "오래된순",
+      "recently_updated": "최근 업데이트순",
+      "unread_first": "읽지 않음 우선"
+    },
+    "default_view": {
+      "label": "기본 보기",
+      "menu_title": "기본 보기 선택",
+      "default_tab": "기본 탭",
+      "density": {
+        "label": "목록 밀도",
+        "full": "전체",
+        "compact": "간략히"
+      },
+      "save_current": "현재 보기를 기본값으로 설정",
+      "reset_default": "시스템 기본값 복원",
+      "toasts": {
+        "saved": "기본 받은편지함 보기로 저장되었습니다",
+        "save_error": "기본 보기를 저장하지 못했습니다",
+        "reset": "시스템 기본 보기가 복원되었습니다",
+        "reset_error": "기본 보기를 복원하지 못했습니다",
+        "density_updated": "목록 밀도가 업데이트되었습니다",
+        "density_error": "목록 밀도를 업데이트하지 못했습니다"
       }
     }
   }

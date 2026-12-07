@@ -6,6 +6,8 @@ from django.urls import path
 
 
 from plane.app.views import (
+    NotificationInboxPreferenceEndpoint,
+    NotificationInboxPreferenceResetEndpoint,
     NotificationViewSet,
     UnreadNotificationEndpoint,
     MarkAllReadNotificationViewSet,
@@ -43,6 +45,16 @@ urlpatterns = [
         "workspaces/<str:slug>/users/notifications/mark-all-read/",
         MarkAllReadNotificationViewSet.as_view({"post": "create"}),
         name="mark-all-read-notifications",
+    ),
+    path(
+        "workspaces/<str:slug>/users/notifications/default-view/",
+        NotificationInboxPreferenceEndpoint.as_view(),
+        name="notifications-default-view",
+    ),
+    path(
+        "workspaces/<str:slug>/users/notifications/default-view/reset/",
+        NotificationInboxPreferenceResetEndpoint.as_view(),
+        name="notifications-default-view-reset",
     ),
     path(
         "users/me/notification-preferences/",

@@ -73,6 +73,7 @@ VIEW_ORDER_BY_ALLOWLIST = frozenset({
 NOTIFICATION_ORDER_BY_ALLOWLIST = frozenset({
     "created_at",
     "updated_at",
+    "unread",
 })
 
 # Page list queryset.

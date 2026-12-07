@@ -1,0 +1,531 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// locales
+import enNotification from "../../../../packages/i18n/src/locales/en/notification.json";
+import enEmptyState from "../../../../packages/i18n/src/locales/en/empty-state.json";
+import zhNotification from "../../../../packages/i18n/src/locales/zh-CN/notification.json";
+import zhEmptyState from "../../../../packages/i18n/src/locales/zh-CN/empty-state.json";
+// plane imports
+import {
+  ENotificationEntityFilter,
+  ENotificationFilterType,
+  ENotificationLoader,
+  ENotificationOrderBy,
+  ENotificationTab,
+} from "@plane/constants";
+import type { TNotification, TNotificationInboxDefaultView, TNotificationPaginatedInfo } from "@plane/types";
+// store & utils
+import { resolveInitialInboxView } from "@/store/notifications/inbox-view.utils";
+import { WorkspaceNotificationStore } from "@/store/notifications/workspace-notifications.store";
+import type { CoreRootStore } from "@/store/root.store";
+// components
+import { NotificationsSidebarRoot } from "./sidebar/root";
+
+const mocks = vi.hoisted(() => ({
+  fetchDefaultView: vi.fn(),
+  updateDefaultView: vi.fn(),
+  resetDefaultView: vi.fn(),
+  fetchNotifications: vi.fn(),
+  fetchUnreadNotificationsCount: vi.fn(),
+  markAllNotificationsAsRead: vi.fn(),
+  updateUserProfile: vi.fn(),
+  setToast: vi.fn(),
+  navigate: vi.fn(),
+}));
+
+let mockLocale: "en" | "zh-CN" = "zh-CN";
+let mockWorkspaceSlug = "ws-alpha";
+let mockUserProfile: { notification_view_mode: "full" | "compact" } = { notification_view_mode: "full" };
+let activeStore: WorkspaceNotificationStore;
+
+const localeDictionaries = {
+  en: [enNotification, enEmptyState],
+  "zh-CN": [zhNotification, zhEmptyState],
+} as const;
+
+function lookupTranslation(locale: "en" | "zh-CN", key: string): string {
+  const parts = key.split(".");
+  for (const dict of localeDictionaries[locale]) {
+    let cursor: unknown = dict;
+    for (const part of parts) {
+      if (cursor && typeof cursor === "object" && part in cursor) {
+        cursor = (cursor as Record<string, unknown>)[part];
+      } else {
+        cursor = undefined;
+        break;
+      }
+    }
+    if (typeof cursor === "string") return cursor;
+  }
+  return key;
+}
+
+vi.mock("@plane/i18n", () => ({
+  useTranslation: () => ({
+    t: (key: string) => lookupTranslation(mockLocale, key),
+    currentLocale: mockLocale,
+  }),
+}));
+
+vi.mock("@plane/blocks/toast", () => ({
+  setToast: mocks.setToast,
+}));
+
+vi.mock("@/services/workspace-notification.service", () => ({
+  default: {
+    fetchDefaultView: mocks.fetchDefaultView,
+    updateDefaultView: mocks.updateDefaultView,
+    resetDefaultView: mocks.resetDefaultView,
+    fetchNotifications: mocks.fetchNotifications,
+    fetchUnreadNotificationsCount: mocks.fetchUnreadNotificationsCount,
+    markAllNotificationsAsRead: mocks.markAllNotificationsAsRead,
+  },
+}));
+
+vi.mock("@/hooks/store/notifications", () => ({
+  useWorkspaceNotifications: () => activeStore,
+}));
+
+vi.mock("@/hooks/store/notifications/use-notification", () => ({
+  useNotification: (id: string) => ({
+    asJson: activeStore.notifications[id],
+    markNotificationAsRead: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/store/use-workspace", () => ({
+  useWorkspace: () => ({
+    getWorkspaceBySlug: (slug: string) => ({ id: `id-${slug}`, slug }),
+  }),
+}));
+
+vi.mock("@/hooks/store/user", () => ({
+  useUserProfile: () => ({
+    data: mockUserProfile,
+    updateUserProfile: mocks.updateUserProfile,
+  }),
+}));
+
+vi.mock("@/hooks/store/use-issue-detail", () => ({
+  useIssueDetail: () => ({
+    getIsIssuePeeked: () => false,
+    setPeekIssue: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/use-app-router", () => ({
+  useAppRouter: () => ({ push: mocks.navigate }),
+}));
+
+vi.mock("@/hooks/use-platform-os", () => ({
+  usePlatformOS: () => ({ isMobile: false }),
+}));
+
+vi.mock("@/components/workspace-notifications/sidebar/notification-card/options", () => ({
+  NotificationOption: () => null,
+}));
+
+vi.mock("@makeplane/propel/components/scroll-area", () => ({
+  ScrollArea: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+function makeNotification(id: string, overrides: Partial<TNotification> = {}): TNotification {
+  return {
+    id,
+    title: `Notification ${id}`,
+    data: {
+      issue: {
+        id: `issue-${id}`,
+        sequence_id: 1,
+        identifier: "WEB",
+        name: `Issue ${id}`,
+        state_name: "Todo",
+        state_group: "unstarted",
+      },
+      issue_activity: {
+        id: `act-${id}`,
+        actor: "actor-1",
+        field: "priority",
+        issue_comment: "",
+        verb: "updated",
+        new_value: "high",
+        old_value: "low",
+      },
+    },
+    entity_identifier: `issue-${id}`,
+    entity_name: "issue",
+    message_html: "",
+    message: undefined,
+    message_stripped: undefined,
+    sender: "in_app:issue_activities:subscribed",
+    receiver: "user-1",
+    triggered_by: "actor-1",
+    triggered_by_details: {
+      id: "actor-1",
+      display_name: "Tester",
+      first_name: "Test",
+      last_name: "User",
+      avatar_url: "",
+      is_bot: false,
+    },
+    read_at: undefined,
+    archived_at: undefined,
+    snoozed_till: undefined,
+    is_inbox_issue: false,
+    is_mentioned_notification: false,
+    workspace: "id-ws-alpha",
+    project: "proj-1",
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    created_by: "actor-1",
+    updated_by: "actor-1",
+    ...overrides,
+  };
+}
+
+function makePaginatedResponse(items: TNotification[]): TNotificationPaginatedInfo {
+  return {
+    next_cursor: "300:1:0",
+    prev_cursor: "300:0:1",
+    next_page_results: false,
+    prev_page_results: false,
+    total_pages: 1,
+    extra_stats: undefined,
+    count: items.length,
+    total_count: items.length,
+    results: items,
+    grouped_by: undefined,
+    sub_grouped_by: undefined,
+  };
+}
+
+function createStore(slug = "ws-alpha"): WorkspaceNotificationStore {
+  const rootStub = {
+    router: { workspaceSlug: slug },
+  } as unknown as CoreRootStore;
+  return new WorkspaceNotificationStore(rootStub);
+}
+
+function renderSidebar(slug = "ws-alpha") {
+  mockWorkspaceSlug = slug;
+  return render(
+    <MemoryRouter initialEntries={[`/${slug}/notifications/`]}>
+      <Routes>
+        <Route path="/:workspaceSlug/notifications/" element={<NotificationsSidebarRoot />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe("Step05 N02 Workspace Notifications", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    if (typeof globalThis.ResizeObserver === "undefined") {
+      globalThis.ResizeObserver = class ResizeObserver {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+    }
+    if (typeof Element !== "undefined" && !Element.prototype.getAnimations) {
+      // jsdom does not implement Web Animations API used internally by Base UI ScrollArea
+      // oxlint-disable-next-line no-extend-native
+      Object.defineProperty(Element.prototype, "getAnimations", {
+        value: () => [],
+        configurable: true,
+      });
+    }
+    mockLocale = "zh-CN";
+    mockWorkspaceSlug = "ws-alpha";
+    mockUserProfile = { notification_view_mode: "full" };
+    activeStore = createStore(mockWorkspaceSlug);
+    mocks.fetchUnreadNotificationsCount.mockResolvedValue({
+      total_unread_notifications_count: 2,
+      mention_unread_notifications_count: 1,
+    });
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: "all",
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+    mocks.fetchNotifications.mockResolvedValue(makePaginatedResponse([]));
+    mocks.updateDefaultView.mockImplementation(async (_slug, payload) => ({
+      default_tab: payload.default_tab ?? "all",
+      default_order_by: payload.default_order_by ?? "-created_at",
+      default_filters: payload.default_filters ?? {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: "all",
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    }));
+    mocks.resetDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: "all",
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+    mocks.updateUserProfile.mockResolvedValue({ notification_view_mode: "compact" });
+    mocks.markAllNotificationsAsRead.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("resolves initial view with priority: explicit URL > saved workspace default > system default", () => {
+    const saved: TNotificationInboxDefaultView = {
+      default_tab: "mentions",
+      default_order_by: "unread",
+      default_filters: {
+        type: { assigned: true, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.PAGE,
+        snoozed: false,
+        archived: false,
+        read: true,
+      },
+      is_default: false,
+    };
+
+    // 1. No URL, no saved -> system default
+    const systemOnly = resolveInitialInboxView({});
+    expect(systemOnly.tab).toBe(ENotificationTab.ALL);
+    expect(systemOnly.orderBy).toBe(ENotificationOrderBy.NEWEST_FIRST);
+    expect(systemOnly.filters.read).toBe(false);
+
+    // 2. Saved default overrides system default
+    const fromSaved = resolveInitialInboxView({ savedDefaultView: saved });
+    expect(fromSaved.tab).toBe(ENotificationTab.MENTIONS);
+    expect(fromSaved.orderBy).toBe(ENotificationOrderBy.UNREAD_FIRST);
+    expect(fromSaved.filters.entity).toBe(ENotificationEntityFilter.PAGE);
+    expect(fromSaved.filters.type.assigned).toBe(true);
+    expect(fromSaved.filters.read).toBe(true);
+
+    // 3. Explicit URL overrides saved default
+    const fromUrl = resolveInitialInboxView({
+      savedDefaultView: saved,
+      urlSearchParams: new URLSearchParams("tab=all&order_by=created_at&read=true&search=调研"),
+    });
+    expect(fromUrl.tab).toBe(ENotificationTab.ALL);
+    expect(fromUrl.orderBy).toBe(ENotificationOrderBy.OLDEST_FIRST);
+    expect(fromUrl.filters.read).toBe(false);
+    expect(fromUrl.searchQuery).toBe("调研");
+    // Unspecified URL fields still inherit saved default
+    expect(fromUrl.filters.entity).toBe(ENotificationEntityFilter.PAGE);
+  });
+
+  it("cancels in-flight workspace requests on workspace switch and ignores stale responses", async () => {
+    let resolveAlphaList!: (value: TNotificationPaginatedInfo) => void;
+    let alphaSignal: AbortSignal | undefined;
+
+    mocks.fetchDefaultView.mockImplementation(async (slug: string) => ({
+      default_tab: slug === "ws-alpha" ? "mentions" : "all",
+      default_order_by: slug === "ws-alpha" ? "created_at" : "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: "all",
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    }));
+
+    mocks.fetchNotifications.mockImplementation((slug: string, _params, signal?: AbortSignal) => {
+      if (slug === "ws-alpha") {
+        alphaSignal = signal;
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveAlphaList = resolve;
+        });
+      }
+      return Promise.resolve(makePaginatedResponse([makeNotification("beta-1", { workspace: "id-ws-beta" })]));
+    });
+
+    const alphaInit = activeStore.initializeWorkspaceInbox("ws-alpha");
+    await waitFor(() => expect(alphaSignal).toBeDefined());
+
+    // Switch to ws-beta before ws-alpha resolves
+    await activeStore.initializeWorkspaceInbox("ws-beta");
+    expect(alphaSignal?.aborted).toBe(true);
+
+    // Resolve stale ws-alpha response after switching -> must NOT pollute ws-beta store
+    resolveAlphaList(makePaginatedResponse([makeNotification("alpha-stale", { workspace: "id-ws-alpha" })]));
+    await alphaInit;
+
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-beta");
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-beta")).toEqual(["beta-1"]);
+    expect(activeStore.notifications["alpha-stale"]).toBeUndefined();
+  });
+
+  it("debounces search by 300ms, supports Esc/clear, and preserves server ordering", async () => {
+    vi.useFakeTimers();
+
+    const older = makeNotification("n-old", { created_at: "2026-12-01T00:00:00Z" });
+    const newer = makeNotification("n-new", { created_at: "2026-12-02T00:00:00Z" });
+    // Server returns [older, newer] for created_at ascending
+    mocks.fetchNotifications.mockResolvedValue(makePaginatedResponse([older, newer]));
+
+    activeStore.orderBy = ENotificationOrderBy.OLDEST_FIRST;
+    await activeStore.getNotifications("ws-alpha", ENotificationLoader.INIT_LOADER);
+
+    // Must preserve server order [n-old, n-new] instead of forcing created_at desc on client!
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["n-old", "n-new"]);
+
+    renderSidebar("ws-alpha");
+
+    // Click search icon -> expands input and focuses
+    const searchToggle = screen.getByRole("button", { name: "搜索通知" });
+    fireEvent.click(searchToggle);
+
+    const searchInput = screen.getByPlaceholderText("搜索通知…");
+    expect(document.activeElement).toBe(searchInput);
+
+    // Rapid typing should debounce 300ms and only fire once with final value
+    mocks.fetchNotifications.mockClear();
+    fireEvent.change(searchInput, { target: { value: "调" } });
+    fireEvent.change(searchInput, { target: { value: "调研" } });
+    expect(mocks.fetchNotifications).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(mocks.fetchNotifications).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchNotifications.mock.calls[0][1].search).toBe("调研");
+
+    // Escape clears search and cancels pending debounce
+    mocks.fetchNotifications.mockClear();
+    fireEvent.change(searchInput, { target: { value: "pending" } });
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(activeStore.searchQuery).toBe("");
+    // Cleared previous committed "调研" -> triggered 1 fetch without search
+    expect(mocks.fetchNotifications).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchNotifications.mock.calls[0][1].search).toBeUndefined();
+  });
+
+  it("renders mentions empty copy and search no-match empty state with clear button", async () => {
+    activeStore.currentNotificationTab = ENotificationTab.MENTIONS;
+    renderSidebar("ws-alpha");
+
+    // Mentions empty copy
+    expect(screen.getByText("您的工作项的提及将显示在此处")).toBeTruthy();
+
+    // Activate search with 0 hits -> resolves from loader to search/filter empty state with clear action
+    act(() => {
+      activeStore.setSearchQuery("不存在关键词");
+      activeStore.updateFilters("entity", ENotificationEntityFilter.PAGE);
+    });
+
+    expect(await screen.findByText("没有找到匹配的通知")).toBeTruthy();
+    const clearBtn = screen.getByRole("button", { name: "清除搜索和筛选" });
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => expect(activeStore.searchQuery).toBe(""));
+    expect(activeStore.filters.entity).toBe(ENotificationEntityFilter.ALL);
+    expect(activeStore.filters.type[ENotificationFilterType.ASSIGNED]).toBe(false);
+
+    // When search is active, Mark All as Read clarifies scope and sends mentioned without search
+    act(() => {
+      activeStore.setSearchQuery("调研");
+    });
+    await screen.findByText("没有找到匹配的通知");
+    const markAllBtn = screen.getByRole("button", {
+      name: "将当前视图通知全部标记为已读（不含搜索词限制）",
+    });
+    fireEvent.click(markAllBtn);
+    await waitFor(() => expect(mocks.markAllNotificationsAsRead).toHaveBeenCalledTimes(1));
+    expect(mocks.markAllNotificationsAsRead.mock.calls[0][1]).toMatchObject({
+      mentioned: true,
+    });
+    expect(mocks.markAllNotificationsAsRead.mock.calls[0][1].search).toBeUndefined();
+  });
+
+  it("saves current view as default excluding search/cursor and restores system default", async () => {
+    activeStore.currentNotificationTab = ENotificationTab.MENTIONS;
+    activeStore.orderBy = ENotificationOrderBy.UNREAD_FIRST;
+    activeStore.filters.read = true;
+    activeStore.searchQuery = "临时搜索词";
+
+    await activeStore.saveCurrentAsDefaultView("ws-alpha");
+    expect(mocks.updateDefaultView).toHaveBeenCalledWith("ws-alpha", {
+      default_tab: ENotificationTab.MENTIONS,
+      default_order_by: ENotificationOrderBy.UNREAD_FIRST,
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: "all",
+        snoozed: false,
+        archived: false,
+        read: true,
+      },
+    });
+    // Ensure search/cursor are never persisted
+    const savedPayload = mocks.updateDefaultView.mock.calls[0][1];
+    expect(savedPayload.search).toBeUndefined();
+    expect(savedPayload.q).toBeUndefined();
+    expect(savedPayload.cursor).toBeUndefined();
+
+    // Restore system default
+    await activeStore.resetDefaultView("ws-alpha");
+    expect(mocks.resetDefaultView).toHaveBeenCalledWith("ws-alpha");
+    expect(activeStore.currentNotificationTab).toBe(ENotificationTab.ALL);
+    expect(activeStore.orderBy).toBe(ENotificationOrderBy.NEWEST_FIRST);
+    expect(activeStore.filters.read).toBe(false);
+  });
+
+  it("interacts with Default View menu, density mode, and Sort dropdown in UI", async () => {
+    const item1 = makeNotification("n-1", { workspace: "id-ws-alpha" });
+    mocks.fetchNotifications.mockResolvedValue(makePaginatedResponse([item1]));
+    await activeStore.getNotifications("ws-alpha", ENotificationLoader.INIT_LOADER);
+
+    renderSidebar("ws-alpha");
+
+    // Open Default View menu
+    const defaultViewBtn = screen.getByRole("button", { name: "默认视图" });
+    fireEvent.click(defaultViewBtn);
+
+    // Click "将当前视图设为默认"
+    const saveItem = await screen.findByText("将当前视图设为默认");
+    fireEvent.click(saveItem);
+    await waitFor(() => expect(mocks.updateDefaultView).toHaveBeenCalledTimes(1));
+    expect(mocks.setToast).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "success", message: "已保存为默认收件箱视图" })
+    );
+
+    // Re-open menu and switch density to compact
+    fireEvent.click(defaultViewBtn);
+    const compactOption = await screen.findByText("紧凑");
+    fireEvent.click(compactOption);
+    await waitFor(() => expect(mocks.updateUserProfile).toHaveBeenCalledWith({ notification_view_mode: "compact" }));
+
+    // Open Sort dropdown and select "未读优先"
+    const sortBtn = screen.getByRole("button", { name: "排序方式" });
+    fireEvent.click(sortBtn);
+    const unreadFirstOption = await screen.findByText("未读优先");
+    fireEvent.click(unreadFirstOption);
+    await waitFor(() => expect(activeStore.orderBy).toBe(ENotificationOrderBy.UNREAD_FIRST));
+  });
+});

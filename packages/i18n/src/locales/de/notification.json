@@ -14,7 +14,8 @@
       "mark_archive": "Archivieren",
       "mark_unarchive": "Archivierung aufheben",
       "mark_snooze": "Verschieben",
-      "mark_unsnooze": "Wiederherstellen"
+      "mark_unsnooze": "Wiederherstellen",
+      "mark_all_as_read_in_view": "Alle in aktueller Ansicht als gelesen markieren (ignoriert Suche)"
     },
     "toasts": {
       "read": "Benachrichtigung gelesen",
@@ -22,7 +23,8 @@
       "archived": "Archiviert",
       "unarchived": "Archivierung aufgehoben",
       "snoozed": "Verschoben",
-      "unsnoozed": "Wiederhergestellt"
+      "unsnoozed": "Wiederhergestellt",
+      "mark_all_read": "Alle Benachrichtigungen in der aktuellen Ansicht wurden als gelesen markiert"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Hier sehen Sie Aktualisierungen zu Ihnen zugewiesenen Elementen."
       },
       "mentions": {
-        "title": "Keine Erwähnungen",
-        "description": "Hier sehen Sie Erwähnungen über Sie."
+        "title": "Erwähnungen für Ihre Arbeitselemente werden hier angezeigt",
+        "description": "Wenn Sie jemand in einem Arbeitselement oder Kommentar erwähnt, wird es hier angezeigt."
+      },
+      "search": {
+        "title": "Keine passenden Benachrichtigungen",
+        "description": "Passen Sie Ihre Suche an oder setzen Sie aktive Filter zurück.",
+        "clear_action": "Suche und Filter löschen"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Datum auswählen",
         "select_time": "Uhrzeit auswählen",
         "no_available_time": "Für dieses Datum ist keine Uhrzeit verfügbar"
+      }
+    },
+    "search": {
+      "label": "Benachrichtigungen suchen",
+      "placeholder": "Benachrichtigungen suchen...",
+      "clear": "Suche löschen"
+    },
+    "order_by": {
+      "label": "Sortieren nach",
+      "newest_first": "Neueste zuerst",
+      "oldest_first": "Älteste zuerst",
+      "recently_updated": "Kürzlich aktualisiert",
+      "unread_first": "Ungelesene zuerst"
+    },
+    "default_view": {
+      "label": "Standardansicht",
+      "menu_title": "Standardansicht wählen",
+      "default_tab": "Standard-Tab",
+      "density": {
+        "label": "Listendichte",
+        "full": "Vollständig",
+        "compact": "Kompakt"
+      },
+      "save_current": "Aktuelle Ansicht als Standard festlegen",
+      "reset_default": "Systemstandard wiederherstellen",
+      "toasts": {
+        "saved": "Als Standardansicht gespeichert",
+        "save_error": "Standardansicht konnte nicht gespeichert werden",
+        "reset": "Systemstandardansicht wiederhergestellt",
+        "reset_error": "Standardansicht konnte nicht wiederhergestellt werden",
+        "density_updated": "Listendichte aktualisiert",
+        "density_error": "Listendichte konnte nicht aktualisiert werden"
       }
     }
   }
