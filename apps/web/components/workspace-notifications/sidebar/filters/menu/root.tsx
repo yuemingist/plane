@@ -53,6 +53,13 @@ export const NotificationFilter = observer(function NotificationFilter() {
             updateFilters("entity", checked ? ENotificationEntityFilter.PAGE : ENotificationEntityFilter.ALL)
           }
         />
+        <MenuCheckboxItem
+          label={t("common.work_items")}
+          checked={filters?.entity === ENotificationEntityFilter.ISSUE}
+          onCheckedChange={(checked) =>
+            updateFilters("entity", checked ? ENotificationEntityFilter.ISSUE : ENotificationEntityFilter.ALL)
+          }
+        />
         {FILTER_TYPE_OPTIONS.map((filter) => (
           <MenuCheckboxItem
             key={filter.value}

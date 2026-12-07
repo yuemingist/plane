@@ -5,8 +5,21 @@
 # Django imports
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import BooleanField, Case, CharField, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Cast, Concat
+from django.db.models import (
+    BooleanField,
+    Case,
+    CharField,
+    Exists,
+    F,
+    Func,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Cast, Coalesce, Concat
 from django.utils import timezone
 
 # Third party imports
@@ -27,11 +40,14 @@ from plane.db.models import (
     Notification,
     NotificationInboxPreference,
     PageSubscription,
+    SearchProjectionEntityType,
+    SearchTextProjection,
     UserNotificationPreference,
     Workspace,
     WorkspaceMember,
 )
 from plane.db.models.notification import INBOX_ALLOWED_ORDER_BY, default_inbox_filters
+from plane.db.models.search_projection import SEARCH_PROJECTION_VERSION
 from plane.utils.paginator import BasePaginator
 from plane.utils.page_notifications import notice_queryset
 from plane.utils.project_issue_summary import accessible_issues
@@ -47,6 +63,30 @@ PAGE_EVENT_SEARCH_KINDS = {
     "page.collaborator_changed": ("page", "collaborator", "shared", "access", "页面", "协作", "协作者", "共享"),
     "page.access_granted": ("page", "access", "granted", "页面", "访问", "授权"),
 }
+
+ISSUE_SENDER_SEARCH_KINDS = {
+    "assigned": ("assigned", "指派", "分配"),
+    "created": ("created", "创建"),
+    "subscribed": ("subscribed", "订阅"),
+    "mentioned": ("mentioned", "提及"),
+    "overdue": ("overdue", "逾期"),
+    "due_today": ("due_today", "今日截止"),
+    "due_soon": ("due_soon", "即将截止"),
+    "comment": ("comment", "评论"),
+}
+
+
+def _pg_html_sha256(field_name):
+    """PostgreSQL expression matching plane.utils.search_projection.compute_html_sha256."""
+    return Func(
+        Func(
+            Func(Coalesce(F(field_name), Value("")), Value("UTF8"), function="convert_to"),
+            function="sha256",
+        ),
+        Value("hex"),
+        function="encode",
+        output_field=CharField(),
+    )
 
 
 def _apply_notification_type_filter(queryset, user, slug, type_param, *, legacy_watching=False):
@@ -125,23 +165,59 @@ def _apply_notification_search(queryset, user, slug, search_keyword):
         matching_page_kinds = [
             kind for kind, keywords in PAGE_EVENT_SEARCH_KINDS.items() if any(lowered in kw for kw in keywords)
         ]
+        matching_issue_senders = [
+            sender_token
+            for sender_token, keywords in ISSUE_SENDER_SEARCH_KINDS.items()
+            if any(lowered in kw for kw in keywords)
+        ]
         actor_q = (
             Q(triggered_by__display_name__icontains=term)
             | Q(triggered_by__first_name__icontains=term)
             | Q(triggered_by__last_name__icontains=term)
         )
+        trusted_page_proj = (
+            SearchTextProjection.objects.using("default")
+            .filter(
+                entity_type=SearchProjectionEntityType.PAGE,
+                workspace_id=OuterRef("workspace_id"),
+                page_id=OuterRef("entity_identifier"),
+                projection_version=SEARCH_PROJECTION_VERSION,
+                safe_text__icontains=term,
+            )
+            .exclude(safe_text="")
+            .annotate(live_sha256=_pg_html_sha256("page__description_html"))
+            .filter(source_sha256=F("live_sha256"))
+        )
+        trusted_issue_proj = (
+            SearchTextProjection.objects.using("default")
+            .filter(
+                entity_type=SearchProjectionEntityType.ISSUE,
+                workspace_id=OuterRef("workspace_id"),
+                issue_id=OuterRef("entity_identifier"),
+                issue__project_id=OuterRef("project_id"),
+                projection_version=SEARCH_PROJECTION_VERSION,
+                safe_text__icontains=term,
+            )
+            .exclude(safe_text="")
+            .annotate(live_sha256=_pg_html_sha256("issue__description_html"))
+            .filter(source_sha256=F("live_sha256"))
+        )
+        issue_sender_q = Q(pk__in=[])
+        for sender_token in matching_issue_senders:
+            issue_sender_q |= Q(sender__icontains=sender_token)
+
         page_q = Q(entity_name="page") & (
             Q(live_page_title__icontains=term)
-            | Q(message_stripped__icontains=term)
+            | Exists(trusted_page_proj)
             | actor_q
             | (Q(data__kind__in=matching_page_kinds) if matching_page_kinds else Q(pk__in=[]))
         )
         issue_q = Q(entity_name="issue") & (
-            Q(title__icontains=term)
-            | Q(message_stripped__icontains=term)
-            | actor_q
-            | Q(live_issue_name__icontains=term)
+            Q(live_issue_name__icontains=term)
             | Q(live_issue_key__icontains=term)
+            | Exists(trusted_issue_proj)
+            | actor_q
+            | issue_sender_q
         )
         queryset = queryset.filter(page_q | issue_q)
 

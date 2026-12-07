@@ -55,6 +55,7 @@ export enum EEstimateUpdateStages {
 export enum ENotificationEntityFilter {
   ALL = "all",
   PAGE = "page",
+  ISSUE = "issue",
 }
 
 export enum ENotificationFilterType {

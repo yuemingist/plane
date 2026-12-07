@@ -26,6 +26,7 @@ from plane.db.models import (
     Workspace,
     WorkspaceMember,
 )
+from plane.utils.search_projection import sync_search_projection
 
 pytestmark = [pytest.mark.contract, pytest.mark.django_db]
 
@@ -221,6 +222,16 @@ def test_default_view_crud_isolation_and_validation(workspace, create_user):
     assert reset_resp.status_code == status.HTTP_200_OK
     assert reset_resp.data["is_default"] is True
 
+    # issue-only entity filter preference is strictly persisted and returned
+    issue_only_resp = client_a.patch(
+        _default_view_url(workspace.slug),
+        {"default_filters": {"entity": "issue"}},
+        format="json",
+    )
+    assert issue_only_resp.status_code == status.HTTP_200_OK
+    assert issue_only_resp.data["default_filters"]["entity"] == "issue"
+    assert client_a.get(_default_view_url(workspace.slug)).data["default_filters"]["entity"] == "issue"
+
     # Deactivated workspace member loses access
     ws_member_other.is_active = False
     ws_member_other.save(update_fields=["is_active"])
@@ -351,6 +362,112 @@ def test_notification_search_cjk_key_security_and_acl_revocation(workspace, crea
     legacy_resp = client.get(url)
     assert legacy_resp.status_code == status.HTTP_200_OK
     assert isinstance(legacy_resp.data, list)
+
+
+def test_notification_search_rejects_raw_snapshot_fields_hidden_text_urls_and_stale_projections(
+    workspace, create_user
+):
+    project = Project.objects.create(name="SecProj", identifier="SEC", workspace=workspace)
+    ProjectMember.objects.create(project=project, member=create_user, workspace=workspace, role=20)
+    receiver = _make_user("sec_receiver", display_name="Sec Receiver")
+    actor = _make_user("sec_actor", display_name="安全触发人")
+    WorkspaceMember.objects.create(workspace=workspace, member=receiver, role=15)
+    pm = ProjectMember.objects.create(project=project, member=receiver, workspace=workspace, role=15)
+
+    issue_html = (
+        '<p>工作项安全正文</p>'
+        '<span style="display:none">CSS_HIDDEN_ISSUE_SECRET</span>'
+        '<div hidden>ATTR_HIDDEN_ISSUE_SECRET</div>'
+        '<p>https://bare-issue.example.com/private?token=123</p>'
+    )
+    issue = Issue(
+        project=project,
+        workspace=workspace,
+        name="可信工作项标题",
+        description_html=issue_html,
+    )
+    issue.save(created_by_id=create_user.id)
+    sync_search_projection(issue, trusted=True)
+
+    # Put hidden text & bare URLs directly in historical Notification.title and Notification.message_stripped
+    n_issue = _create_issue_notice(
+        workspace,
+        project,
+        issue,
+        receiver,
+        actor,
+        title="LEGACY_RAW_TITLE https://raw-title.example.com/secret?k=1",
+        message_stripped="LEGACY_RAW_STRIPPED https://raw-stripped.example.com/secret?k=2",
+        sender="in_app:issue_activities:assigned",
+    )
+
+    PageAccessFence.objects.create(workspace=workspace, protocol_enabled=True, restricted_enabled=True)
+    collection = PageCollection.objects.create(
+        workspace=workspace, project=project, name="SecWiki", position=0, visibility="restricted"
+    )
+    PageCollectionMember.objects.create(collection=collection, project_member=pm, role="viewer")
+    page_html = (
+        '<p>页面安全正文</p>'
+        '<span style="visibility:hidden">CSS_HIDDEN_PAGE_SECRET</span>'
+        '<p>https://bare-page.example.com/internal</p>'
+    )
+    page = Page.objects.create(
+        workspace=workspace,
+        collection=collection,
+        owned_by=create_user,
+        name="可信页面标题",
+        description_html=page_html,
+        position=0,
+    )
+    ProjectPage.objects.create(workspace=workspace, project=project, page=page)
+    sync_search_projection(page, trusted=True)
+
+    n_page = _create_page_notice(
+        workspace,
+        page,
+        receiver,
+        actor,
+        title="LEGACY_PAGE_TITLE https://page-title.example.com/secret",
+        message_stripped="LEGACY_PAGE_STRIPPED https://page-stripped.example.com/secret",
+    )
+
+    client = _client_for(receiver)
+    url = _notifications_url(workspace.slug)
+
+    # Trusted projections & live entity titles match cleanly
+    assert [str(r["id"]) for r in client.get(url, {"search": "工作项安全正文"}).data["results"]] == [str(n_issue.id)]
+    assert [str(r["id"]) for r in client.get(url, {"search": "页面安全正文"}).data["results"]] == [str(n_page.id)]
+    assert [str(r["id"]) for r in client.get(url, {"search": "可信工作项标题"}).data["results"]] == [str(n_issue.id)]
+    assert [str(r["id"]) for r in client.get(url, {"search": "可信页面标题"}).data["results"]] == [str(n_page.id)]
+
+    # Historical raw Notification.title / Notification.message_stripped / hidden CSS / bare URLs MUST NOT match
+    for forbidden in (
+        "LEGACY_RAW_TITLE",
+        "LEGACY_RAW_STRIPPED",
+        "raw-title.example.com",
+        "raw-stripped.example.com",
+        "CSS_HIDDEN_ISSUE_SECRET",
+        "ATTR_HIDDEN_ISSUE_SECRET",
+        "bare-issue.example.com",
+        "LEGACY_PAGE_TITLE",
+        "LEGACY_PAGE_STRIPPED",
+        "page-title.example.com",
+        "page-stripped.example.com",
+        "CSS_HIDDEN_PAGE_SECRET",
+        "bare-page.example.com",
+    ):
+        assert client.get(url, {"search": forbidden}).data["results"] == [], f"Unexpected hit for {forbidden}"
+
+    # Stale projection (description_html modified without re-projecting) fails closed for body text
+    Issue.objects.filter(pk=issue.pk).update(description_html="<p>改后未重新投射正文</p>")
+    assert client.get(url, {"search": "工作项安全正文"}).data["results"] == []
+    assert client.get(url, {"search": "改后未重新投射正文"}).data["results"] == []
+    # Live title remains searchable
+    assert [str(r["id"]) for r in client.get(url, {"search": "可信工作项标题"}).data["results"]] == [str(n_issue.id)]
+
+    # Untrusted page projection (trusted=False -> safe_text == "") fails closed for body text
+    sync_search_projection(page, trusted=False)
+    assert client.get(url, {"search": "页面安全正文"}).data["results"] == []
 
 
 def test_notification_ordering_pagination_and_mark_all_read(workspace, create_user):

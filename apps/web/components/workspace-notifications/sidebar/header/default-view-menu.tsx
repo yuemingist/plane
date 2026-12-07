@@ -57,7 +57,8 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
   const handleDefaultTabChange = async (value: string) => {
     const nextTab = value === ENotificationTab.MENTIONS ? ENotificationTab.MENTIONS : ENotificationTab.ALL;
     try {
-      await setDefaultTabPreference(workspaceSlug, nextTab as TNotificationTab);
+      const updated = await setDefaultTabPreference(workspaceSlug, nextTab as TNotificationTab);
+      if (!updated) return;
       setToast({
         type: "success",
         title: t("common.success"),
@@ -93,7 +94,8 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
 
   const handleSaveCurrentAsDefault = async () => {
     try {
-      await saveCurrentAsDefaultView(workspaceSlug);
+      const updated = await saveCurrentAsDefaultView(workspaceSlug);
+      if (!updated) return;
       setToast({
         type: "success",
         title: t("common.success"),
@@ -110,7 +112,8 @@ export const NotificationDefaultViewMenu = observer(function NotificationDefault
 
   const handleResetDefaultView = async () => {
     try {
-      await resetDefaultView(workspaceSlug);
+      const reset = await resetDefaultView(workspaceSlug);
+      if (!reset) return;
       if (currentViewMode !== ENotificationViewMode.FULL) {
         await updateUserProfile({ notification_view_mode: ENotificationViewMode.FULL });
       }

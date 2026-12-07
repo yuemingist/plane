@@ -38,6 +38,13 @@ export function createDefaultInboxFilters(): TNotificationFilter {
   };
 }
 
+/** Normalize an entity filter value while preserving "page" and "issue" preferences. */
+export function normalizeEntityFilter(value?: string | null): ENotificationEntityFilter {
+  if (value === ENotificationEntityFilter.PAGE) return ENotificationEntityFilter.PAGE;
+  if (value === ENotificationEntityFilter.ISSUE) return ENotificationEntityFilter.ISSUE;
+  return ENotificationEntityFilter.ALL;
+}
+
 /** Normalize partial/server default_filters into a complete TNotificationFilter object. */
 export function normalizeInboxFilters(raw?: Partial<TNotificationFilter> | null): TNotificationFilter {
   const base = createDefaultInboxFilters();
@@ -50,11 +57,7 @@ export function normalizeInboxFilters(raw?: Partial<TNotificationFilter> | null)
       [ENotificationFilterType.SUBSCRIBED]: Boolean(raw.type[ENotificationFilterType.SUBSCRIBED]),
     };
   }
-  if (raw.entity === ENotificationEntityFilter.PAGE) {
-    base.entity = ENotificationEntityFilter.PAGE;
-  } else {
-    base.entity = ENotificationEntityFilter.ALL;
-  }
+  base.entity = normalizeEntityFilter(raw.entity);
   if (typeof raw.snoozed === "boolean") base.snoozed = raw.snoozed;
   if (typeof raw.archived === "boolean") base.archived = raw.archived;
   if (typeof raw.read === "boolean") base.read = raw.read;
@@ -111,9 +114,7 @@ export function resolveInitialInboxView(options: {
     }
 
     if (urlSearchParams.has("entity")) {
-      const entity = urlSearchParams.get("entity");
-      filters.entity =
-        entity === ENotificationEntityFilter.PAGE ? ENotificationEntityFilter.PAGE : ENotificationEntityFilter.ALL;
+      filters.entity = normalizeEntityFilter(urlSearchParams.get("entity"));
     }
 
     if (urlSearchParams.has("type")) {
@@ -166,7 +167,9 @@ export function resolveInitialInboxView(options: {
 /** Whether any search query or inbox filter is currently active. */
 export function hasActiveInboxSearchOrFilters(filters: TNotificationFilter, searchQuery: string): boolean {
   if (searchQuery.trim().length > 0) return true;
-  if (filters.entity === ENotificationEntityFilter.PAGE) return true;
+  if (filters.entity === ENotificationEntityFilter.PAGE || filters.entity === ENotificationEntityFilter.ISSUE) {
+    return true;
+  }
   if (filters.snoozed || filters.archived || filters.read) return true;
   return Object.values(filters.type || {}).some(Boolean);
 }

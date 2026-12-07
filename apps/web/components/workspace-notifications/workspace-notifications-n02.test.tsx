@@ -22,7 +22,11 @@ import {
 } from "@plane/constants";
 import type { TNotification, TNotificationInboxDefaultView, TNotificationPaginatedInfo } from "@plane/types";
 // store & utils
-import { resolveInitialInboxView } from "@/store/notifications/inbox-view.utils";
+import {
+  hasActiveInboxSearchOrFilters,
+  normalizeInboxFilters,
+  resolveInitialInboxView,
+} from "@/store/notifications/inbox-view.utils";
 import { WorkspaceNotificationStore } from "@/store/notifications/workspace-notifications.store";
 import type { CoreRootStore } from "@/store/root.store";
 // components
@@ -527,5 +531,204 @@ describe("Step05 N02 Workspace Notifications", () => {
     const unreadFirstOption = await screen.findByText("未读优先");
     fireEvent.click(unreadFirstOption);
     await waitFor(() => expect(activeStore.orderBy).toBe(ENotificationOrderBy.UNREAD_FIRST));
+  });
+
+  it("strictly preserves issue-only entity preference from saved default view and URL params", async () => {
+    const normalized = normalizeInboxFilters({ entity: ENotificationEntityFilter.ISSUE });
+    expect(normalized.entity).toBe(ENotificationEntityFilter.ISSUE);
+    expect(hasActiveInboxSearchOrFilters(normalized, "")).toBe(true);
+
+    const savedIssueDefault: TNotificationInboxDefaultView = {
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ISSUE,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    };
+
+    const resolvedFromSaved = resolveInitialInboxView({ savedDefaultView: savedIssueDefault });
+    expect(resolvedFromSaved.filters.entity).toBe(ENotificationEntityFilter.ISSUE);
+
+    const resolvedFromUrl = resolveInitialInboxView({
+      savedDefaultView: {
+        ...savedIssueDefault,
+        default_filters: { ...savedIssueDefault.default_filters, entity: ENotificationEntityFilter.ALL },
+      },
+      urlSearchParams: new URLSearchParams("entity=issue"),
+    });
+    expect(resolvedFromUrl.filters.entity).toBe(ENotificationEntityFilter.ISSUE);
+
+    mocks.fetchDefaultView.mockResolvedValue(savedIssueDefault);
+    const issueNotif = makeNotification("issue-1", { entity_name: "issue", workspace: "id-ws-alpha" });
+    const pageNotif = makeNotification("page-1", { entity_name: "page", workspace: "id-ws-alpha" });
+    mocks.fetchNotifications.mockResolvedValue(makePaginatedResponse([issueNotif, pageNotif]));
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    expect(activeStore.filters.entity).toBe(ENotificationEntityFilter.ISSUE);
+    expect(mocks.fetchNotifications).toHaveBeenCalledWith(
+      "ws-alpha",
+      expect.objectContaining({ entity: "issue" }),
+      expect.anything()
+    );
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["issue-1"]);
+  });
+
+  it("prevents slow Load More responses from overwriting a newer query or workspace", async () => {
+    const page1Item = makeNotification("p1-item", { workspace: "id-ws-alpha" });
+    const newQueryItem = makeNotification("new-query-item", { workspace: "id-ws-alpha" });
+    const stalePage2Item = makeNotification("stale-p2-item", { workspace: "id-ws-alpha" });
+
+    let resolveSlowLoadMore!: (value: TNotificationPaginatedInfo) => void;
+    let slowLoadMoreSignal: AbortSignal | undefined;
+
+    mocks.fetchNotifications.mockImplementation((_slug, params, signal?: AbortSignal) => {
+      if (params.search === "新查询") {
+        return Promise.resolve(makePaginatedResponse([newQueryItem]));
+      }
+      if (params.cursor === "300:1:0") {
+        slowLoadMoreSignal = signal;
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveSlowLoadMore = resolve;
+        });
+      }
+      return Promise.resolve({
+        ...makePaginatedResponse([page1Item]),
+        next_cursor: "300:1:0",
+        next_page_results: true,
+      });
+    });
+
+    await activeStore.getNotifications("ws-alpha", ENotificationLoader.INIT_LOADER, "init" as never);
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["p1-item"]);
+
+    // Start slow Load More (NEXT)
+    const slowLoadMorePromise = activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never
+    );
+    await waitFor(() => expect(slowLoadMoreSignal).toBeDefined());
+
+    // User triggers a new search query before slow Load More returns
+    activeStore.setSearchQuery("新查询");
+    await waitFor(() => expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["new-query-item"]));
+    expect(slowLoadMoreSignal?.aborted).toBe(true);
+
+    // Resolve slow Load More late -> MUST NOT append or overwrite new query results
+    resolveSlowLoadMore(makePaginatedResponse([stalePage2Item]));
+    await slowLoadMorePromise;
+
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["new-query-item"]);
+    expect(activeStore.notifications["stale-p2-item"]).toBeUndefined();
+  });
+
+  it("ignores stale save/resetDefaultView responses after switching workspace", async () => {
+    let resolveSlowSave!: (value: TNotificationInboxDefaultView) => void;
+    let resolveSlowReset!: (value: TNotificationInboxDefaultView) => void;
+
+    const betaDefault: TNotificationInboxDefaultView = {
+      default_tab: "mentions",
+      default_order_by: "unread",
+      default_filters: {
+        type: { assigned: false, created: true, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    };
+
+    mocks.fetchDefaultView.mockImplementation(async (slug: string) =>
+      slug === "ws-beta"
+        ? betaDefault
+        : {
+            default_tab: "all",
+            default_order_by: "-created_at",
+            default_filters: {
+              type: { assigned: false, created: false, subscribed: false },
+              entity: ENotificationEntityFilter.ALL,
+              snoozed: false,
+              archived: false,
+              read: false,
+            },
+            is_default: true,
+          }
+    );
+    mocks.fetchNotifications.mockImplementation(async (slug: string) =>
+      slug === "ws-beta"
+        ? makePaginatedResponse([
+            makeNotification("beta-mention", {
+              workspace: "id-ws-beta",
+              is_mentioned_notification: true,
+            }),
+          ])
+        : makePaginatedResponse([])
+    );
+
+    mocks.updateDefaultView.mockImplementation(
+      () =>
+        new Promise<TNotificationInboxDefaultView>((resolve) => {
+          resolveSlowSave = resolve;
+        })
+    );
+    mocks.resetDefaultView.mockImplementation(
+      () =>
+        new Promise<TNotificationInboxDefaultView>((resolve) => {
+          resolveSlowReset = resolve;
+        })
+    );
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    const alphaSavePromise = activeStore.saveCurrentAsDefaultView("ws-alpha");
+    const alphaResetPromise = activeStore.resetDefaultView("ws-alpha");
+
+    // Switch to ws-beta while ws-alpha save/reset are still in flight
+    await activeStore.initializeWorkspaceInbox("ws-beta");
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-beta");
+    expect(activeStore.currentNotificationTab).toBe(ENotificationTab.MENTIONS);
+    expect(activeStore.defaultView).toEqual(betaDefault);
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-beta")).toEqual(["beta-mention"]);
+
+    // Late resolution of ws-alpha save and reset MUST NOT overwrite ws-beta state
+    resolveSlowSave({
+      default_tab: "all",
+      default_order_by: "created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    });
+    resolveSlowReset({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    const [saveRes, resetRes] = await Promise.all([alphaSavePromise, alphaResetPromise]);
+    expect(saveRes).toBeUndefined();
+    expect(resetRes).toBeUndefined();
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-beta");
+    expect(activeStore.currentNotificationTab).toBe(ENotificationTab.MENTIONS);
+    expect(activeStore.orderBy).toBe(ENotificationOrderBy.UNREAD_FIRST);
+    expect(activeStore.defaultView).toEqual(betaDefault);
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-beta")).toEqual(["beta-mention"]);
+    expect(activeStore.isSavingDefaultView).toBe(false);
   });
 });
