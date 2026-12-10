@@ -602,6 +602,8 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
 
     const currentFilterKey = this.getCurrentFilterKey(workspaceSlug);
+    const expectedInitSeq = this.inboxSessionSeq;
+    let previousPaginationOwner: typeof this.paginationOwner = undefined;
     if (queryParamType === ENotificationQueryParamType.NEXT) {
       // Never allow NEXT pagination to abort or supersede an active first-page (INIT/CURRENT) refresh
       if (
@@ -624,7 +626,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       if (
         !this.paginationOwner ||
         this.paginationOwner.workspaceSlug !== workspaceSlug ||
-        this.paginationOwner.initSeq !== this.inboxSessionSeq ||
+        this.paginationOwner.initSeq !== expectedInitSeq ||
         this.paginationOwner.listSessionId !== this.activeListSessionId ||
         this.paginationOwner.filterKey !== currentFilterKey ||
         this.paginationOwner.nextCursor !== this.paginationInfo.next_cursor
@@ -632,6 +634,19 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
         return undefined;
       }
     } else {
+      // Preserve a valid CURRENT pagination owner snapshot so non-abort refresh failures (e.g. 503) can restore it atomically
+      if (
+        queryParamType === ENotificationQueryParamType.CURRENT &&
+        this.paginationOwner &&
+        this.paginationOwner.workspaceSlug === workspaceSlug &&
+        this.paginationOwner.initSeq === expectedInitSeq &&
+        this.paginationOwner.listSessionId === this.activeListSessionId &&
+        this.paginationOwner.filterKey === currentFilterKey &&
+        this.paginationInfo?.next_page_results &&
+        this.paginationOwner.nextCursor === this.paginationInfo.next_cursor
+      ) {
+        previousPaginationOwner = { ...this.paginationOwner };
+      }
       // Starting a fresh INIT/CURRENT list query advances the list session and invalidates prior NEXT cursors
       this.activeListSessionId += 1;
       this.paginationOwner = undefined;
@@ -651,7 +666,6 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
 
     const expectedWorkspaceSlug = workspaceSlug;
-    const expectedInitSeq = this.inboxSessionSeq;
     const requestListSessionId = this.activeListSessionId;
     const expectedFilterKey = currentFilterKey;
 
@@ -713,6 +727,23 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
         return undefined;
+      }
+      if (queryParamType !== ENotificationQueryParamType.NEXT && isRequestStillCurrent()) {
+        runInAction(() => {
+          if (
+            previousPaginationOwner &&
+            this.paginationInfo?.next_page_results &&
+            this.paginationInfo.next_cursor === previousPaginationOwner.nextCursor
+          ) {
+            this.paginationOwner = {
+              ...previousPaginationOwner,
+              listSessionId: requestListSessionId,
+            };
+          } else {
+            this.paginationInfo = undefined;
+            this.paginationOwner = undefined;
+          }
+        });
       }
       console.error("WorkspaceNotificationStore -> getNotifications -> error", error);
       throw error;

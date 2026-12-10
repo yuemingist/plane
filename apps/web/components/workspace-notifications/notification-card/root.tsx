@@ -66,7 +66,7 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
       ))}
 
       {/* fetch next page notifications */}
-      {paginationInfo && paginationInfo?.next_page_results && (
+      {paginationInfo && paginationInfo?.next_page_results && paginationInfo?.next_cursor && (
         <>
           {loader === ENotificationLoader.PAGINATION_LOADER ? (
             <div className="flex items-center justify-center py-4 text-body-xs-medium">
@@ -76,7 +76,8 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
             <div className="flex items-center justify-center py-4 text-body-xs-medium">
               <button
                 type="button"
-                className="cursor-pointer text-accent-secondary transition-colors hover:text-accent-primary"
+                disabled={Boolean(loader)}
+                className="cursor-pointer text-accent-secondary transition-colors hover:text-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => {
                   void getNextNotifications(workspaceSlug, nextCursor, listSessionId);
                 }}

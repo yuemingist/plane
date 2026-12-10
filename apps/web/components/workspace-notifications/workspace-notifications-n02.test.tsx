@@ -1266,4 +1266,89 @@ describe("Step05 N02 Workspace Notifications", () => {
     expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["ws-alpha-item"]);
     expect(activeStore.isSavingDefaultView).toBe(false);
   });
+
+  it("atomically restores paginationOwner after CURRENT 503 failure so Load More triggers a live request and recovers", async () => {
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    let rejectCurrentRefresh!: (reason?: unknown) => void;
+    let phase: "init" | "current-503" | "next-recover" = "init";
+    let nextRequestCount = 0;
+
+    mocks.fetchNotifications.mockImplementation((_slug: string, params) => {
+      if (params.cursor === "20:0:0") {
+        nextRequestCount += 1;
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("page-2-recovered", { workspace: "id-ws-alpha" })]),
+          next_cursor: undefined,
+          next_page_results: false,
+        });
+      }
+      if (phase === "init") {
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("page-1-existing", { workspace: "id-ws-alpha" })]),
+          next_cursor: "20:0:0",
+          next_page_results: true,
+        });
+      }
+      return new Promise<TNotificationPaginatedInfo>((_resolve, reject) => {
+        rejectCurrentRefresh = reject;
+      });
+    });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    const sessionBefore503 = activeStore.activeListSessionId;
+
+    render(<NotificationCardListRoot workspaceSlug="ws-alpha" workspaceId="id-ws-alpha" />);
+    const initialLoadMore = (await screen.findByRole("button", { name: "load_more" })) as HTMLButtonElement;
+    expect(initialLoadMore.disabled).toBe(false);
+
+    // Trigger CURRENT refresh that will return 503
+    phase = "current-503";
+    const currentRefreshPromise = activeStore
+      .getNotifications("ws-alpha", ENotificationLoader.MUTATION_LOADER, "current" as never)
+      .catch((err) => err);
+
+    await waitFor(() => expect(activeStore.loader).toBe(ENotificationLoader.MUTATION_LOADER));
+    // While CURRENT refresh is in-flight, Load More button is disabled so no dead click occurs
+    expect((screen.getByRole("button", { name: "load_more" }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Simulate 503 failure
+    const err503 = Object.assign(new Error("Service Unavailable"), { response: { status: 503 } });
+    rejectCurrentRefresh(err503);
+    const caughtErr = await currentRefreshPromise;
+    expect(caughtErr).toBe(err503);
+    expect(activeStore.loader).toBeUndefined();
+
+    // Old callback bound to pre-503 session STILL cannot fire
+    const stalePre503Next = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "20:0:0",
+      sessionBefore503
+    );
+    expect(stalePre503Next).toBeUndefined();
+    expect(nextRequestCount).toBe(0);
+
+    // Rendered Load More button is re-enabled and bound to updated activeListSessionId -> clicking MUST fire NEXT request
+    phase = "next-recover";
+    const loadMoreAfter503 = screen.getByRole("button", { name: "load_more" }) as HTMLButtonElement;
+    expect(loadMoreAfter503.disabled).toBe(false);
+    fireEvent.click(loadMoreAfter503);
+
+    await waitFor(() => expect(nextRequestCount).toBe(1));
+    await waitFor(() => expect(activeStore.loader).toBeUndefined());
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["page-1-existing", "page-2-recovered"]);
+  });
 });
