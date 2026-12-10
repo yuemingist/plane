@@ -26,6 +26,8 @@ import type {
   IWorkspaceSidebarNavigationItem,
   IWorkspaceSidebarNavigation,
   IWorkspaceUserPropertiesResponse,
+  IAdvancedSearchResponse,
+  TAdvancedSearchEntity,
 } from "@plane/types";
 // services
 import { APIService } from "@/services/api.service";
@@ -211,14 +213,53 @@ export class WorkspaceService extends APIService {
       project_id?: string;
       search: string;
       workspace_search: boolean;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<IWorkspaceSearchResults> {
-    return this.get(`/api/workspaces/${workspaceSlug}/search/`, {
-      params,
-    })
+    return this.get(
+      `/api/workspaces/${workspaceSlug}/search/`,
+      {
+        params,
+      },
+      {
+        signal,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
+    )
       .then((res) => res?.data)
       .catch((error) => {
         throw error?.response?.data;
+      });
+  }
+
+  async searchWorkspaceResults(
+    workspaceSlug: string,
+    params: {
+      q: string;
+      entity?: TAdvancedSearchEntity;
+      projects?: string;
+      cursor?: string;
+      per_page?: number;
+    },
+    signal?: AbortSignal
+  ): Promise<IAdvancedSearchResponse> {
+    return this.get(
+      `/api/workspaces/${workspaceSlug}/search/results/`,
+      {
+        params,
+      },
+      {
+        signal,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
+    )
+      .then((res) => res?.data)
+      .catch((error) => {
+        throw error;
       });
   }
   async getProductUpdates(): Promise<IProductUpdateResponse[]> {

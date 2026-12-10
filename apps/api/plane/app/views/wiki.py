@@ -21,6 +21,7 @@ from plane.utils.page_access_fence import (
     workspace_fence,
 )
 from plane.utils.page_policy import ROLE_EDITOR, accessible_pages, active_page_project_members
+from plane.utils.search_projection import is_persisted_html_projection_safe, sync_search_projection
 from plane.utils.wiki_tree import (
     MAX_TREE_NODES,
     WikiConflict,
@@ -257,6 +258,10 @@ class WikiPageCreate(WikiBase):
             access=Page.PUBLIC_ACCESS,
         )
         page.save(created_by_id=request.user.id)
+        sync_search_projection(
+            page,
+            trusted=is_persisted_html_projection_safe("<p></p>", page.description_html),
+        )
         link = ProjectPage(workspace_id=page.workspace_id, project=self.project, page=page)
         link.save(created_by_id=request.user.id)
         write_sibling_order([*siblings, page.pk])

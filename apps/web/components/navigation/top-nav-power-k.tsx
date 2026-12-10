@@ -272,7 +272,7 @@ export const TopNavPowerK = observer(() => {
         {isOpen && (
           <Command
             filter={(i18nValue: string, search: string) => {
-              if (i18nValue === "no-results") return 1;
+              if (i18nValue === "no-results" || i18nValue === "go-to-advanced-search") return 1;
               if (i18nValue.toLowerCase().includes(search.toLowerCase())) return 1;
               return 0;
             }}

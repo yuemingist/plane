@@ -221,6 +221,7 @@ def apply_intent(operation):
         from plane.utils.page_references import project_refs
         from plane.utils.page_notifications import EDITED, page_event
         from plane.utils.page_versions import changed_block_ids, record_checkpoint
+        from plane.utils.search_projection import is_page_v2_projection_safe, sync_search_projection
 
         page = Page.objects.select_for_update().get(pk=args["page_id"], **scope)
         version = PageVersion.objects.get(pk=args["version_id"], page=page)
@@ -251,6 +252,11 @@ def apply_intent(operation):
                 "updated_at",
             ],
         )
+        trusted_restore = (
+            version.schema_version == 2
+            and is_page_v2_projection_safe(page.description_json, page.description_html)
+        )
+        sync_search_projection(page, trusted=trusted_restore)
         refs = inspect_body(version.description_json)[1] if version.schema_version == 2 else {}
         project_refs(page, refs)
         receipt = PageContentCommit.objects.create(

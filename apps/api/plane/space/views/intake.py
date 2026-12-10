@@ -25,6 +25,7 @@ from plane.app.serializers import (
 )
 from plane.utils.content_validator import validate_html_content
 from plane.utils.issue_filters import issue_filters
+from plane.utils.search_projection import sync_serializer_search_projection
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models.intake import SourceType
 
@@ -164,6 +165,7 @@ class IntakeIssuePublicViewSet(BaseViewSet):
             project_id=project_deploy_board.project_id,
             state_id=triage_state.id,
         )
+        sync_serializer_search_projection(issue, raw_html=raw_description_html)
 
         # Create an Issue Activity
         issue_activity.delay(

@@ -31,6 +31,7 @@ from plane.db.models import Intake, IntakeIssue, Issue, Project, ProjectMember, 
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.content_validator import validate_html_content
+from plane.utils.search_projection import sync_serializer_search_projection
 from .base import BaseAPIView
 from .issue import is_restricted_guest
 from plane.db.models.intake import SourceType
@@ -213,6 +214,7 @@ class IntakeIssueListCreateAPIEndpoint(BaseAPIView):
             project_id=project_id,
             state_id=triage_state.id,
         )
+        sync_serializer_search_projection(issue, raw_html=raw_description_html)
 
         # create an intake issue
         intake_issue = IntakeIssue.objects.create(

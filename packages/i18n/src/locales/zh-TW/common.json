@@ -737,7 +737,47 @@
       "created_on_date": "建立於 {date}",
       "priority": "優先順序：{value}"
     },
-    "locked": "已鎖定"
+    "locked": "已鎖定",
+    "advanced_search": {
+      "page_label": "{workspace} - 搜尋",
+      "title": "搜尋",
+      "placeholder": "搜尋工作項目、頁面、評論等…",
+      "empty_prompt": "輸入關鍵字以搜尋工作區內的工作項目、頁面、評論等",
+      "max_length_error": "搜尋字詞最多 {count} 個字元",
+      "clear_search": "清除搜尋",
+      "toggle_filters": "篩選條件",
+      "filter_applied": "已套用篩選",
+      "filter_project_label": "專案",
+      "filter_operator_is": "是",
+      "filter_select_projects": "選擇專案",
+      "filter_selected_count": "已選 {count} 項",
+      "clear_filters": "清除",
+      "remove_filters": "移除篩選條件",
+      "no_results_title": "沒有符合的結果",
+      "no_results_description": "嘗試調整關鍵字或移除篩選條件",
+      "error_title": "載入搜尋結果失敗",
+      "retry": "重試",
+      "load_more": "載入更多",
+      "loading_more": "載入中…",
+      "showing_count": "已顯示 {count} / {total} 筆",
+      "entities": {
+        "all": "全部",
+        "issue": "工作項目",
+        "project": "專案",
+        "page": "頁面",
+        "comment": "評論",
+        "cycle": "週期",
+        "module": "模組",
+        "issue_view": "檢視",
+        "intake": "收件"
+      },
+      "match_source": {
+        "exact": "精確符合",
+        "title": "標題",
+        "body": "內文",
+        "comment": "評論"
+      }
+    }
   },
   "chart": {
     "x_axis": "X 軸",
