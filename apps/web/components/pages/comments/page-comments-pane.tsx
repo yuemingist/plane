@@ -21,11 +21,7 @@ import { useTranslation } from "@plane/i18n";
 import type { TPageComment, TPageCommentState, TPageCommentThread, TWikiCursorPage } from "@plane/types";
 import { getFileURL, renderFormattedDate } from "@plane/utils";
 import { useUserProfile } from "@/hooks/store/user";
-import {
-  getCommentShortcutCopy,
-  isComposingKeyboardEvent,
-  shouldSubmitCommentOnKeyDown,
-} from "@/lib/preferences/comment-shortcuts";
+import { getCommentShortcutCopy, shouldSubmitCommentOnKeyDown } from "@/lib/preferences/comment-shortcuts";
 import { PageSelectionNotReady, prepareCommittedPageSelection } from "@/services/wiki/committed-page-selection";
 import { extractWikiApiError, workspaceWikiService } from "@/services/wiki/workspace-wiki.service";
 import type { TPageInstance } from "@/store/pages/base-page";
@@ -370,11 +366,11 @@ const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
       )}
 
       {!isArchived && thread.state === "open" && thread.capabilities.can_reply && (
-        <form onSubmit={(event) => void handleReplySubmit(event)} className="flex items-center gap-1.5 pt-1">
-          <input
-            type="text"
+        <form onSubmit={(event) => void handleReplySubmit(event)} className="flex items-end gap-1.5 pt-1">
+          <textarea
             value={replyBody}
             maxLength={8000}
+            rows={1}
             disabled={busy}
             placeholder={t("wiki_comments.reply_placeholder")}
             onCompositionStart={() => {
@@ -384,26 +380,18 @@ const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
               replyComposingRef.current = false;
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                if (isComposingKeyboardEvent(event, replyComposingRef.current)) {
-                  event.preventDefault();
-                  return;
-                }
-                if (
-                  shouldSubmitCommentOnKeyDown(event, {
-                    submitOnEnter,
-                    isComposing: replyComposingRef.current,
-                  })
-                ) {
-                  event.preventDefault();
-                  void submitReply();
-                } else {
-                  event.preventDefault();
-                }
+              if (
+                shouldSubmitCommentOnKeyDown(event, {
+                  submitOnEnter,
+                  isComposing: replyComposingRef.current,
+                })
+              ) {
+                event.preventDefault();
+                void submitReply();
               }
             }}
             onChange={(event) => setReplyBody(event.target.value)}
-            className="min-w-0 flex-1 rounded-md border border-subtle bg-surface-1 px-2 py-1 text-body-xs-regular text-primary"
+            className="min-h-7 min-w-0 flex-1 resize-y rounded-md border border-subtle bg-surface-1 px-2 py-1 text-body-xs-regular text-primary"
           />
           <Tooltip label={submitTooltip} shortcut={activeShortcut}>
             <Button

@@ -75,6 +75,10 @@ export class ProfileStore implements IUserProfileStore {
 
   // services
   userService: UserService;
+  private updateQueue: Promise<void> = Promise.resolve();
+  private updateSeq: number = 0;
+  private latestFieldSeq = new Map<keyof TUserProfile, number>();
+  private confirmedFieldValues = new Map<keyof TUserProfile, unknown>();
 
   constructor(public store: CoreRootStore) {
     makeObservable(this, {
@@ -93,6 +97,15 @@ export class ProfileStore implements IUserProfileStore {
   }
 
   // helper action
+  private enqueueUpdate = <T>(task: () => Promise<T>): Promise<T> => {
+    const nextTask = this.updateQueue.catch(() => undefined).then(task);
+    this.updateQueue = nextTask.then(
+      () => undefined,
+      () => undefined
+    );
+    return nextTask;
+  };
+
   mutateUserProfile = (data: Partial<TUserProfile>) => {
     if (!data) return;
     runInAction(() => {
@@ -119,11 +132,20 @@ export class ProfileStore implements IUserProfileStore {
       const userProfile = await this.userService.getCurrentUserProfile();
       runInAction(() => {
         this.isLoading = false;
-        this.data = userProfile;
+        const mergedProfile = { ...userProfile };
+        this.latestFieldSeq.forEach((_seq, key) => {
+          if (key in userProfile) {
+            this.confirmedFieldValues.set(key, cloneDeep(userProfile[key]));
+          }
+          if (this.data && key in this.data) {
+            mergedProfile[key] = cloneDeep(this.data[key]) as never;
+          }
+        });
+        this.data = mergedProfile;
       });
-      syncSmoothCursorAttribute(userProfile?.is_smooth_cursor_enabled);
-      if (userProfile.language) {
-        void setLanguage(userProfile.language as TLanguage);
+      syncSmoothCursorAttribute(this.data?.is_smooth_cursor_enabled);
+      if (this.data.language) {
+        void setLanguage(this.data.language as TLanguage);
       }
       return userProfile;
     } catch (error) {
@@ -144,41 +166,73 @@ export class ProfileStore implements IUserProfileStore {
    * @returns {Promise<TUserProfile | undefined>}
    */
   updateUserProfile = async (data: Partial<TUserProfile>): Promise<TUserProfile | undefined> => {
-    const previousValues: Partial<TUserProfile> = {};
-    (Object.keys(data) as Array<keyof TUserProfile>).forEach((key) => {
-      if (this.data && key in this.data) {
-        previousValues[key] = cloneDeep(this.data[key]) as never;
+    const submittedKeys = Object.keys(data) as Array<keyof TUserProfile>;
+    const seq = ++this.updateSeq;
+
+    submittedKeys.forEach((key) => {
+      if (!this.latestFieldSeq.has(key) && this.data && key in this.data) {
+        this.confirmedFieldValues.set(key, cloneDeep(this.data[key]));
+      }
+      this.latestFieldSeq.set(key, seq);
+    });
+
+    if (this.data) {
+      this.mutateUserProfile(data);
+    }
+    if (data.language) {
+      void setLanguage(data.language as TLanguage);
+    }
+
+    return this.enqueueUpdate(async () => {
+      try {
+        const userProfile = await this.userService.updateCurrentUserProfile(data);
+        const fieldsToApply: Partial<TUserProfile> = {};
+        runInAction(() => {
+          submittedKeys.forEach((key) => {
+            const hasServerVal = Boolean(userProfile && typeof userProfile === "object" && key in userProfile);
+            const resolvedVal = hasServerVal ? userProfile[key] : data[key];
+            this.confirmedFieldValues.set(key, cloneDeep(resolvedVal));
+            if (this.latestFieldSeq.get(key) === seq) {
+              fieldsToApply[key] = resolvedVal as never;
+              this.latestFieldSeq.delete(key);
+              this.confirmedFieldValues.delete(key);
+            }
+          });
+          if (this.data && Object.keys(fieldsToApply).length > 0) {
+            this.mutateUserProfile(fieldsToApply);
+          }
+        });
+        return userProfile;
+      } catch (error) {
+        let rollbackLanguage: string | undefined;
+        runInAction(() => {
+          const rollbackFields: Partial<TUserProfile> = {};
+          submittedKeys.forEach((key) => {
+            if (this.latestFieldSeq.get(key) === seq) {
+              if (this.confirmedFieldValues.has(key)) {
+                rollbackFields[key] = cloneDeep(this.confirmedFieldValues.get(key)) as never;
+              }
+              this.latestFieldSeq.delete(key);
+              this.confirmedFieldValues.delete(key);
+            }
+          });
+          if (this.data && Object.keys(rollbackFields).length > 0) {
+            this.mutateUserProfile(rollbackFields);
+          }
+          if ("language" in rollbackFields && rollbackFields.language) {
+            rollbackLanguage = rollbackFields.language;
+          }
+          this.error = {
+            status: "user-profile-update-error",
+            message: "Failed to update user profile",
+          };
+        });
+        if (rollbackLanguage) {
+          void setLanguage(rollbackLanguage as TLanguage);
+        }
+        throw error;
       }
     });
-    try {
-      if (this.data) {
-        this.mutateUserProfile(data);
-      }
-      if (data.language) {
-        void setLanguage(data.language as TLanguage);
-      }
-      const userProfile = await this.userService.updateCurrentUserProfile(data);
-      if (userProfile && typeof userProfile === "object") {
-        runInAction(() => {
-          this.mutateUserProfile(userProfile);
-        });
-      }
-      return userProfile;
-    } catch (error) {
-      runInAction(() => {
-        if (this.data) {
-          this.mutateUserProfile(previousValues);
-        }
-        this.error = {
-          status: "user-profile-update-error",
-          message: "Failed to update user profile",
-        };
-      });
-      if (data.language && previousValues.language) {
-        void setLanguage(previousValues.language as TLanguage);
-      }
-      throw error;
-    }
   };
 
   /**
@@ -252,30 +306,54 @@ export class ProfileStore implements IUserProfileStore {
    * @returns @returns {Promise<TUserProfile | undefined>}
    */
   updateUserTheme = async (data: Partial<IUserTheme>) => {
-    const currentProfileTheme = cloneDeep(this.data.theme);
-    try {
-      runInAction(() => {
-        Object.keys(data).forEach((key) => {
-          const dataKey = key as keyof IUserTheme;
-          if (this.data.theme) set(this.data.theme, dataKey, data[dataKey]);
-        });
-      });
-      const userProfile = await this.userService.updateCurrentUserProfile({
-        theme: this.data.theme,
-      });
-      return userProfile;
-    } catch (error) {
-      runInAction(() => {
-        Object.keys(data).forEach((key: string) => {
-          const userKey: keyof IUserTheme = key as keyof IUserTheme;
-          if (currentProfileTheme) set(this.data.theme, userKey, currentProfileTheme[userKey]);
-        });
-        this.error = {
-          status: "user-profile-theme-update-error",
-          message: "Failed to update user profile theme",
-        };
-      });
-      throw error;
+    const seq = ++this.updateSeq;
+    if (!this.latestFieldSeq.has("theme") && this.data) {
+      this.confirmedFieldValues.set("theme", cloneDeep(this.data.theme));
     }
+    this.latestFieldSeq.set("theme", seq);
+
+    runInAction(() => {
+      Object.keys(data).forEach((key) => {
+        const dataKey = key as keyof IUserTheme;
+        if (this.data.theme) set(this.data.theme, dataKey, data[dataKey]);
+      });
+    });
+    const themePayload = cloneDeep(this.data.theme);
+
+    return this.enqueueUpdate(async () => {
+      try {
+        const userProfile = await this.userService.updateCurrentUserProfile({
+          theme: themePayload,
+        });
+        runInAction(() => {
+          const resolvedTheme =
+            userProfile && typeof userProfile === "object" && "theme" in userProfile ? userProfile.theme : themePayload;
+          this.confirmedFieldValues.set("theme", cloneDeep(resolvedTheme));
+          if (this.latestFieldSeq.get("theme") === seq) {
+            this.mutateUserProfile({ theme: resolvedTheme });
+            this.latestFieldSeq.delete("theme");
+            this.confirmedFieldValues.delete("theme");
+          }
+        });
+        return userProfile;
+      } catch (error) {
+        runInAction(() => {
+          if (this.latestFieldSeq.get("theme") === seq) {
+            if (this.confirmedFieldValues.has("theme")) {
+              this.mutateUserProfile({
+                theme: cloneDeep(this.confirmedFieldValues.get("theme")) as TUserProfile["theme"],
+              });
+            }
+            this.latestFieldSeq.delete("theme");
+            this.confirmedFieldValues.delete("theme");
+          }
+          this.error = {
+            status: "user-profile-theme-update-error",
+            message: "Failed to update user profile theme",
+          };
+        });
+        throw error;
+      }
+    });
   };
 }

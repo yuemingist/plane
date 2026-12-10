@@ -16,6 +16,7 @@ import { GanttChartHeader, GanttChartMainContent } from "@/components/gantt-char
 // hooks
 import { useUserProfile } from "@/hooks/store/user";
 import { useTimeLineChartStore } from "@/hooks/use-timeline-chart";
+import { resolveCalendarShowWeekends } from "@/lib/preferences/calendar";
 //
 import { SIDEBAR_WIDTH } from "../constants";
 import { currentViewDataWithView } from "../data";
@@ -101,6 +102,7 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
   } = useTimeLineChartStore();
   const { data } = useUserProfile();
   const startOfWeek = data?.start_of_the_week;
+  const showWeekends = resolveCalendarShowWeekends(data?.calendar_show_weekends, true);
 
   const updateCurrentViewRenderPayload = (side: null | "left" | "right", view: TGanttViews, targetDate?: Date) => {
     const selectedCurrentView: TGanttViews = view;
@@ -229,6 +231,7 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
         enableDependency={enableDependency}
         itemsContainerWidth={itemsContainerWidth}
         showAllBlocks={showAllBlocks}
+        showWeekends={showWeekends}
         sidebarToRender={sidebarToRender}
         title={title}
         updateCurrentViewRenderPayload={updateCurrentViewRenderPayload}

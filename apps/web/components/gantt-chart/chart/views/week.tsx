@@ -13,7 +13,8 @@ import { useTimeLineChartStore } from "@/hooks/use-timeline-chart";
 import { HEADER_HEIGHT, SIDEBAR_WIDTH } from "../../constants";
 import type { IWeekBlock } from "../../views";
 
-export const WeekChartView = observer(function WeekChartView(_props: any) {
+export const WeekChartView = observer(function WeekChartView(props: { showWeekends?: boolean }) {
+  const { showWeekends = true } = props;
   const { currentViewData, renderView } = useTimeLineChartStore();
   const weekBlocks: IWeekBlock[] = renderView;
 
@@ -85,7 +86,9 @@ export const WeekChartView = observer(function WeekChartView(_props: any) {
                   })}
                   style={{ width: `${currentViewData?.data.dayWidth}px` }}
                 >
-                  {["sat", "sun"].includes(weekDay?.dayData?.shortTitle) && <div className="h-full bg-surface-2" />}
+                  {showWeekends && (weekDay.isWeekend ?? ["sat", "sun"].includes(weekDay?.dayData?.shortTitle)) && (
+                    <div className="h-full bg-surface-2" />
+                  )}
                 </div>
               ))}
             </div>

@@ -6,7 +6,7 @@
 
 import { runInAction } from "mobx";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EStartOfTheWeek } from "@plane/types";
+import { EStartOfTheWeek, type TUserProfile } from "@plane/types";
 import { CalendarStore } from "@/store/issue/issue_calendar_view.store";
 import type { IIssueRootStore } from "@/store/issue/root.store";
 import type { CoreRootStore } from "@/store/root.store";
@@ -98,5 +98,113 @@ describe("ProfileStore & CalendarStore preferences", () => {
     profileStore.mutateUserProfile({ start_of_the_week: EStartOfTheWeek.MONDAY });
     const mondayWeekDays = Object.values(calendarStore.allDaysOfActiveWeek ?? {}).map((d) => d.date.getDay());
     expect(mondayWeekDays[0]).toBe(EStartOfTheWeek.MONDAY);
+  });
+
+  it("serializes concurrent cross-field updates without stale full-response overwrites or cross-field rollback", async () => {
+    const store = new ProfileStore({} as CoreRootStore);
+    const baseline: TUserProfile = {
+      ...store.data,
+      id: "profile-1",
+      user: "user-1",
+      is_smooth_cursor_enabled: false,
+      submit_on_enter: false,
+      calendar_show_weekends: null,
+    };
+    runInAction(() => {
+      store.data = { ...baseline };
+    });
+
+    type Deferred = {
+      resolve: (val: typeof baseline) => void;
+      reject: (err: Error) => void;
+    };
+    const deferreds: Deferred[] = [];
+    const apiSpy = vi.spyOn(store.userService, "updateCurrentUserProfile").mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          deferreds.push({ resolve, reject });
+        })
+    );
+
+    const p1 = store.updateUserProfile({ is_smooth_cursor_enabled: true });
+    const p2 = store.updateUserProfile({ submit_on_enter: true });
+    const p3 = store.updateUserProfile({ calendar_show_weekends: false });
+
+    // Optimistic state updates immediately for all 3 fields while only request 1 is in flight
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(store.data.submit_on_enter).toBe(true);
+    expect(store.data.calendar_show_weekends).toBe(false);
+    await vi.waitFor(() => expect(apiSpy).toHaveBeenCalledTimes(1));
+    expect(apiSpy).toHaveBeenNthCalledWith(1, { is_smooth_cursor_enabled: true });
+
+    // Request 1 resolves with a stale full-record response that still has old submit_on_enter/calendar_show_weekends
+    deferreds[0].resolve({
+      ...baseline,
+      is_smooth_cursor_enabled: true,
+      submit_on_enter: false,
+      calendar_show_weekends: null,
+    });
+    await p1;
+
+    // Stale fields in response 1 must NOT overwrite concurrent optimistic updates
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(store.data.submit_on_enter).toBe(true);
+    expect(store.data.calendar_show_weekends).toBe(false);
+    await vi.waitFor(() => expect(apiSpy).toHaveBeenCalledTimes(2));
+    expect(apiSpy).toHaveBeenNthCalledWith(2, { submit_on_enter: true });
+
+    // Request 2 fails: only submit_on_enter rolls back, leaving other fields intact
+    deferreds[1].reject(new Error("submit_on_enter failed"));
+    await expect(p2).rejects.toThrow("submit_on_enter failed");
+
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(store.data.submit_on_enter).toBe(false);
+    expect(store.data.calendar_show_weekends).toBe(false);
+    await vi.waitFor(() => expect(apiSpy).toHaveBeenCalledTimes(3));
+    expect(apiSpy).toHaveBeenNthCalledWith(3, { calendar_show_weekends: false });
+
+    deferreds[2].resolve({
+      ...baseline,
+      is_smooth_cursor_enabled: true,
+      submit_on_enter: false,
+      calendar_show_weekends: false,
+    });
+    await p3;
+
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(store.data.submit_on_enter).toBe(false);
+    expect(store.data.calendar_show_weekends).toBe(false);
+  });
+
+  it("handles rapid same-field toggles without older failure/success clobbering newer intent", async () => {
+    const store = new ProfileStore({} as CoreRootStore);
+    const baseline = { ...store.data, id: "profile-1", user: "user-1", is_smooth_cursor_enabled: false };
+    runInAction(() => {
+      store.data = { ...baseline };
+    });
+
+    const deferreds: Array<{ resolve: (v: typeof baseline) => void; reject: (e: Error) => void }> = [];
+    vi.spyOn(store.userService, "updateCurrentUserProfile").mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          deferreds.push({ resolve, reject });
+        })
+    );
+
+    const p1 = store.updateUserProfile({ is_smooth_cursor_enabled: true });
+    const p2 = store.updateUserProfile({ is_smooth_cursor_enabled: false });
+    expect(store.data.is_smooth_cursor_enabled).toBe(false);
+    await vi.waitFor(() => expect(deferreds.length).toBe(1));
+
+    // 1st succeeds -> confirmed value becomes true, but optimistic false stays because p2 is newer
+    deferreds[0].resolve({ ...baseline, is_smooth_cursor_enabled: true });
+    await p1;
+    expect(store.data.is_smooth_cursor_enabled).toBe(false);
+
+    // 2nd fails -> rolls back to last confirmed server value (true), not original false
+    await vi.waitFor(() => expect(deferreds.length).toBe(2));
+    deferreds[1].reject(new Error("toggle back failed"));
+    await expect(p2).rejects.toThrow("toggle back failed");
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
   });
 });

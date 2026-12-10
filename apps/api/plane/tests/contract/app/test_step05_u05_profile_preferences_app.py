@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
+from django.db import close_old_connections, connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -152,3 +156,71 @@ class TestStep05U05ProfilePreferences:
         assert profile_a.calendar_show_weekends is False
         assert profile_b.submit_on_enter is False
         assert profile_b.calendar_show_weekends is None
+
+    def test_partial_patch_uses_row_lock_and_updates_only_validated_fields(self):
+        user, profile = _make_user_with_profile("pref_partial")
+        client = APIClient()
+        client.force_authenticate(user=user)
+
+        with CaptureQueriesContext(connection) as queries:
+            resp = client.patch(
+                PROFILE_ME_URL,
+                {"is_smooth_cursor_enabled": True},
+                format="json",
+            )
+
+        assert resp.status_code == status.HTTP_200_OK, resp.data
+        assert resp.data["is_smooth_cursor_enabled"] is True
+
+        sqls = [q["sql"] for q in queries]
+        assert any("FOR UPDATE" in sql for sql in sqls), sqls
+        update_sqls = [sql for sql in sqls if sql.lstrip().startswith("UPDATE ") and "profiles" in sql]
+        assert len(update_sqls) == 1, update_sqls
+        assert '"is_smooth_cursor_enabled"' in update_sqls[0]
+        assert '"submit_on_enter"' not in update_sqls[0]
+        assert '"calendar_show_weekends"' not in update_sqls[0]
+
+        profile.refresh_from_db()
+        assert profile.is_smooth_cursor_enabled is True
+        assert profile.submit_on_enter is False
+        assert profile.calendar_show_weekends is None
+
+
+@pytest.mark.contract
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_disjoint_preference_patches_preserve_all_updates():
+    user, profile = _make_user_with_profile("pref_concurrent")
+    payloads = [
+        {"is_smooth_cursor_enabled": True},
+        {"submit_on_enter": True},
+        {"calendar_show_weekends": False},
+    ]
+    barrier = Barrier(len(payloads), timeout=5)
+
+    def patch_field(payload: dict):
+        close_old_connections()
+        try:
+            client = APIClient()
+            client.force_authenticate(user=user)
+            barrier.wait()
+            return client.patch(PROFILE_ME_URL, payload, format="json")
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=len(payloads)) as pool:
+        responses = list(pool.map(patch_field, payloads))
+
+    assert [resp.status_code for resp in responses] == [status.HTTP_200_OK] * len(payloads)
+
+    profile.refresh_from_db()
+    assert profile.is_smooth_cursor_enabled is True
+    assert profile.submit_on_enter is True
+    assert profile.calendar_show_weekends is False
+
+    verify_client = APIClient()
+    verify_client.force_authenticate(user=user)
+    final_get = verify_client.get(PROFILE_ME_URL)
+    assert final_get.status_code == status.HTTP_200_OK
+    assert final_get.data["is_smooth_cursor_enabled"] is True
+    assert final_get.data["submit_on_enter"] is True
+    assert final_get.data["calendar_show_weekends"] is False

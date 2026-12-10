@@ -327,18 +327,144 @@ describe("Comment submit_on_enter, IME guard, and dynamic hints/tooltips", () =>
     fireEvent.keyDown(composer, { key: "Enter", metaKey: true });
     await waitFor(() => expect(createThreadSpy).toHaveBeenCalledTimes(1));
 
-    // Thread reply input guards plain Enter & IME when submitOnEnter is false
+    // Thread reply textarea guards plain Enter & IME without blocking IME composition or newlines when submitOnEnter is false
     const replyInput = await screen.findByPlaceholderText("wiki_comments.reply_placeholder");
+    expect(replyInput.tagName).toBe("TEXTAREA");
     fireEvent.change(replyInput, { target: { value: "Reply text" } });
+
     fireEvent.compositionStart(replyInput);
-    fireEvent.keyDown(replyInput, { key: "Enter", metaKey: true });
+    const imeModEnterEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    replyInput.dispatchEvent(imeModEnterEvent);
+    expect(imeModEnterEvent.defaultPrevented).toBe(false);
     expect(createReplySpy).not.toHaveBeenCalled();
     fireEvent.compositionEnd(replyInput);
 
-    fireEvent.keyDown(replyInput, { key: "Enter" });
+    const plainEnterEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    replyInput.dispatchEvent(plainEnterEvent);
+    expect(plainEnterEvent.defaultPrevented).toBe(false);
+    expect(createReplySpy).not.toHaveBeenCalled();
+
+    const shiftEnterEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    replyInput.dispatchEvent(shiftEnterEvent);
+    expect(shiftEnterEvent.defaultPrevented).toBe(false);
     expect(createReplySpy).not.toHaveBeenCalled();
 
     fireEvent.keyDown(replyInput, { key: "Enter", metaKey: true });
     await waitFor(() => expect(createReplySpy).toHaveBeenCalledWith("team", "page-1", "thread-1", "Reply text"));
+  });
+
+  it("allows Shift+Enter newlines and non-blocking CJK IME Enter in PageCommentsPane thread reply when submit_on_enter is true", async () => {
+    mocks.submitOnEnter = true;
+
+    const thread: TPageCommentThread = {
+      id: "thread-2",
+      kind: "page",
+      state: "open",
+      state_revision: 1,
+      author: { id: "u-1", name: "Alice", avatar_url: null },
+      created_at: "2026-12-01T10:00:00Z",
+      resolved_at: null,
+      resolved_by: null,
+      last_comment_at: "2026-12-01T10:00:00Z",
+      anchor: null,
+      comment_count: 1,
+      capabilities: { can_reply: true, can_resolve: false, can_reopen: false, can_delete: false },
+      preview_comment: {
+        id: "pc-2",
+        thread_id: "thread-2",
+        author: { id: "u-1", name: "Alice", avatar_url: null },
+        body: "Initial",
+        deleted: false,
+        created_at: "2026-12-01T10:00:00Z",
+        updated_at: "2026-12-01T10:00:00Z",
+        capabilities: { can_edit: false, can_delete: false },
+      },
+    };
+
+    vi.spyOn(workspaceWikiService, "listCommentThreads").mockResolvedValue({
+      results: [thread],
+      next_cursor: null,
+    });
+    vi.spyOn(workspaceWikiService, "listThreadComments").mockResolvedValue({
+      results: [thread.preview_comment!],
+      next_cursor: null,
+    });
+    const createReplySpy = vi
+      .spyOn(workspaceWikiService, "createThreadComment")
+      .mockResolvedValue(thread.preview_comment!);
+
+    const page = { id: "page-2", archived_at: null, access: EPageAccess.PUBLIC } as unknown as TPageInstance;
+
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <PageCommentsPane
+          page={page}
+          extensionData={{
+            workspaceSlug: "team",
+            editorRef: { current: null },
+            canComment: true,
+            isRevoked: false,
+            pendingInlineCapture: null,
+            onClearPendingInlineCapture: vi.fn(),
+            activeThreadId: null,
+            onSelectThreadId: vi.fn(),
+          }}
+        />
+      </SWRConfig>
+    );
+
+    const replyTextarea = await screen.findByPlaceholderText("wiki_comments.reply_placeholder");
+    expect(replyTextarea.tagName).toBe("TEXTAREA");
+    fireEvent.change(replyTextarea, { target: { value: "Line 1" } });
+
+    // Shift+Enter must NOT be prevented or submit (allows newline in textarea)
+    const shiftEnterEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    replyTextarea.dispatchEvent(shiftEnterEvent);
+    expect(shiftEnterEvent.defaultPrevented).toBe(false);
+    expect(createReplySpy).not.toHaveBeenCalled();
+
+    // IME composition Enter must safely exit without submitting AND without calling preventDefault
+    fireEvent.compositionStart(replyTextarea);
+    const imeCompositionEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    replyTextarea.dispatchEvent(imeCompositionEnter);
+    expect(imeCompositionEnter.defaultPrevented).toBe(false);
+    expect(createReplySpy).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(replyTextarea);
+
+    const nativeImeEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    Object.defineProperty(nativeImeEvent, "isComposing", { value: true });
+    replyTextarea.dispatchEvent(nativeImeEvent);
+    expect(nativeImeEvent.defaultPrevented).toBe(false);
+    expect(createReplySpy).not.toHaveBeenCalled();
+
+    const keyCode229Event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    replyTextarea.dispatchEvent(keyCode229Event);
+    expect(keyCode229Event.defaultPrevented).toBe(false);
+    expect(createReplySpy).not.toHaveBeenCalled();
+
+    // Real multiline value + non-composing Enter submits cleanly
+    fireEvent.change(replyTextarea, { target: { value: "Line 1\nLine 2" } });
+    fireEvent.keyDown(replyTextarea, { key: "Enter" });
+    await waitFor(() => expect(createReplySpy).toHaveBeenCalledWith("team", "page-2", "thread-2", "Line 1\nLine 2"));
   });
 });

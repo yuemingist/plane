@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { makeAutoObservable, runInAction } from "mobx";
+import { runInAction } from "mobx";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import enCommon from "../../../../../../../../packages/i18n/src/locales/en/common.json";
 import enSettings from "../../../../../../../../packages/i18n/src/locales/en/settings.json";
@@ -17,13 +17,14 @@ import { EStartOfTheWeek } from "@plane/types";
 import { useProjectsAppPowerKCommands } from "@/components/power-k/config/commands";
 import { PROFILE_SETTINGS_PAGES_MAP } from "@/components/settings/profile/content/pages";
 import { PreferencesProfileSettings } from "@/components/settings/profile/content/pages/preferences";
+import type { CoreRootStore } from "@/store/root.store";
+import { ProfileStore } from "@/store/user/profile.store";
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   updateUserProfileImpl: vi.fn(),
   updateCurrentUser: vi.fn(),
-  updateUserTheme: vi.fn(),
-  profileState: null as { data: TUserProfile } | null,
+  profileStore: null as ProfileStore | null,
 }));
 
 function lookupEn(key: string, options?: Record<string, unknown>): string {
@@ -81,31 +82,10 @@ vi.mock("@/hooks/store/user", () => ({
   useUser: () => ({
     data: { id: "user-1", user_timezone: "Asia/Shanghai" },
     updateCurrentUser: mocks.updateCurrentUser,
-    userProfile: { data: mocks.profileState?.data },
+    userProfile: { data: mocks.profileStore?.data },
     permission: { allowPermissions: () => true },
   }),
-  useUserProfile: () => ({
-    data: mocks.profileState?.data,
-    updateUserProfile: async (payload: Partial<TUserProfile>) => {
-      const prev = { ...(mocks.profileState?.data as TUserProfile) };
-      runInAction(() => {
-        if (mocks.profileState) {
-          Object.assign(mocks.profileState.data, payload);
-        }
-      });
-      try {
-        return await mocks.updateUserProfileImpl(payload);
-      } catch (err) {
-        runInAction(() => {
-          if (mocks.profileState) {
-            Object.assign(mocks.profileState.data, prev);
-          }
-        });
-        throw err;
-      }
-    },
-    updateUserTheme: mocks.updateUserTheme,
-  }),
+  useUserProfile: () => mocks.profileStore!,
   useUserPermissions: () => ({
     allowPermissions: () => true,
   }),
@@ -181,8 +161,9 @@ describe("Profile preferences, smooth cursor CSS, profile tabs & Power K regress
       }
     );
     document.documentElement.removeAttribute("data-smooth-cursor");
-    mocks.profileState = makeAutoObservable({
-      data: {
+    const store = new ProfileStore({} as CoreRootStore);
+    runInAction(() => {
+      store.data = {
         id: "prof-1",
         user: "user-1",
         role: undefined,
@@ -208,8 +189,12 @@ describe("Profile preferences, smooth cursor CSS, profile tabs & Power K regress
         is_smooth_cursor_enabled: false,
         submit_on_enter: false,
         calendar_show_weekends: null,
-      },
+      };
     });
+    vi.spyOn(store.userService, "updateCurrentUserProfile").mockImplementation((payload) =>
+      mocks.updateUserProfileImpl(payload)
+    );
+    mocks.profileStore = store;
     mocks.updateUserProfileImpl.mockResolvedValue({});
   });
 
@@ -349,5 +334,85 @@ describe("Profile preferences, smooth cursor CSS, profile tabs & Power K regress
     expect(renderedGroups).toEqual(
       expect.arrayContaining(["account", "create", "help", "miscellaneous", "navigation", "preferences"])
     );
+  });
+
+  it("serializes rapid cross-control preference clicks and preserves updates when stale full responses or partial errors occur", async () => {
+    const baseline = { ...mocks.profileStore!.data };
+    const deferreds: Array<{ resolve: (val: TUserProfile) => void; reject: (err: Error) => void }> = [];
+    mocks.updateUserProfileImpl.mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          deferreds.push({ resolve, reject });
+        })
+    );
+
+    render(<PreferencesProfileSettings />);
+
+    const smoothSwitch = screen.getByRole("switch", { name: "Smooth Cursor" });
+    const submitSwitch = screen.getByRole("switch", { name: "Submit comments with Enter" });
+    const weekendsTrigger = screen.getByRole("combobox", { name: "Calendar weekends" });
+
+    // Rapidly toggle Smooth Cursor, Submit on Enter, and Calendar weekends before any request resolves
+    fireEvent.click(smoothSwitch);
+    fireEvent.click(submitSwitch);
+    fireEvent.pointerDown(weekendsTrigger);
+    fireEvent.click(weekendsTrigger);
+    const hideOption = await screen.findByRole("option", { name: "Always hide" });
+    fireEvent.pointerMove(hideOption);
+    fireEvent.pointerDown(hideOption);
+    fireEvent.mouseDown(hideOption);
+    fireEvent.mouseUp(hideOption);
+    fireEvent.click(hideOption);
+
+    // Only the first request should be in flight; all 3 controls reflect optimistic state
+    expect(mocks.updateUserProfileImpl).toHaveBeenCalledTimes(1);
+    expect(mocks.updateUserProfileImpl).toHaveBeenNthCalledWith(1, { is_smooth_cursor_enabled: true });
+    expect(smoothSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(submitSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(weekendsTrigger.textContent).toContain("Always hide");
+
+    // 1st request returns stale full payload with old submit_on_enter=false and calendar_show_weekends=null
+    deferreds[0].resolve({
+      ...baseline,
+      is_smooth_cursor_enabled: true,
+      submit_on_enter: false,
+      calendar_show_weekends: null,
+    });
+    await waitFor(() => expect(mocks.updateUserProfileImpl).toHaveBeenCalledTimes(2));
+    expect(mocks.updateUserProfileImpl).toHaveBeenNthCalledWith(2, { submit_on_enter: true });
+    expect(submitSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(weekendsTrigger.textContent).toContain("Always hide");
+
+    // 2nd request fails: only submit_on_enter rolls back
+    deferreds[1].reject(new Error("network fail"));
+    await waitFor(() => expect(mocks.updateUserProfileImpl).toHaveBeenCalledTimes(3));
+    expect(mocks.updateUserProfileImpl).toHaveBeenNthCalledWith(3, { calendar_show_weekends: false });
+    expect(smoothSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(submitSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(weekendsTrigger.textContent).toContain("Always hide");
+
+    // 3rd request succeeds
+    deferreds[2].resolve({
+      ...baseline,
+      is_smooth_cursor_enabled: true,
+      submit_on_enter: false,
+      calendar_show_weekends: false,
+    });
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          type: "success",
+          message: "Calendar weekends preference updated",
+        })
+      )
+    );
+
+    expect(mocks.profileStore!.data.is_smooth_cursor_enabled).toBe(true);
+    expect(mocks.profileStore!.data.submit_on_enter).toBe(false);
+    expect(mocks.profileStore!.data.calendar_show_weekends).toBe(false);
+    expect(document.documentElement.getAttribute("data-smooth-cursor")).toBe("true");
+    expect(smoothSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(submitSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(weekendsTrigger.textContent).toContain("Always hide");
   });
 });
