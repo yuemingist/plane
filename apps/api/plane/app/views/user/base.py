@@ -468,9 +468,15 @@ class ProfileEndpoint(BaseAPIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def patch(self, request):
-        profile = Profile.objects.get(user=request.user)
-        serializer = ProfileSerializer(profile, data=request.data, partial=True)
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            profile = Profile.objects.select_for_update().get(user=request.user)
+            serializer = ProfileSerializer(profile, data=request.data, partial=True)
+            if serializer.is_valid():
+                validated_data = serializer.validated_data
+                if validated_data:
+                    for attr, value in validated_data.items():
+                        setattr(profile, attr, value)
+                    update_fields = list(dict.fromkeys([*validated_data.keys(), "updated_at"]))
+                    profile.save(update_fields=update_fields)
+                return Response(ProfileSerializer(profile).data, status=status.HTTP_200_OK)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

@@ -65,6 +65,7 @@ vi.mock("@plane/blocks/toast", () => ({
 
 vi.mock("@/hooks/store/user", () => ({
   useUserPermissions: () => ({ allowPermissions: () => mocks.isAdmin }),
+  useUserProfile: () => ({ data: { submit_on_enter: false } }),
 }));
 
 vi.mock("@/hooks/store/use-project", () => ({

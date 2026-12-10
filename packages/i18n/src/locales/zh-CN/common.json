@@ -1085,5 +1085,18 @@
   "errors": {
     "max_characters_exceeded": "内容不能超过 {max} 个字符"
   },
-  "character_limit_hint": "最多 {max} 个字符"
+  "character_limit_hint": "最多 {max} 个字符",
+  "comment_shortcuts": {
+    "enter_to_submit": "Enter 提交 · Shift + Enter 换行",
+    "mod_enter_to_submit": "{shortcut} 提交",
+    "tooltip_submit": "提交（{shortcut}）"
+  },
+  "projects_sidebar": {
+    "filter_aria_label": "筛选项目",
+    "filter_placeholder": "筛选项目...",
+    "clear_filter_aria_label": "清除项目筛选",
+    "filter_empty": "未找到匹配的项目",
+    "clear_filter_button": "清除筛选"
+  },
+  "calendar_weekends_controlled_by_profile": "由个人偏好设置控制"
 }

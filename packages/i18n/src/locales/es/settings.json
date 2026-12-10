@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "Preferencias",
-      "description": "Personaliza tu experiencia de la aplicación según tu forma de trabajar"
+      "description": "Personaliza tu experiencia de la aplicación según tu forma de trabajar",
+      "smooth_cursor": {
+        "updated": "Preferencia de cursor suave actualizada",
+        "update_failed": "Error al actualizar la preferencia de cursor suave"
+      },
+      "submit_on_enter": {
+        "title": "Enviar comentarios con Enter",
+        "description": "Pulsa Enter para enviar y Shift + Enter para nueva línea. Si está desactivado, usa {shortcut}.",
+        "updated": "Atajo de envío de comentarios actualizado",
+        "update_failed": "Error al actualizar el atajo de envío de comentarios"
+      },
+      "calendar_show_weekends": {
+        "title": "Fines de semana en calendario",
+        "description": "Controla si los fines de semana se muestran en las vistas de calendario.",
+        "options": {
+          "follow_view": "Seguir vista",
+          "always_show": "Mostrar siempre",
+          "always_hide": "Ocultar siempre"
+        },
+        "updated": "Preferencia de fines de semana actualizada",
+        "update_failed": "Error al actualizar la preferencia de fines de semana"
+      },
+      "start_of_week": {
+        "title": "Primer día de la semana",
+        "description": "Esto cambiará cómo se ven todos los calendarios en tu aplicación.",
+        "updated": "Primer día de la semana actualizado correctamente",
+        "update_failed": "Por favor, inténtalo de nuevo más tarde."
+      }
     },
     "notifications": {
       "heading": "Notificaciones por correo electrónico",

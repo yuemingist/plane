@@ -243,7 +243,7 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
       })
     );
     // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
-  }, [projectId, isLastChild, projectListType, handleOnProjectDrop]);
+  }, [projectId, isLastChild, projectListType, handleOnProjectDrop, disableDrag, disableDrop]);
 
   useEffect(() => {
     if (isMenuActive) toggleAnySidebarDropdown(true);

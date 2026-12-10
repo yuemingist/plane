@@ -16,6 +16,7 @@ import { GanttChartHeader, GanttChartMainContent } from "@/components/gantt-char
 // hooks
 import { useUserProfile } from "@/hooks/store/user";
 import { useTimeLineChartStore } from "@/hooks/use-timeline-chart";
+import { resolveCalendarShowWeekends } from "@/lib/preferences/calendar";
 //
 import { SIDEBAR_WIDTH } from "../constants";
 import { currentViewDataWithView } from "../data";
@@ -45,6 +46,13 @@ type ChartViewRootProps = {
   quickAdd?: React.ReactNode | undefined;
   showToday: boolean;
   isEpic?: boolean;
+};
+
+const updateCurrentLeftScrollPosition = (width: number) => {
+  const scrollContainer = document.querySelector("#gantt-container") as HTMLDivElement;
+  if (!scrollContainer) return;
+
+  scrollContainer.scrollLeft = width + scrollContainer?.scrollLeft;
 };
 
 const timelineViewHelpers = {
@@ -94,6 +102,7 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
   } = useTimeLineChartStore();
   const { data } = useUserProfile();
   const startOfWeek = data?.start_of_the_week;
+  const showWeekends = resolveCalendarShowWeekends(data?.calendar_show_weekends, true);
 
   const updateCurrentViewRenderPayload = (side: null | "left" | "right", view: TGanttViews, targetDate?: Date) => {
     const selectedCurrentView: TGanttViews = view;
@@ -148,11 +157,11 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
     setFullScreenMode((prevData) => !prevData);
   };
 
-  // handling the scroll positioning from left and right
+  // handling the scroll positioning from left and right and re-generating when startOfWeek changes
   useEffect(() => {
     handleToday();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [startOfWeek]);
 
   useLayoutEffect(() => {
     const scrollLeft = scrollLeftBeforeFullScreenToggle.current;
@@ -169,13 +178,6 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
     const scrollContainer = document.querySelector("#gantt-container") as HTMLDivElement;
     if (!scrollContainer) return;
     setItemsContainerWidth(width + scrollContainer?.scrollLeft);
-  };
-
-  const updateCurrentLeftScrollPosition = (width: number) => {
-    const scrollContainer = document.querySelector("#gantt-container") as HTMLDivElement;
-    if (!scrollContainer) return;
-
-    scrollContainer.scrollLeft = width + scrollContainer?.scrollLeft;
   };
 
   const handleScrollToCurrentSelectedDate = (currentState: ChartDataType, date: Date) => {
@@ -229,6 +231,7 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
         enableDependency={enableDependency}
         itemsContainerWidth={itemsContainerWidth}
         showAllBlocks={showAllBlocks}
+        showWeekends={showWeekends}
         sidebarToRender={sidebarToRender}
         title={title}
         updateCurrentViewRenderPayload={updateCurrentViewRenderPayload}

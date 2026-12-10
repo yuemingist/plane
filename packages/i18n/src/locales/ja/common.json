@@ -1085,5 +1085,18 @@
   "errors": {
     "max_characters_exceeded": "Content cannot exceed {max} characters"
   },
-  "character_limit_hint": "Max {max} characters"
+  "character_limit_hint": "Max {max} characters",
+  "comment_shortcuts": {
+    "enter_to_submit": "Enter で送信 · Shift + Enter で改行",
+    "mod_enter_to_submit": "{shortcut} で送信",
+    "tooltip_submit": "送信 ({shortcut})"
+  },
+  "projects_sidebar": {
+    "filter_aria_label": "プロジェクトを絞り込む",
+    "filter_placeholder": "プロジェクトを絞り込む...",
+    "clear_filter_aria_label": "プロジェクト絞り込みをクリア",
+    "filter_empty": "一致するプロジェクトがありません",
+    "clear_filter_button": "フィルターをクリア"
+  },
+  "calendar_weekends_controlled_by_profile": "プロフィール設定で制御されています"
 }

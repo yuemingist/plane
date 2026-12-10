@@ -20,6 +20,7 @@ export interface IDayBlock {
   };
   title: string;
   today: boolean;
+  isWeekend?: boolean;
 }
 
 export interface IWeekBlock {
@@ -194,12 +195,14 @@ const populateDaysForWeek = (startDate: Date, startOfWeek: EStartOfTheWeek = ESt
   const weekDays = generateWeeks(startOfWeek);
 
   for (let i = 0; i < 7; i++) {
+    const dayOfWeek = currentDate.getDay();
     days.push({
       date: new Date(currentDate),
-      day: currentDate.getDay(),
+      day: dayOfWeek,
       dayData: weekDays[i],
       title: `${weekDays[i].abbreviation} ${currentDate.getDate()}`,
       today: today.setHours(0, 0, 0, 0) == currentDate.setHours(0, 0, 0, 0),
+      isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
     });
     currentDate.setDate(currentDate.getDate() + 1);
   }

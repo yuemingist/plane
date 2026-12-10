@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "Préférences",
-      "description": "Personnalisez votre expérience de l’application selon votre façon de travailler"
+      "description": "Personnalisez votre expérience de l’application selon votre façon de travailler",
+      "smooth_cursor": {
+        "updated": "Préférence de curseur fluide mise à jour",
+        "update_failed": "Échec de la mise à jour de la préférence de curseur fluide"
+      },
+      "submit_on_enter": {
+        "title": "Envoyer les commentaires avec Entrée",
+        "description": "Appuyez sur Entrée pour envoyer et Shift + Entrée pour un saut de ligne. Désactivé, utilisez {shortcut}.",
+        "updated": "Raccourci d’envoi des commentaires mis à jour",
+        "update_failed": "Échec de la mise à jour du raccourci d’envoi des commentaires"
+      },
+      "calendar_show_weekends": {
+        "title": "Week-ends du calendrier",
+        "description": "Choisissez si les week-ends sont affichés dans les vues calendrier des éléments de travail.",
+        "options": {
+          "follow_view": "Suivre la vue",
+          "always_show": "Toujours afficher",
+          "always_hide": "Toujours masquer"
+        },
+        "updated": "Préférence des week-ends du calendrier mise à jour",
+        "update_failed": "Échec de la mise à jour de la préférence des week-ends"
+      },
+      "start_of_week": {
+        "title": "Premier jour de la semaine",
+        "description": "Cela modifiera l’apparence de tous les calendriers dans votre application.",
+        "updated": "Premier jour de la semaine mis à jour avec succès",
+        "update_failed": "Veuillez réessayer plus tard."
+      }
     },
     "notifications": {
       "heading": "Notifications par e-mail",

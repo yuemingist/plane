@@ -15,6 +15,8 @@ import { StartOfWeekPreference } from "@/components/profile/start-of-week-prefer
 import { SettingsControlItem } from "@/components/settings/control-item";
 // hooks
 import { useUser, useUserProfile } from "@/hooks/store/user";
+// local imports
+import { CalendarShowWeekendsPreference } from "./calendar-show-weekends-preference";
 
 export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
   function ProfileSettingsLanguageAndTimezonePreferencesList() {
@@ -97,10 +99,11 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
         />
         <StartOfWeekPreference
           option={{
-            title: "First day of the week",
-            description: "This will change how all calendars in your app look.",
+            title: t("account_settings.preferences.start_of_week.title"),
+            description: t("account_settings.preferences.start_of_week.description"),
           }}
         />
+        <CalendarShowWeekendsPreference />
       </div>
     );
   }

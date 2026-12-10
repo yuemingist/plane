@@ -1085,5 +1085,18 @@
   "errors": {
     "max_characters_exceeded": "內容不能超過 {max} 個字元"
   },
-  "character_limit_hint": "最多 {max} 個字元"
+  "character_limit_hint": "最多 {max} 個字元",
+  "comment_shortcuts": {
+    "enter_to_submit": "Enter 提交 · Shift + Enter 換行",
+    "mod_enter_to_submit": "{shortcut} 提交",
+    "tooltip_submit": "提交（{shortcut}）"
+  },
+  "projects_sidebar": {
+    "filter_aria_label": "篩選專案",
+    "filter_placeholder": "篩選專案...",
+    "clear_filter_aria_label": "清除專案篩選",
+    "filter_empty": "找不到符合的專案",
+    "clear_filter_button": "清除篩選"
+  },
+  "calendar_weekends_controlled_by_profile": "由個人偏好設定控制"
 }

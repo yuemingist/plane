@@ -17,6 +17,9 @@ import { isCommentEmpty } from "@plane/utils";
 // components
 import { LiteTextEditor } from "@/components/editor/lite-text";
 import { IssueCommentToolbar } from "@/components/editor/lite-text/toolbar";
+// hooks
+import { useUserProfile } from "@/hooks/store/user";
+import { getCommentShortcutCopy, shouldSubmitCommentOnKeyDown } from "@/lib/preferences/comment-shortcuts";
 
 type Props = {
   activityOperations: TCommentsOperations;
@@ -41,10 +44,15 @@ export const CommentCardEditForm = observer(function CommentCardEditForm(props: 
     workspaceSlug,
   } = props;
   const { t } = useTranslation();
+  // store hooks
+  const { data: userProfile } = useUserProfile();
   // refs
   const editorRef = useRef<EditorRefApi>(null);
+  const composingRef = useRef(false);
   // states
   const [isEditorReady, setIsEditorReady] = useState(false);
+  const submitOnEnter = Boolean(userProfile?.submit_on_enter);
+  const { hintText, submitTooltip, activeShortcut, ariaKeyShortcuts } = getCommentShortcutCopy(submitOnEnter, t);
   // form info
   const {
     formState: { isSubmitting },
@@ -89,6 +97,10 @@ export const CommentCardEditForm = observer(function CommentCardEditForm(props: 
       onSubmit={() => void handleSubmit(onEnter)()}
       canSubmit={canSubmit}
       isSubmitting={isSubmitting}
+      shortcutHint={hintText}
+      submitTooltip={submitTooltip}
+      submitShortcut={activeShortcut}
+      ariaKeyShortcuts={ariaKeyShortcuts}
       toolbar={
         <div className="flex items-center gap-2 pr-2">
           <div className="min-w-0 flex-1">
@@ -125,8 +137,29 @@ export const CommentCardEditForm = observer(function CommentCardEditForm(props: 
         <div
           role="presentation"
           className="w-full"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !isEmpty) handleSubmit(onEnter)(e);
+          onCompositionStart={() => {
+            composingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            composingRef.current = false;
+          }}
+          onKeyDownCapture={(e) => {
+            if (editorRef.current?.isAnyDropbarOpen?.()) return;
+            if (
+              shouldSubmitCommentOnKeyDown(e, {
+                submitOnEnter,
+                isComposing: composingRef.current,
+              })
+            ) {
+              if (!isEmpty && !isSubmitting && isEditorReady && editorRef.current?.isEditorReadyToDiscard()) {
+                e.preventDefault();
+                e.stopPropagation();
+                void handleSubmit(onEnter)(e);
+              } else if (submitOnEnter) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }
           }}
         >
           <LiteTextEditor
@@ -139,11 +172,7 @@ export const CommentCardEditForm = observer(function CommentCardEditForm(props: 
             value={null}
             handleEditorReady={setIsEditorReady}
             onChange={(_comment_json, comment_html) => setValue("comment_html", comment_html)}
-            onEnterKeyPress={(e) => {
-              if (!isEmpty && !isSubmitting) {
-                handleSubmit(onEnter)(e);
-              }
-            }}
+            disabledExtensions={["enter-key"]}
             showSubmitButton={false}
             uploadFile={async (blockId, file) => {
               const { asset_id } = await activityOperations.uploadCommentAsset(blockId, file, comment.id);

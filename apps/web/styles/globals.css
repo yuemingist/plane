@@ -102,3 +102,37 @@
   max-height: calc(min(var(--available-height), 24rem) - 2px);
   overflow: hidden;
 }
+
+/* Smooth cursor preference */
+[data-smooth-cursor="true"] .ProseMirror,
+[data-smooth-cursor="true"] textarea,
+[data-smooth-cursor="true"] input[type="text"],
+[data-smooth-cursor="true"] input[type="search"],
+[data-smooth-cursor="true"] [contenteditable="true"] {
+  caret-color: var(--color-accent-primary, currentColor);
+  transition: caret-color 150ms ease;
+}
+
+[data-smooth-cursor="true"] .ProseMirror .fake-cursor,
+[data-smooth-cursor="true"] .ProseMirror-gapcursor,
+[data-smooth-cursor="true"] .plane-remote-caret {
+  transition:
+    transform 80ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 80ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 80ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-smooth-cursor="true"] .ProseMirror,
+  [data-smooth-cursor="true"] textarea,
+  [data-smooth-cursor="true"] input[type="text"],
+  [data-smooth-cursor="true"] input[type="search"],
+  [data-smooth-cursor="true"] [contenteditable="true"],
+  [data-smooth-cursor="true"] .ProseMirror .fake-cursor,
+  [data-smooth-cursor="true"] .ProseMirror-gapcursor,
+  [data-smooth-cursor="true"] .plane-remote-caret {
+    transition: none !important;
+    animation: none !important;
+  }
+}

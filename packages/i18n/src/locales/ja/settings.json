@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "環境設定",
-      "description": "あなたの働き方に合わせてアプリの体験をカスタマイズします"
+      "description": "あなたの働き方に合わせてアプリの体験をカスタマイズします",
+      "smooth_cursor": {
+        "updated": "スムーズカーソル設定を更新しました",
+        "update_failed": "スムーズカーソル設定の更新に失敗しました"
+      },
+      "submit_on_enter": {
+        "title": "Enter キーでコメントを送信",
+        "description": "オンにすると Enter で送信、Shift + Enter で改行します。オフの場合は {shortcut} で送信します。",
+        "updated": "コメント送信ショートカットを更新しました",
+        "update_failed": "コメント送信ショートカットの更新に失敗しました"
+      },
+      "calendar_show_weekends": {
+        "title": "カレンダーの週末表示",
+        "description": "作業項目のカレンダービューで週末を表示するかどうかを設定します。",
+        "options": {
+          "follow_view": "ビューに従う",
+          "always_show": "常に表示",
+          "always_hide": "常に非表示"
+        },
+        "updated": "カレンダーの週末表示設定を更新しました",
+        "update_failed": "カレンダーの週末表示設定の更新に失敗しました"
+      },
+      "start_of_week": {
+        "title": "週の始まり",
+        "description": "アプリ内のすべてのカレンダー表示に適用されます。",
+        "updated": "週の始まりを更新しました",
+        "update_failed": "しばらくしてからもう一度お試しください。"
+      }
     },
     "notifications": {
       "heading": "メール通知",

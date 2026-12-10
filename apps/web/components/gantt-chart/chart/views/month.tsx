@@ -15,7 +15,7 @@ import { useTimeLineChartStore } from "@/hooks/use-timeline-chart";
 import type { IMonthView } from "../../views";
 import { getNumberOfDaysBetweenTwoDates } from "../../views/helpers";
 
-export const MonthChartView = observer(function MonthChartView(_props: any) {
+export const MonthChartView = observer(function MonthChartView(_props: { showWeekends?: boolean }) {
   // chart hook
   const { currentViewData, renderView } = useTimeLineChartStore();
   const monthView: IMonthView = renderView;

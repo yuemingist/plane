@@ -1085,5 +1085,18 @@
   "errors": {
     "max_characters_exceeded": "Content cannot exceed {max} characters"
   },
-  "character_limit_hint": "Max {max} characters"
+  "character_limit_hint": "Max {max} characters",
+  "comment_shortcuts": {
+    "enter_to_submit": "Enter로 제출 · Shift + Enter로 줄바꿈",
+    "mod_enter_to_submit": "{shortcut}로 제출",
+    "tooltip_submit": "제출 ({shortcut})"
+  },
+  "projects_sidebar": {
+    "filter_aria_label": "프로젝트 필터",
+    "filter_placeholder": "프로젝트 필터...",
+    "clear_filter_aria_label": "프로젝트 필터 지우기",
+    "filter_empty": "일치하는 프로젝트가 없습니다",
+    "clear_filter_button": "필터 지우기"
+  },
+  "calendar_weekends_controlled_by_profile": "프로필 환경설정에서 제어됨"
 }

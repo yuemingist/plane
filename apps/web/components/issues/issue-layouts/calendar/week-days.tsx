@@ -10,6 +10,7 @@ import type { TGroupedIssues, TIssue, TIssueMap, TPaginationData, ICalendarDate,
 import { cn, getOrderedDays, renderFormattedPayloadDate } from "@plane/utils";
 // hooks
 import { useUserProfile } from "@/hooks/store/user";
+import { resolveCalendarShowWeekends } from "@/lib/preferences/calendar";
 // types
 import type { ICycleIssuesFilter } from "@/store/issue/cycle";
 import type { IModuleIssuesFilter } from "@/store/issue/module";
@@ -23,6 +24,7 @@ type Props = {
   issues: TIssueMap | undefined;
   groupedIssueIds: TGroupedIssues;
   week: ICalendarWeek | undefined;
+  showWeekends?: boolean;
   quickActions: TRenderQuickActions;
   loadMoreIssues: (dateString: string) => void;
   getPaginationData: (groupId: string | undefined) => TPaginationData | undefined;
@@ -70,7 +72,12 @@ export const CalendarWeekDays = observer(function CalendarWeekDays(props: Props)
   const startOfWeek = data?.start_of_the_week;
 
   const calendarLayout = issuesFilterStore?.issueFilters?.displayFilters?.calendar?.layout ?? "month";
-  const showWeekends = issuesFilterStore?.issueFilters?.displayFilters?.calendar?.show_weekends ?? false;
+  const showWeekends =
+    props.showWeekends ??
+    resolveCalendarShowWeekends(
+      data?.calendar_show_weekends,
+      issuesFilterStore?.issueFilters?.displayFilters?.calendar?.show_weekends
+    );
 
   if (!week) return null;
 

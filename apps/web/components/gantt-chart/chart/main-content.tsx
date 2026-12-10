@@ -48,6 +48,7 @@ type Props = {
   enableDependency: boolean | ((blockId: string) => boolean);
   itemsContainerWidth: number;
   showAllBlocks: boolean;
+  showWeekends?: boolean;
   sidebarToRender: (props: any) => React.ReactNode;
   title: string;
   updateCurrentViewRenderPayload: (
@@ -75,6 +76,7 @@ export const GanttChartMainContent = observer(function GanttChartMainContent(pro
     enableDependency,
     itemsContainerWidth,
     showAllBlocks,
+    showWeekends = true,
     sidebarToRender,
     title,
     canLoadMoreBlocks,
@@ -143,7 +145,7 @@ export const GanttChartMainContent = observer(function GanttChartMainContent(pro
   };
 
   const CHART_VIEW_COMPONENTS: {
-    [key in TGanttViews]: React.FC;
+    [key in TGanttViews]: React.FC<{ showWeekends?: boolean }>;
   } = {
     week: WeekChartView,
     month: MonthChartView,
@@ -192,7 +194,7 @@ export const GanttChartMainContent = observer(function GanttChartMainContent(pro
                 isEpic={isEpic}
               />
               <div className="relative h-max min-h-full flex-shrink-0 flex-grow">
-                <ActiveChartView />
+                <ActiveChartView showWeekends={showWeekends} />
                 {currentViewData && (
                   <div
                     className="relative h-full"

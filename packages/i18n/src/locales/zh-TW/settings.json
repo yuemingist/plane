@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "偏好設定",
-      "description": "以您工作的方式自訂您的應用程式體驗"
+      "description": "以您工作的方式自訂您的應用程式體驗",
+      "smooth_cursor": {
+        "updated": "平滑游標偏好已更新",
+        "update_failed": "更新平滑游標偏好失敗"
+      },
+      "submit_on_enter": {
+        "title": "按 Enter 提交評論",
+        "description": "開啟後按 Enter 提交評論，Shift + Enter 換行；關閉時使用 {shortcut} 提交。",
+        "updated": "評論提交快捷鍵已更新",
+        "update_failed": "更新評論提交快捷鍵失敗"
+      },
+      "calendar_show_weekends": {
+        "title": "行事曆週末顯示",
+        "description": "控制工作項目行事曆檢視中週末欄位的顯示方式。",
+        "options": {
+          "follow_view": "跟隨檢視",
+          "always_show": "始終顯示",
+          "always_hide": "始終隱藏"
+        },
+        "updated": "行事曆週末顯示偏好已更新",
+        "update_failed": "更新行事曆週末顯示偏好失敗"
+      },
+      "start_of_week": {
+        "title": "每週起始日",
+        "description": "這將變更應用程式中所有行事曆的顯示方式。",
+        "updated": "每週起始日已更新",
+        "update_failed": "請稍後再試。"
+      }
     },
     "notifications": {
       "heading": "電子郵件通知",

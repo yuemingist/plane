@@ -212,7 +212,22 @@ class ResetPasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(required=True, min_length=8)
 
 
+class StrictBooleanField(serializers.BooleanField):
+    """Boolean field that rejects string/int coercions and accepts only native JSON booleans (and null if allowed)."""
+
+    def to_internal_value(self, data):
+        if self.allow_null and data is None:
+            return None
+        if not isinstance(data, bool):
+            self.fail("invalid", input=data)
+        return data
+
+
 class ProfileSerializer(BaseSerializer):
+    is_smooth_cursor_enabled = StrictBooleanField(required=False)
+    submit_on_enter = StrictBooleanField(required=False)
+    calendar_show_weekends = StrictBooleanField(required=False, allow_null=True)
+
     class Meta:
         model = Profile
         fields = "__all__"
