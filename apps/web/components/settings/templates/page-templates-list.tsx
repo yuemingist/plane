@@ -61,8 +61,8 @@ export function PageTemplatesList({ workspaceSlug, projectId, canManage, showCre
       await mutate();
       setToast({
         type: "success",
-        title: t("templates.settings.toasts.delete.success.title"),
-        message: t("templates.settings.toasts.delete.success.message", {
+        title: t("templates.toasts.delete.success.title"),
+        message: t("templates.toasts.delete.success.message", {
           templateName: deletingTemplate.name,
           templateType: t("templates.settings.options.page.label"),
         }),
@@ -70,8 +70,8 @@ export function PageTemplatesList({ workspaceSlug, projectId, canManage, showCre
     } catch {
       setToast({
         type: "error",
-        title: t("templates.settings.toasts.delete.error.title"),
-        message: t("templates.settings.toasts.delete.error.message"),
+        title: t("templates.toasts.delete.error.title"),
+        message: t("templates.toasts.delete.error.message"),
       });
     }
   };

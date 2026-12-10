@@ -9,6 +9,8 @@ import { DownloadOutline } from "@makeplane/propel/icons";
 import { Icon } from "@makeplane/propel/components/icon";
 import { ToolbarButton } from "@makeplane/propel/elements/toolbar";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 
 type Props = {
   src: string;
@@ -16,15 +18,16 @@ type Props = {
 
 export function ImageDownloadAction(props: Props) {
   const { src } = props;
+  const { tEditor } = useEditorTranslation();
 
   return (
-    <Tooltip label="Download">
+    <Tooltip label={tEditor("editor.image.download", "Download")}>
       <ToolbarButton
         type="button"
         size="sm"
         labeled={false}
         onClick={() => window.open(src, "_blank")}
-        aria-label="Download image"
+        aria-label={tEditor("editor.image.download_image", "Download image")}
       >
         <Icon icon={DownloadOutline} />
       </ToolbarButton>

@@ -12,7 +12,9 @@ import {
   MenuSubmenuContent,
   MenuSubmenuTrigger,
 } from "@makeplane/propel/components/menu";
+import { useTranslation } from "@plane/i18n";
 import { isInDateFormat } from "@plane/utils";
+import { getDateFilterOptionLabel } from "@/helpers/filter-i18n";
 // local imports
 import { useDateFilterModal } from "./date-filter-modal-context";
 import { FilterSubmenuCount } from "./filter-submenu";
@@ -40,6 +42,7 @@ export const isCustomDateFilterValue = (value: string) => isInDateFormat(value.s
  */
 export const DateFilterSubmenu = observer(function DateFilterSubmenu(props: Props) {
   const { label, options, appliedFilters, onToggleOption, onSelectCustomRange, onClearCustomRange } = props;
+  const { t } = useTranslation();
   // context hooks
   const dateFilterModal = useDateFilterModal();
   // derived values
@@ -53,14 +56,14 @@ export const DateFilterSubmenu = observer(function DateFilterSubmenu(props: Prop
         {options.map((option) => (
           <MenuCheckboxItem
             key={option.value}
-            label={option.name}
+            label={getDateFilterOptionLabel(option.value, option.name, t)}
             checked={appliedValues.has(option.value)}
             onCheckedChange={() => onToggleOption(option.value)}
           />
         ))}
         {dateFilterModal && (
           <MenuCheckboxItem
-            label="Custom"
+            label={t("common.custom")}
             checked={isCustomRangeApplied}
             // picking a range opens a modal, so the menu steps aside; clearing one keeps it open
             closeOnClick={!isCustomRangeApplied}

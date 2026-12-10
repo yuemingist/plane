@@ -124,5 +124,21 @@
   },
   "page_content_limit_banner": {
     "message": "Đã đạt giới hạn nội dung và đồng bộ trực tiếp đã tắt. Tạo trang mới hoặc dùng trang lồng nhau để tiếp tục đồng bộ."
+  },
+  "pages_list": {
+    "search_placeholder": "Search pages",
+    "tabs": {
+      "public": "Public",
+      "private": "Private",
+      "archived": "Archived"
+    }
+  },
+  "page_form": {
+    "title_placeholder": "Title",
+    "title_max_length": "Max length of the name should be less than 255 characters"
+  },
+  "page_ai": {
+    "answering": "AI is answering...",
+    "prompt_placeholder": "Tell AI what to do..."
   }
 }

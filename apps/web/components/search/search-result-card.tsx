@@ -39,7 +39,7 @@ type Props = {
 };
 
 export function SearchResultCard({ item, tokens }: Props) {
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const IconComponent = ENTITY_ICON_MAP[item.kind] ?? WorkItemsOutline;
   const issueBadge =
     item.project?.identifier && item.sequence_id
@@ -84,7 +84,7 @@ export function SearchResultCard({ item, tokens }: Props) {
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-1 text-caption-sm-regular text-tertiary">
-          <span>{calculateTimeAgo(item.updated_at)}</span>
+          <span>{calculateTimeAgo(item.updated_at, currentLocale)}</span>
           {item.match_source && (
             <span className="text-[11px] text-placeholder">
               {t(`common.advanced_search.match_source.${item.match_source}`)}

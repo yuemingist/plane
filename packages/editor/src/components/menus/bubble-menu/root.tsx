@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { Icon } from "@makeplane/propel/components/icon";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@makeplane/propel/elements/toolbar";
 import { ChatOutline, WorkItemsOutline } from "@makeplane/propel/icons";
-import { useTranslation } from "@plane/i18n";
+import { useEditorTranslation } from "@/helpers/i18n";
 // components
 import type { EditorMenuItem } from "@/components/menus";
 import {
@@ -92,7 +92,7 @@ type Props = {
 
 export function EditorBubbleMenu(props: Props) {
   const { commentHandler, workItemHandler, editor } = props;
-  const { t } = useTranslation();
+  const { t, tEditor } = useEditorTranslation();
   // states
   const [isSelecting, setIsSelecting] = useState(false);
   // refs
@@ -253,7 +253,12 @@ export function EditorBubbleMenu(props: Props) {
     >
       {!isSelecting && (
         <div ref={menuRef} className="horizontal-scrollbar scrollbar-xs flex overflow-x-scroll">
-          <Toolbar size="sm" elevation="raised" role="group" aria-label="Formatting toolbar">
+          <Toolbar
+            size="sm"
+            elevation="raised"
+            role="group"
+            aria-label={tEditor("editor.toolbar.formatting_toolbar", "Formatting toolbar")}
+          >
             {editor.isEditable && (
               <>
                 <div className="h-(--control-height-sm) px-2">
@@ -276,24 +281,27 @@ export function EditorBubbleMenu(props: Props) {
                   </>
                 )}
                 <ToolbarSeparator aria-hidden="true" />
-                <ToolbarGroup role="group" aria-label="Text formatting">
-                  {basicFormattingOptions.map((item) => (
-                    <ToolbarButton
-                      key={item.key}
-                      type="button"
-                      size="sm"
-                      labeled={false}
-                      aria-label={item.name}
-                      aria-pressed={editorState[item.key]}
-                      data-pressed={editorState[item.key] ? "" : undefined}
-                      onClick={(e) => {
-                        item.command();
-                        e.stopPropagation();
-                      }}
-                    >
-                      <Icon icon={item.icon} />
-                    </ToolbarButton>
-                  ))}
+                <ToolbarGroup role="group" aria-label={tEditor("editor.toolbar.text_formatting", "Text formatting")}>
+                  {basicFormattingOptions.map((item) => {
+                    const itemName = tEditor(item.nameKey, item.name);
+                    return (
+                      <ToolbarButton
+                        key={item.key}
+                        type="button"
+                        size="sm"
+                        labeled={false}
+                        aria-label={itemName}
+                        aria-pressed={editorState[item.key]}
+                        data-pressed={editorState[item.key] ? "" : undefined}
+                        onClick={(e) => {
+                          item.command();
+                          e.stopPropagation();
+                        }}
+                      >
+                        <Icon icon={item.icon} />
+                      </ToolbarButton>
+                    );
+                  })}
                 </ToolbarGroup>
                 {!editorState.code && <ToolbarSeparator aria-hidden="true" />}
                 <TextAlignmentSelector editor={editor} editorState={editorState} />
@@ -306,7 +314,7 @@ export function EditorBubbleMenu(props: Props) {
                   type="button"
                   size="sm"
                   labeled
-                  aria-label="Comment"
+                  aria-label={tEditor("editor.toolbar.comment", "Comment")}
                   onClick={(e) => {
                     e.stopPropagation();
                     const capture = captureInlineCommentSelection(editor);
@@ -314,7 +322,7 @@ export function EditorBubbleMenu(props: Props) {
                   }}
                 >
                   <Icon icon={ChatOutline} />
-                  <span>Comment</span>
+                  <span>{tEditor("editor.toolbar.comment", "Comment")}</span>
                 </ToolbarButton>
               </>
             )}

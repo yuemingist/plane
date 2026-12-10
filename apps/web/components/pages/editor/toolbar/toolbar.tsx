@@ -20,7 +20,8 @@ import {
 import { Tooltip, TooltipProvider } from "@makeplane/propel/components/tooltip";
 // constants
 import type { ToolbarMenuItem } from "@plane/editor";
-import { TOOLBAR_ITEMS, TYPOGRAPHY_ITEMS } from "@plane/editor";
+import { TOOLBAR_ITEMS, TYPOGRAPHY_ITEMS, translateEditorWithT } from "@plane/editor";
+import { useTranslation } from "@plane/i18n";
 // local imports
 import { ColorDropdown } from "./color-dropdown";
 
@@ -38,6 +39,8 @@ type ToolbarItemProps = {
 
 const ToolbarItem = React.memo(function ToolbarItem(props: ToolbarItemProps) {
   const { item, isActive, isInsertAction, executeCommand } = props;
+  const { t } = useTranslation();
+  const label = translateEditorWithT(t, item.nameKey, item.name);
 
   const handleClick = () =>
     // TODO: update this while toolbar homogenization
@@ -49,12 +52,12 @@ const ToolbarItem = React.memo(function ToolbarItem(props: ToolbarItemProps) {
   const icon = <Icon icon={item.icon} />;
 
   return (
-    <Tooltip label={item.name} shortcut={item.shortcut?.join(" + ")}>
+    <Tooltip label={label} shortcut={item.shortcut?.join(" + ")}>
       {isInsertAction ? (
-        <ToolbarButton aria-label={item.name} icon={icon} onClick={handleClick} />
+        <ToolbarButton aria-label={label} icon={icon} onClick={handleClick} />
       ) : (
         <ToolbarToggle
-          aria-label={item.name}
+          aria-label={label}
           render={<button className="data-pressed:text-icon-secondary!" />}
           icon={icon}
           pressed={!!isActive}
@@ -71,6 +74,7 @@ const toolbarItems = TOOLBAR_ITEMS.document;
 
 export function PageToolbar(props: Props) {
   const { editorRef } = props;
+  const { t } = useTranslation();
   // states
   const [activeStates, setActiveStates] = useState<Record<string, boolean>>(() => {
     const initialStates: Record<string, boolean> = {};
@@ -117,14 +121,24 @@ export function PageToolbar(props: Props) {
   return (
     <TooltipProvider>
       <div className="animate-in fade-in relative -top-px flex h-header items-center overflow-x-auto duration-200">
-        <Toolbar size="md" elevation="flat" aria-label="Formatting toolbar">
+        <Toolbar
+          size="md"
+          elevation="flat"
+          aria-label={translateEditorWithT(t, "editor.toolbar.formatting_toolbar", "Formatting toolbar")}
+        >
           <Menu>
-            <ToolbarMenuTrigger label={activeTypography?.name || "Text"} />
+            <ToolbarMenuTrigger
+              label={
+                activeTypography
+                  ? translateEditorWithT(t, activeTypography.nameKey, activeTypography.name)
+                  : translateEditorWithT(t, "editor.toolbar.text", "Text")
+              }
+            />
             <MenuContent side="bottom" align="start">
               {TYPOGRAPHY_ITEMS.map((item) => (
                 <MenuItem
                   key={item.renderKey}
-                  label={item.name}
+                  label={translateEditorWithT(t, item.nameKey, item.name)}
                   icon={<Icon icon={item.icon} />}
                   selected={activeTypography?.itemKey === item.itemKey}
                   onClick={() => {

@@ -273,9 +273,15 @@ describe("Project settings sidebar search", () => {
     expect(screen.queryByRole("link", { name: "常规" })).toBeNull();
     expect(screen.queryByText("功能")).toBeNull();
 
-    // Bilingual intake alias: 收集 matches 接收 (and intake)
+    // Bilingual intake alias: 收集 and legacy 接收 / intake all match 收集
     fireEvent.change(zhInput, { target: { value: "收集" } });
-    expect(screen.getByRole("link", { name: "接收" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "收集" })).toBeTruthy();
+
+    fireEvent.change(zhInput, { target: { value: "接收" } });
+    expect(screen.getByRole("link", { name: "收集" })).toBeTruthy();
+
+    fireEvent.change(zhInput, { target: { value: "intake" } });
+    expect(screen.getByRole("link", { name: "收集" })).toBeTruthy();
 
     // English & legacy aliases in Chinese UI: sla -> SLA, templates / 工作项模板 -> 模板
     fireEvent.change(zhInput, { target: { value: "sla" } });

@@ -68,6 +68,15 @@
         "description": "這將變更應用程式中所有行事曆的顯示方式。",
         "updated": "每週起始日已更新",
         "update_failed": "請稍後再試。"
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {

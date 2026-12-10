@@ -30,7 +30,7 @@ export const ProfileActivity = observer(function ProfileActivity() {
   const { workspaceSlug, userId } = useParams();
   // store hooks
   const { data: currentUser } = useUser();
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
 
   const { data: userProfileActivity } = useSWR(
     workspaceSlug && userId ? USER_PROFILE_ACTIVITY(workspaceSlug.toString(), userId.toString(), {}) : null,
@@ -67,17 +67,19 @@ export const ProfileActivity = observer(function ProfileActivity() {
                 <div className="flex min-h-6 min-w-0 flex-1 items-center break-words">
                   <p className="text-body-xs-regular text-secondary">
                     <span className="font-medium text-primary">
-                      {currentUser?.id === activity.actor_detail?.id ? "You" : activity.actor_detail?.display_name}{" "}
+                      {currentUser?.id === activity.actor_detail?.id
+                        ? t("common.you")
+                        : activity.actor_detail?.display_name}{" "}
                     </span>
                     {activity.field ? (
                       <ActivityMessage activity={activity} showIssue />
                     ) : (
                       <span>
-                        created <IssueLink activity={activity} />
+                        {t("common.created")} <IssueLink activity={activity} />
                       </span>
                     )}{" "}
                     <span className="text-caption-sm-regular whitespace-nowrap text-secondary">
-                      {calculateTimeAgo(activity.created_at)}
+                      {calculateTimeAgo(activity.created_at, currentLocale)}
                     </span>
                   </p>
                 </div>

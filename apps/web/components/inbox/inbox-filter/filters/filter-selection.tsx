@@ -5,6 +5,7 @@
  */
 
 import { observer } from "mobx-react";
+import { useTranslation } from "@plane/i18n";
 // hooks
 import { useLabel } from "@/hooks/store/use-label";
 import { useMember } from "@/hooks/store/use-member";
@@ -16,6 +17,7 @@ import { FilterPriority } from "./priority";
 import { FilterStatus } from "./status";
 
 export const InboxIssueFilterSelection = observer(function InboxIssueFilterSelection() {
+  const { t } = useTranslation();
   // hooks
   const {
     project: { projectMemberIds },
@@ -29,15 +31,23 @@ export const InboxIssueFilterSelection = observer(function InboxIssueFilterSelec
       {/* Priority */}
       <FilterPriority />
       {/* assignees */}
-      <FilterMember filterKey="assignees" label="Assignees" memberIds={projectMemberIds ?? []} />
+      <FilterMember
+        filterKey="assignees"
+        label={t("common.filter_labels.assignees")}
+        memberIds={projectMemberIds ?? []}
+      />
       {/* Created By */}
-      <FilterMember filterKey="created_by" label="Created By" memberIds={projectMemberIds ?? []} />
+      <FilterMember
+        filterKey="created_by"
+        label={t("common.filter_labels.created_by")}
+        memberIds={projectMemberIds ?? []}
+      />
       {/* Labels */}
       <FilterLabels labels={projectLabels ?? []} />
       {/* Created at */}
-      <FilterDate filterKey="created_at" label="Created date" />
+      <FilterDate filterKey="created_at" label={t("common.filter_labels.created_date")} />
       {/* Updated at */}
-      <FilterDate filterKey="updated_at" label="Last updated date" />
+      <FilterDate filterKey="updated_at" label={t("common.filter_labels.last_updated_date")} />
     </>
   );
 });

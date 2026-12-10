@@ -132,12 +132,8 @@ export function PageForm(props: Props) {
                 orientation="vertical"
                 value={formData.name}
                 onChange={(e) => handleFormData("name", e.target.value)}
-                placeholder="Title"
-                error={
-                  isTitleLengthMoreThan255Character
-                    ? "Max length of the name should be less than 255 characters"
-                    : undefined
-                }
+                placeholder={t("page_form.title_placeholder")}
+                error={isTitleLengthMoreThan255Character ? t("page_form.title_max_length") : undefined}
                 tabIndex={getIndex("name")}
                 required
                 // the title is the dialog's only field; focus it on open as the legacy form did

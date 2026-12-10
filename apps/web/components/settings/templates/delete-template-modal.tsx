@@ -64,15 +64,15 @@ export function DeleteTemplateModal({ isOpen, templateName, onClose, onConfirm }
         <DialogMain>
           <DialogHeader>
             <DialogHeading>
-              <DialogTitle>{t("templates.settings.delete_confirmation.title")}</DialogTitle>
+              <DialogTitle>{t("templates.delete_confirmation.title")}</DialogTitle>
             </DialogHeading>
           </DialogHeader>
           <DialogBody>
             <div className="flex flex-col gap-2 text-body-sm-regular text-secondary">
               <p>
-                {t("templates.settings.delete_confirmation.description.prefix")}
+                {t("templates.delete_confirmation.description.prefix")}
                 <span className="font-semibold text-primary">{templateName}</span>
-                {t("templates.settings.delete_confirmation.description.suffix")}
+                {t("templates.delete_confirmation.description.suffix")}
               </p>
               <p className="text-body-xs-regular text-tertiary">
                 {t("templates.settings.delete_confirmation.safe_note")}

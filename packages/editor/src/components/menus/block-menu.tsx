@@ -23,6 +23,8 @@ import type { ISvgIcons } from "@plane/blocks/icons";
 import { cn } from "@plane/utils";
 // constants
 import { CORE_EXTENSIONS } from "@/constants/extension";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // types
 import type { IEditorProps } from "@/types";
 // components
@@ -45,6 +47,7 @@ export type BlockMenuOption = {
 
 export function BlockMenu(props: Props) {
   const { editor } = props;
+  const { tEditor } = useEditorTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [isAnimatedIn, setIsAnimatedIn] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -154,7 +157,7 @@ export function BlockMenu(props: Props) {
     {
       icon: DeleteOutline,
       key: "delete",
-      label: "Delete",
+      label: tEditor("editor.block_menu.delete", "Delete"),
       onClick: (_e) => {
         // Execute the delete action
         editor.chain().deleteSelection().focus().run();
@@ -163,7 +166,7 @@ export function BlockMenu(props: Props) {
     {
       icon: CopyOutline,
       key: "duplicate",
-      label: "Duplicate",
+      label: tEditor("editor.block_menu.duplicate", "Duplicate"),
       isDisabled:
         editor.state.selection.content().content.firstChild?.type.name === CORE_EXTENSIONS.IMAGE ||
         editor.isActive(CORE_EXTENSIONS.CUSTOM_IMAGE),

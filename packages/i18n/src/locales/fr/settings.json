@@ -68,6 +68,15 @@
         "description": "Cela modifiera l’apparence de tous les calendriers dans votre application.",
         "updated": "Premier jour de la semaine mis à jour avec succès",
         "update_failed": "Veuillez réessayer plus tard."
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {

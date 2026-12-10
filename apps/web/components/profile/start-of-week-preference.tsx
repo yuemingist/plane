@@ -22,6 +22,10 @@ export const StartOfWeekPreference = observer(function StartOfWeekPreference(pro
   // hooks
   const { t } = useTranslation();
   const { data: userProfile, updateUserProfile } = useUserProfile();
+  const localizedOptions = START_OF_THE_WEEK_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(`weekdays.${option.label.toLowerCase()}`, { defaultValue: option.label }),
+  }));
 
   const handleStartOfWeekChange = async (val: EStartOfTheWeek) => {
     try {
@@ -49,7 +53,7 @@ export const StartOfWeekPreference = observer(function StartOfWeekPreference(pro
           aria-label={props.option.title}
           size="md"
           width="fit"
-          options={START_OF_THE_WEEK_OPTIONS}
+          options={localizedOptions}
           value={userProfile.start_of_the_week}
           onValueChange={(value) => {
             if (value !== null) void handleStartOfWeekChange(value);

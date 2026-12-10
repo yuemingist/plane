@@ -124,5 +124,21 @@
   },
   "page_content_limit_banner": {
     "message": "Inhoudslimiet bereikt en live-synchronisatie staat uit. Maak een nieuwe pagina aan of gebruik geneste pagina's om te blijven synchroniseren."
+  },
+  "pages_list": {
+    "search_placeholder": "Search pages",
+    "tabs": {
+      "public": "Public",
+      "private": "Private",
+      "archived": "Archived"
+    }
+  },
+  "page_form": {
+    "title_placeholder": "Title",
+    "title_max_length": "Max length of the name should be less than 255 characters"
+  },
+  "page_ai": {
+    "answering": "AI is answering...",
+    "prompt_placeholder": "Tell AI what to do..."
   }
 }

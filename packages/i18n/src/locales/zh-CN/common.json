@@ -246,7 +246,7 @@
   "docs": "文档",
   "full_changelog": "完整更新日志",
   "support": "支持",
-  "forum": "Forum",
+  "forum": "论坛",
   "powered_by_plane_pages": "由Plane Pages提供支持",
   "please_select_at_least_one_invitation": "请至少选择一个邀请。",
   "please_select_at_least_one_invitation_description": "请至少选择一个加入工作区的邀请。",
@@ -777,7 +777,46 @@
         "body": "正文",
         "comment": "评论"
       }
-    }
+    },
+    "archived": "已归档",
+    "favorite": "收藏",
+    "edited_suffix": "（已编辑）",
+    "commented": "评论了",
+    "commented_time_ago": "评论于 {time}",
+    "added_time_ago": "添加于 {time}",
+    "added_by": "由 {name}",
+    "created": "创建了",
+    "at_time": "{date} {time}",
+    "till_time": "直至 {date} {time}",
+    "archived_at": "归档于 {date}",
+    "owned_by": "所有者：{name}",
+    "created_on_date": "创建于 {date}",
+    "time_ago": "{time}前",
+    "custom": "自定义",
+    "filter_labels": {
+      "access": "访问权限",
+      "lead": "负责人",
+      "members": "成员",
+      "created_date": "创建日期",
+      "created_by": "创建者",
+      "assignees": "负责人",
+      "last_updated_date": "最后更新日期",
+      "start_date": "开始日期",
+      "due_date": "截止日期",
+      "target_date": "目标日期",
+      "end_date": "结束日期",
+      "status": "状态",
+      "status_of_cycle": "周期状态",
+      "view_type": "视图类型",
+      "favorites": "收藏",
+      "favorite": "收藏",
+      "my_projects": "我的项目",
+      "after_date": "{date} 之后",
+      "before_date": "{date} 之前",
+      "projects_match_count": "{filtered} / {total} 个项目符合当前筛选条件。"
+    },
+    "total": "总计",
+    "unknown": "未知"
   },
   "chart": {
     "x_axis": "X轴",
@@ -1098,5 +1137,27 @@
     "filter_empty": "未找到匹配的项目",
     "clear_filter_button": "清除筛选"
   },
-  "calendar_weekends_controlled_by_profile": "由个人偏好设置控制"
+  "calendar_weekends_controlled_by_profile": "由个人偏好设置控制",
+  "date_filters": {
+    "1_week_from_now": "1 周后",
+    "2_weeks_from_now": "2 周后",
+    "1_month_from_now": "1 个月后",
+    "2_months_from_now": "2 个月后",
+    "1_week_ago": "1 周前",
+    "2_weeks_ago": "2 周前",
+    "1_month_ago": "1 个月前",
+    "today": "今天",
+    "yesterday": "昨天",
+    "last_7_days": "过去 7 天",
+    "last_30_days": "过去 30 天"
+  },
+  "weekdays": {
+    "sunday": "星期日",
+    "monday": "星期一",
+    "tuesday": "星期二",
+    "wednesday": "星期三",
+    "thursday": "星期四",
+    "friday": "星期五",
+    "saturday": "星期六"
+  }
 }

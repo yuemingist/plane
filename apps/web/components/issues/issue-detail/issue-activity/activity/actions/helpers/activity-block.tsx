@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { HierarchyOutline } from "@makeplane/propel/icons";
 // plane imports
 import { ActivityTimelineItem, ActivityTimelineTimestamp } from "@plane/blocks/activity";
+import { useTranslation } from "@plane/i18n";
 import { renderFormattedTime, renderFormattedDate, calculateTimeAgo } from "@plane/utils";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { usePlatformOS } from "@/hooks/use-platform-os";
@@ -32,6 +33,7 @@ export function IssueActivityBlockComponent(props: TIssueActivityBlockComponent)
 
   const activity = getActivityById(activityId);
   const { isMobile } = usePlatformOS();
+  const { currentLocale } = useTranslation();
   if (!activity) return <></>;
   return (
     <ActivityTimelineItem
@@ -46,10 +48,10 @@ export function IssueActivityBlockComponent(props: TIssueActivityBlockComponent)
       }
       timestamp={
         <ActivityTimelineTimestamp
-          tooltip={`${renderFormattedDate(activity.created_at)}, ${renderFormattedTime(activity.created_at)}`}
+          tooltip={`${renderFormattedDate(activity.created_at, undefined, currentLocale)}, ${renderFormattedTime(activity.created_at)}`}
           disableTooltip={isMobile}
         >
-          {calculateTimeAgo(activity.created_at)}
+          {calculateTimeAgo(activity.created_at, currentLocale)}
         </ActivityTimelineTimestamp>
       }
     >

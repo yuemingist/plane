@@ -4,8 +4,6 @@
  * See the LICENSE file for details.
  */
 
-import { formatDistanceToNow, isValid, parseISO } from "date-fns";
-import { zhCN } from "date-fns/locale";
 import useSWR from "swr";
 import { observer } from "mobx-react";
 // plane imports
@@ -23,15 +21,8 @@ export const getActorInitial = (displayName?: string | null, firstName?: string 
   return name ? name.charAt(0).toUpperCase() : "?";
 };
 
-export const formatHistoryTimeAgo = (createdAt: string, currentLocale: string): string => {
-  if (currentLocale === "zh-CN") {
-    const parsedTime = parseISO(createdAt);
-    if (isValid(parsedTime)) {
-      return formatDistanceToNow(parsedTime, { addSuffix: true, locale: zhCN });
-    }
-  }
-  return calculateTimeAgo(createdAt);
-};
+export const formatHistoryTimeAgo = (createdAt: string, currentLocale: string): string =>
+  calculateTimeAgo(createdAt, currentLocale);
 
 type TWorkflowChangeHistoryPanelProps = {
   workspaceSlug: string;

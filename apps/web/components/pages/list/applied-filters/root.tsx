@@ -11,7 +11,7 @@ import { CloseOutline } from "@makeplane/propel/icons";
 // plane imports
 import { useTranslation } from "@plane/i18n";
 import type { TPageFilterProps } from "@plane/types";
-import { replaceUnderscoreIfSnakeCase } from "@plane/utils";
+import { getFilterKeyLabel } from "@/helpers/filter-i18n";
 // components
 import { AppliedDateFilters } from "@/components/common/applied-filters/date";
 import { AppliedMembersFilters } from "@/components/common/applied-filters/members";
@@ -50,7 +50,7 @@ export function PageAppliedFiltersList(props: Props) {
         if (!value) return;
         if (Array.isArray(value) && value.length === 0) return;
 
-        const filterLabel = replaceUnderscoreIfSnakeCase(filterKey);
+        const filterLabel = getFilterKeyLabel(filterKey, t);
 
         return (
           <div key={filterKey} className={FILTER_GROUP_CLASSNAME}>

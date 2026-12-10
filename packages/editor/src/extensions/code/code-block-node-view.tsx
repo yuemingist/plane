@@ -13,6 +13,8 @@ import { useState } from "react";
 // ui
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { copyTextToClipboardStrict } from "@plane/utils";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // types
 import type { TCodeBlockAttributes } from "./types";
 import { ECodeBlockAttributeNames } from "./types";
@@ -27,6 +29,7 @@ type Props = {
 
 export function CodeBlockComponent({ node }: Props) {
   const [copied, setCopied] = useState(false);
+  const { tEditor } = useEditorTranslation();
   // derived values
   const attrs = node.attrs as TCodeBlockAttributes;
 
@@ -46,7 +49,11 @@ export function CodeBlockComponent({ node }: Props) {
     <NodeViewWrapper key={attrs[ECodeBlockAttributeNames.ID]} className="code-block group/code relative">
       <div className="pointer-events-none absolute top-2 right-2 z-10 opacity-0 transition-opacity group-focus-within/code:pointer-events-auto group-focus-within/code:opacity-100 group-hover/code:pointer-events-auto group-hover/code:opacity-100">
         <IconButton
-          aria-label={copied ? "Copied code" : "Copy code"}
+          aria-label={
+            copied
+              ? tEditor("editor.code_block.copied_code", "Copied code")
+              : tEditor("editor.code_block.copy_code", "Copy code")
+          }
           variant="secondary"
           size="lg"
           icon={copied ? <TickOutline className="text-success-primary" /> : <CopyOutline />}

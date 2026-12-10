@@ -12,6 +12,8 @@ import { Icon } from "@makeplane/propel/components/icon";
 import { ToolbarButton, ToolbarGroup } from "@makeplane/propel/elements/toolbar";
 // components
 import { TextAlignItem } from "@/components/menus";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // types
 import type { TEditorCommands } from "@/types";
 import type { EditorStateType } from "./root";
@@ -23,6 +25,7 @@ type Props = {
 
 export function TextAlignmentSelector(props: Props) {
   const { editor, editorState } = props;
+  const { tEditor } = useEditorTranslation();
   const menuItem = TextAlignItem(editor);
 
   const textAlignmentOptions: {
@@ -36,7 +39,7 @@ export function TextAlignmentSelector(props: Props) {
     {
       itemKey: "text-align",
       renderKey: "text-align-left",
-      label: "Align left",
+      label: tEditor("editor.toolbar.align_left", "Align left"),
       icon: AlignLeftOutline,
       command: () =>
         menuItem.command({
@@ -47,7 +50,7 @@ export function TextAlignmentSelector(props: Props) {
     {
       itemKey: "text-align",
       renderKey: "text-align-center",
-      label: "Align center",
+      label: tEditor("editor.toolbar.align_center", "Align center"),
       icon: AlignCenterOutline,
       command: () =>
         menuItem.command({
@@ -58,7 +61,7 @@ export function TextAlignmentSelector(props: Props) {
     {
       itemKey: "text-align",
       renderKey: "text-align-right",
-      label: "Align right",
+      label: tEditor("editor.toolbar.align_right", "Align right"),
       icon: AlignRightOutline,
       command: () =>
         menuItem.command({
@@ -70,7 +73,7 @@ export function TextAlignmentSelector(props: Props) {
   if (editorState.code) return null;
 
   return (
-    <ToolbarGroup role="group" aria-label="Text alignment">
+    <ToolbarGroup role="group" aria-label={tEditor("editor.toolbar.text_alignment", "Text alignment")}>
       {textAlignmentOptions.map((item) => (
         <ToolbarButton
           key={item.renderKey}

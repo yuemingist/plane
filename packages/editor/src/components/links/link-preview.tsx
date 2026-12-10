@@ -10,6 +10,8 @@ import { CopyOutline, EditOutline, GlobeOutline, UnlinkOutline } from "@makeplan
 import { copyTextToClipboardStrict } from "@plane/utils";
 // components
 import type { LinkViewProps, LinkViews } from "@/components/links";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 
 export function LinkPreview({
   viewProps,
@@ -19,6 +21,7 @@ export function LinkPreview({
   switchView: (view: LinkViews) => void;
 }) {
   const { editor, from, to, url } = viewProps;
+  const { tEditor } = useEditorTranslation();
 
   const removeLink = () => {
     editor.view.dispatch(editor.state.tr.removeMark(from, to, editor.schema.marks.link));
@@ -49,7 +52,7 @@ export function LinkPreview({
             type="button"
             variant="ghost"
             size="sm"
-            aria-label="Copy link"
+            aria-label={tEditor("editor.link.copy_link", "Copy link")}
             showTooltip={false}
             onClick={() => void copyLinkToClipboard()}
             icon={<Icon icon={CopyOutline} />}
@@ -60,7 +63,7 @@ export function LinkPreview({
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label="Edit link"
+                aria-label={tEditor("editor.link.edit_link", "Edit link")}
                 showTooltip={false}
                 onClick={() => switchView("LinkEditView")}
                 icon={<Icon icon={EditOutline} />}
@@ -69,7 +72,7 @@ export function LinkPreview({
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label="Remove link"
+                aria-label={tEditor("editor.link.remove_link", "Remove link")}
                 showTooltip={false}
                 onClick={removeLink}
                 icon={<Icon icon={UnlinkOutline} />}

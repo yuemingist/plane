@@ -26,6 +26,8 @@ import {
   HeadingFiveItem,
   HeadingSixItem,
 } from "@/components/menus";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // types
 import type { TEditorCommands } from "@/types";
 // local imports
@@ -38,6 +40,7 @@ type Props = {
 
 export function BubbleMenuNodeSelector(props: Props) {
   const { editor } = props;
+  const { tEditor } = useEditorTranslation();
   // floating ui
   const { options, getReferenceProps, getFloatingProps } = useFloatingMenu({});
   const { context } = options;
@@ -56,9 +59,10 @@ export function BubbleMenuNodeSelector(props: Props) {
     CodeItem(editor),
   ] as EditorMenuItem<TEditorCommands>[];
 
-  const activeItem = items.filter((item) => item.isActive()).pop() ?? {
-    name: "Multiple",
-  };
+  const activeItem = items.findLast((item) => item.isActive());
+  const activeItemLabel = activeItem
+    ? tEditor(activeItem.nameKey, activeItem.name)
+    : tEditor("editor.toolbar.multiple", "Multiple");
 
   return (
     <FloatingMenuRoot
@@ -70,7 +74,7 @@ export function BubbleMenuNodeSelector(props: Props) {
       )}
       menuButton={
         <>
-          <ToolbarMenuTriggerLabel>{activeItem?.name}</ToolbarMenuTriggerLabel>
+          <ToolbarMenuTriggerLabel>{activeItemLabel}</ToolbarMenuTriggerLabel>
           <Icon icon={ChevronDownOutline} />
         </>
       }
@@ -81,9 +85,9 @@ export function BubbleMenuNodeSelector(props: Props) {
       <MenuPopup elevation="raised" render={<section className="mt-1 max-h-[90vh] overflow-y-scroll" />}>
         {items.map((item) => (
           <FloatingMenuItem
-            key={item.name}
+            key={item.key}
             type="button"
-            aria-pressed={activeItem.name === item.name}
+            aria-pressed={activeItem?.key === item.key}
             onClick={(e) => {
               item.command();
               context.onOpenChange(false);
@@ -92,9 +96,9 @@ export function BubbleMenuNodeSelector(props: Props) {
           >
             <Icon icon={item.icon} />
             <MenuItemContent>
-              <MenuItemTitle>{item.name}</MenuItemTitle>
+              <MenuItemTitle>{tEditor(item.nameKey, item.name)}</MenuItemTitle>
             </MenuItemContent>
-            {activeItem.name === item.name && (
+            {activeItem?.key === item.key && (
               <MenuItemIndicator data-selected="">
                 <TickOutline />
               </MenuItemIndicator>

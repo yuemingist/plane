@@ -13,7 +13,7 @@ import { CloseOutline } from "@makeplane/propel/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import type { TProjectAppliedDisplayFilterKeys, TProjectFilters } from "@plane/types";
 import { EHeaderVariant, Header } from "@plane/blocks/layout";
-import { replaceUnderscoreIfSnakeCase } from "@plane/utils";
+import { getFilterKeyLabel } from "@/helpers/filter-i18n";
 // local imports
 import { AppliedAccessFilters } from "./access";
 import { AppliedDateFilters } from "./date";
@@ -63,7 +63,7 @@ export function ProjectAppliedFiltersList(props: Props) {
           if (!value) return;
           if (Array.isArray(value) && value.length === 0) return;
 
-          const filterLabel = replaceUnderscoreIfSnakeCase(filterKey);
+          const filterLabel = getFilterKeyLabel(filterKey, t);
 
           return (
             <div key={filterKey} className={APPLIED_FILTER_GROUP_CLASSNAME}>
@@ -129,7 +129,13 @@ export function ProjectAppliedFiltersList(props: Props) {
         )}
       </Header.LeftItem>
       <Header.RightItem>
-        <Tooltip label={`${filteredProjects} of ${totalProjects} projects match the applied filters.`} layout="stacked">
+        <Tooltip
+          label={t("common.filter_labels.projects_match_count", {
+            filtered: filteredProjects,
+            total: totalProjects,
+          })}
+          layout="stacked"
+        >
           <span className="rounded-full bg-layer-1 px-2.5 py-1 text-body-xs-medium">
             {filteredProjects}/{totalProjects}
           </span>

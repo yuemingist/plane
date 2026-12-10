@@ -7,9 +7,10 @@
 import { observer } from "mobx-react";
 // icons
 import { DATE_BEFORE_FILTER_OPTIONS } from "@plane/constants";
+import { useTranslation } from "@plane/i18n";
 // plane constants
-import { renderFormattedDate, capitalizeFirstLetter } from "@plane/utils";
 import { RemovableChip } from "@/components/common/removable-chip";
+import { getCustomDateFilterLabel, getDateFilterOptionLabel } from "@/helpers/filter-i18n";
 // helpers
 type Props = {
   editable: boolean | undefined;
@@ -19,24 +20,12 @@ type Props = {
 
 export const AppliedDateFilters = observer(function AppliedDateFilters(props: Props) {
   const { editable, handleRemove, values } = props;
+  const { t, currentLocale } = useTranslation();
 
   const getDateLabel = (value: string): string => {
-    let dateLabel = "";
-
     const dateDetails = DATE_BEFORE_FILTER_OPTIONS.find((d) => d.value === value);
-
-    if (dateDetails) dateLabel = dateDetails.name;
-    else {
-      const dateParts = value.split(";");
-
-      if (dateParts.length === 2) {
-        const [date, time] = dateParts;
-
-        dateLabel = `${capitalizeFirstLetter(time)} ${renderFormattedDate(date)}`;
-      }
-    }
-
-    return dateLabel;
+    if (dateDetails) return getDateFilterOptionLabel(dateDetails.value, dateDetails.name, t);
+    return getCustomDateFilterLabel(value, t, currentLocale);
   };
 
   return (

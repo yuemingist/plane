@@ -14,6 +14,8 @@ import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@makeplane/propel/elements/toolbar";
 import { cn } from "@plane/utils";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
@@ -34,6 +36,7 @@ type Props = {
 function ImageFullScreenModalWithoutPortal(props: Props) {
   const { aspectRatio, isFullScreenEnabled, isTouchDevice, downloadSrc, src, toggleFullScreenMode, width, openerRef } =
     props;
+  const { tEditor } = useEditorTranslation();
   const {
     refs: { setFloating },
     context,
@@ -97,7 +100,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
         targetZoom = ZOOM_STEPS.find((step) => step > prev) ?? MAX_ZOOM;
       } else {
         // Reverse the array to find the next lower step
-        targetZoom = [...ZOOM_STEPS].reverse().find((step) => step < prev) ?? MIN_ZOOM;
+        targetZoom = ZOOM_STEPS.toReversed().find((step) => step < prev) ?? MIN_ZOOM;
       }
 
       // Reset position when zoom matches initial magnification
@@ -239,7 +242,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
           ref={setModalRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Fullscreen image viewer"
+          aria-label={tEditor("editor.image.fullscreen_viewer", "Fullscreen image viewer")}
           onKeyDown={handleKeyDown}
           onMouseDown={(e) => {
             if (e.target !== modalRef.current) return;
@@ -254,7 +257,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
               type="button"
               variant="secondary"
               size="md"
-              aria-label="Close image viewer"
+              aria-label={tEditor("editor.image.close_viewer", "Close image viewer")}
               showTooltip={false}
               icon={<Icon icon={CloseOutline} />}
               onClick={handleClose}
@@ -278,8 +281,13 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
             onMouseDown={handleMouseDown}
           />
           <div className="fixed bottom-10 left-1/2 z-10 -translate-x-1/2">
-            <Toolbar size="md" elevation="raised" role="group" aria-label="Image viewer controls">
-              <ToolbarGroup role="group" aria-label="Image zoom">
+            <Toolbar
+              size="md"
+              elevation="raised"
+              role="group"
+              aria-label={tEditor("editor.image.viewer_controls", "Image viewer controls")}
+            >
+              <ToolbarGroup role="group" aria-label={tEditor("editor.image.zoom", "Image zoom")}>
                 <ToolbarButton
                   type="button"
                   size="md"
@@ -292,7 +300,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
                     handleMagnification("decrease");
                   }}
                   disabled={magnification <= MIN_ZOOM}
-                  aria-label="Zoom out"
+                  aria-label={tEditor("editor.image.zoom_out", "Zoom out")}
                 >
                   <Icon icon={MinusOutline} />
                 </ToolbarButton>
@@ -311,7 +319,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
                     handleMagnification("increase");
                   }}
                   disabled={magnification >= MAX_ZOOM}
-                  aria-label="Zoom in"
+                  aria-label={tEditor("editor.image.zoom_in", "Zoom in")}
                 >
                   <Icon icon={AddOutline} />
                 </ToolbarButton>
@@ -323,7 +331,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
                   size="md"
                   labeled={false}
                   onClick={() => window.open(downloadSrc, "_blank")}
-                  aria-label="Download image"
+                  aria-label={tEditor("editor.image.download_image", "Download image")}
                 >
                   <Icon icon={DownloadOutline} />
                 </ToolbarButton>
@@ -334,7 +342,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
                   size="md"
                   labeled={false}
                   onClick={() => window.open(src, "_blank")}
-                  aria-label="Open image in new tab"
+                  aria-label={tEditor("editor.image.open_in_new_tab", "Open image in new tab")}
                 >
                   <Icon icon={NewTabOutline} />
                 </ToolbarButton>

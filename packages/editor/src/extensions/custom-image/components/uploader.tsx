@@ -15,6 +15,7 @@ import { ACCEPTED_IMAGE_MIME_TYPES } from "@/constants/config";
 import { CORE_EXTENSIONS } from "@/constants/extension";
 // helpers
 import type { EFileError } from "@/helpers/file";
+import { useEditorTranslation } from "@/helpers/i18n";
 // hooks
 import { useUploader, useDropZone, uploadFirstFileAndInsertRemaining } from "@/hooks/use-file-upload";
 // local imports
@@ -45,6 +46,7 @@ export function CustomImageUploader(props: CustomImageUploaderProps) {
     hasDuplicationFailed,
   } = props;
   // refs
+  const { tEditor } = useEditorTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hasTriggeredFilePickerRef = useRef(false);
   const hasTriedUploadingOnMountRef = useRef(false);
@@ -185,19 +187,19 @@ export function CustomImageUploader(props: CustomImageUploaderProps) {
   const getDisplayMessage = useCallback(() => {
     const isUploading = isImageBeingUploaded;
     if (isErrorState) {
-      return "Error loading image";
+      return tEditor("editor.image.error_loading", "Error loading image");
     }
 
     if (isUploading) {
-      return "Uploading...";
+      return tEditor("editor.image.uploading", "Uploading...");
     }
 
     if (draggedInside && editor.isEditable) {
-      return "Drop image here";
+      return tEditor("editor.image.drop_here", "Drop image here");
     }
 
-    return "Add an image";
-  }, [draggedInside, editor.isEditable, isErrorState, isImageBeingUploaded]);
+    return tEditor("editor.image.add_image", "Add an image");
+  }, [draggedInside, editor.isEditable, isErrorState, isImageBeingUploaded, tEditor]);
 
   const handleRetryClick = useCallback(
     (e: React.MouseEvent) => {
@@ -211,6 +213,7 @@ export function CustomImageUploader(props: CustomImageUploaderProps) {
 
   return (
     <div
+      role="presentation"
       className={cn(
         "image-upload-component flex cursor-default items-center justify-start gap-2 rounded-lg border border-dashed bg-layer-3 px-2 py-3 text-tertiary transition-all duration-200 ease-in-out",
         {
@@ -235,12 +238,23 @@ export function CustomImageUploader(props: CustomImageUploaderProps) {
           fileInputRef.current?.click();
         }
       }}
+      onKeyDown={(event) => {
+        if (
+          (event.key === "Enter" || event.key === " ") &&
+          !failedToLoadImage &&
+          editor.isEditable &&
+          !hasDuplicationFailed
+        ) {
+          event.preventDefault();
+          fileInputRef.current?.click();
+        }
+      }}
     >
       <ImageOutline className="size-4" />
       <div className="flex-1 text-body-sm-medium">{getDisplayMessage()}</div>
       {!failedToLoadImage && editor.isEditable && !hasDuplicationFailed && (
         <Button
-          label="Choose image"
+          label={tEditor("editor.image.choose_image", "Choose image")}
           variant="secondary"
           size="sm"
           stretch="auto"
@@ -252,8 +266,8 @@ export function CustomImageUploader(props: CustomImageUploaderProps) {
       )}
       {hasDuplicationFailed && editor.isEditable && (
         <Button
-          label="Retry"
-          aria-label="Retry duplication"
+          label={tEditor("editor.image.retry", "Retry")}
+          aria-label={tEditor("editor.image.retry_duplication", "Retry duplication")}
           variant="secondary"
           size="sm"
           stretch="auto"

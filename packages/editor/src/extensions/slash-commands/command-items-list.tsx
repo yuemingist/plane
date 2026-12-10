@@ -56,7 +56,7 @@ import {
 } from "@/helpers/editor-commands";
 // plane editor extensions
 import type { Editor } from "@tiptap/core";
-import { getI18n } from "@plane/i18n";
+import { getEditorLanguage, translateEditor } from "@/helpers/i18n-static";
 import { canWriteSchemaV2, SCHEMA_V2_COMMANDS } from "../schema-v2";
 import { coreEditorAdditionalSlashCommandOptions } from "@/extensions/additional-slash-command-options";
 // types
@@ -74,10 +74,11 @@ export const getSlashCommandFilteredSections =
   (args: TExtensionProps) =>
   ({ query, editor: currentEditor }: { query: string; editor?: Editor }): TSlashCommandSection[] => {
     const { additionalOptions: externalAdditionalOptions, disabledExtensions, flaggedExtensions } = args;
-    const i18n = getI18n();
-    const translate = (key: string, fallback: string) => i18n?.t(key, { defaultValue: fallback }) ?? fallback;
+    const translate = (key: string, fallback: string) => translateEditor(key, fallback);
     const columnsLabel = translate("wiki_blocks.columns", "Columns");
-    const formatCount = (count: number) => new Intl.NumberFormat(i18n?.language).format(count);
+    const formatCount = (count: number) => new Intl.NumberFormat(getEditorLanguage()).format(count);
+    const changeTextColorDesc = translate("editor.slash.change_text_color", "Change text color");
+    const changeBgColorDesc = translate("editor.slash.change_background_color", "Change background color");
     const SLASH_COMMAND_SECTIONS: TSlashCommandSection[] = [
       {
         key: "general",
@@ -85,63 +86,63 @@ export const getSlashCommandFilteredSections =
           {
             commandKey: "text",
             key: "text",
-            title: "Text",
-            description: "Just start typing with plain text.",
-            searchTerms: ["p", "paragraph"],
+            title: translate("editor.toolbar.text", "Text"),
+            description: translate("editor.slash.text_description", "Just start typing with plain text."),
+            searchTerms: ["text", "p", "paragraph"],
             icon: <TextOutline className="size-3.5" />,
             command: ({ editor, range }) => setText(editor, range),
           },
           {
             commandKey: "h1",
             key: "h1",
-            title: "Heading 1",
-            description: "Big section heading.",
-            searchTerms: ["title", "big", "large"],
+            title: translate("editor.toolbar.heading_1", "Heading 1"),
+            description: translate("editor.slash.h1_description", "Big section heading."),
+            searchTerms: ["heading 1", "h1", "title", "big", "large"],
             icon: <H1Outline className="size-3.5" />,
             command: ({ editor, range }) => toggleHeading(editor, 1, range),
           },
           {
             commandKey: "h2",
             key: "h2",
-            title: "Heading 2",
-            description: "Medium section heading.",
-            searchTerms: ["subtitle", "medium"],
+            title: translate("editor.toolbar.heading_2", "Heading 2"),
+            description: translate("editor.slash.h2_description", "Medium section heading."),
+            searchTerms: ["heading 2", "h2", "subtitle", "medium"],
             icon: <H2Outline className="size-3.5" />,
             command: ({ editor, range }) => toggleHeading(editor, 2, range),
           },
           {
             commandKey: "h3",
             key: "h3",
-            title: "Heading 3",
-            description: "Small section heading.",
-            searchTerms: ["subtitle", "small"],
+            title: translate("editor.toolbar.heading_3", "Heading 3"),
+            description: translate("editor.slash.h3_description", "Small section heading."),
+            searchTerms: ["heading 3", "h3", "subtitle", "small"],
             icon: <H3Outline className="size-3.5" />,
             command: ({ editor, range }) => toggleHeading(editor, 3, range),
           },
           {
             commandKey: "h4",
             key: "h4",
-            title: "Heading 4",
-            description: "Small section heading.",
-            searchTerms: ["subtitle", "small"],
+            title: translate("editor.toolbar.heading_4", "Heading 4"),
+            description: translate("editor.slash.h4_description", "Small section heading."),
+            searchTerms: ["heading 4", "h4", "subtitle", "small"],
             icon: <H4Outline className="size-3.5" />,
             command: ({ editor, range }) => toggleHeading(editor, 4, range),
           },
           {
             commandKey: "h5",
             key: "h5",
-            title: "Heading 5",
-            description: "Small section heading.",
-            searchTerms: ["subtitle", "small"],
+            title: translate("editor.toolbar.heading_5", "Heading 5"),
+            description: translate("editor.slash.h5_description", "Small section heading."),
+            searchTerms: ["heading 5", "h5", "subtitle", "small"],
             icon: <H5Outline className="size-3.5" />,
             command: ({ editor, range }) => toggleHeading(editor, 5, range),
           },
           {
             commandKey: "h6",
             key: "h6",
-            title: "Heading 6",
-            description: "Small section heading.",
-            searchTerms: ["subtitle", "small"],
+            title: translate("editor.toolbar.heading_6", "Heading 6"),
+            description: translate("editor.slash.h6_description", "Small section heading."),
+            searchTerms: ["heading 6", "h6", "subtitle", "small"],
             icon: <H6Outline className="size-3.5" />,
             command: ({ editor, range }) => toggleHeading(editor, 6, range),
           },
@@ -149,35 +150,35 @@ export const getSlashCommandFilteredSections =
           {
             commandKey: "numbered-list",
             key: "numbered-list",
-            title: "Numbered list",
-            description: "Create a numbered list.",
-            searchTerms: ["ordered"],
+            title: translate("editor.toolbar.numbered_list", "Numbered list"),
+            description: translate("editor.slash.numbered_list_description", "Create a numbered list."),
+            searchTerms: ["numbered list", "ordered", "ol"],
             icon: <NumberedListOutline className="size-3.5" />,
             command: ({ editor, range }) => toggleOrderedList(editor, range),
           },
           {
             commandKey: "bulleted-list",
             key: "bulleted-list",
-            title: "Bulleted list",
-            description: "Create a bulleted list.",
-            searchTerms: ["unordered", "point"],
+            title: translate("editor.toolbar.bulleted_list", "Bulleted list"),
+            description: translate("editor.slash.bulleted_list_description", "Create a bulleted list."),
+            searchTerms: ["bulleted list", "unordered", "point", "ul"],
             icon: <ListOutline className="size-3.5" />,
             command: ({ editor, range }) => toggleBulletList(editor, range),
           },
           {
             commandKey: "to-do-list",
             key: "to-do-list",
-            title: "To-do list",
-            description: "Create a to-do list.",
-            searchTerms: ["todo", "task", "list", "check", "checkbox"],
+            title: translate("editor.toolbar.todo_list", "To-do list"),
+            description: translate("editor.slash.todo_list_description", "Create a to-do list."),
+            searchTerms: ["to-do list", "todo", "task", "list", "check", "checkbox"],
             icon: <ToDoOutline className="size-3.5" />,
             command: ({ editor, range }) => toggleTaskList(editor, range),
           },
           {
             commandKey: "table",
             key: "table",
-            title: "Table",
-            description: "Create a table",
+            title: translate("editor.toolbar.table", "Table"),
+            description: translate("editor.slash.table_description", "Create a table"),
             searchTerms: ["table", "cell", "db", "data", "tabular"],
             icon: <TableEditorOutline className="size-3.5" />,
             command: ({ editor, range }) => insertTableCommand(editor, range),
@@ -185,35 +186,35 @@ export const getSlashCommandFilteredSections =
           {
             commandKey: "quote",
             key: "quote",
-            title: "Quote",
-            description: "Capture a quote.",
-            searchTerms: ["blockquote"],
+            title: translate("editor.toolbar.quote", "Quote"),
+            description: translate("editor.slash.quote_description", "Capture a quote."),
+            searchTerms: ["quote", "blockquote"],
             icon: <QuoteOutline className="size-3.5" />,
             command: ({ editor, range }) => toggleBlockquote(editor, range),
           },
           {
             commandKey: "code",
             key: "code",
-            title: "Code",
-            description: "Capture a code snippet.",
-            searchTerms: ["codeblock"],
+            title: translate("editor.toolbar.code", "Code"),
+            description: translate("editor.slash.code_description", "Capture a code snippet."),
+            searchTerms: ["code", "codeblock"],
             icon: <CodeOutline className="size-3.5" />,
             command: ({ editor, range }) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
           },
           {
             commandKey: "callout",
             key: "callout",
-            title: "Callout",
+            title: translate("editor.slash.callout", "Callout"),
             icon: <ChatOutline className="size-3.5" />,
-            description: "Insert callout",
+            description: translate("editor.slash.callout_description", "Insert callout"),
             searchTerms: ["callout", "comment", "message", "info", "alert"],
             command: ({ editor, range }: CommandProps) => insertCallout(editor, range),
           },
           {
             commandKey: "divider",
             key: "divider",
-            title: "Divider",
-            description: "Visually divide blocks.",
+            title: translate("editor.toolbar.divider", "Divider"),
+            description: translate("editor.slash.divider_description", "Visually divide blocks."),
             searchTerms: ["line", "divider", "horizontal", "rule", "separate"],
             icon: <MinusSquareOutline className="size-3.5" />,
             command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
@@ -221,8 +222,8 @@ export const getSlashCommandFilteredSections =
           {
             commandKey: "emoji",
             key: "emoji",
-            title: "Emoji",
-            description: "Insert an emoji",
+            title: translate("editor.slash.emoji", "Emoji"),
+            description: translate("editor.slash.emoji_description", "Insert an emoji"),
             searchTerms: ["emoji", "icons", "reaction", "emoticon", "emotags"],
             icon: <ReactionOutline className="size-3.5" />,
             command: ({ editor, range }) => {
@@ -286,7 +287,7 @@ export const getSlashCommandFilteredSections =
           {
             commandKey: "mermaid",
             key: "mermaid",
-            title: "Mermaid",
+            title: translate("editor.slash.mermaid", "Mermaid"),
             description: "",
             searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "graph"],
             icon: <GitBranchOutline className="size-3.5" />,
@@ -314,13 +315,13 @@ export const getSlashCommandFilteredSections =
       },
       {
         key: "text-colors",
-        title: "Colors",
+        title: translate("editor.slash.colors_section", "Colors"),
         items: [
           {
             commandKey: "text-color",
             key: "text-color-default",
-            title: "Default",
-            description: "Change text color",
+            title: translate("editor.colors.default", "Default"),
+            description: changeTextColorDesc,
             searchTerms: ["color", "text", "default"],
             icon: <TextOutline className="size-3.5 text-primary" />,
             command: ({ editor, range }) => toggleTextColor(undefined, editor, range),
@@ -330,9 +331,9 @@ export const getSlashCommandFilteredSections =
               ({
                 commandKey: "text-color",
                 key: `text-color-${color.key}`,
-                title: color.label,
-                description: "Change text color",
-                searchTerms: ["color", "text", color.label],
+                title: translate(color.labelKey, color.label),
+                description: changeTextColorDesc,
+                searchTerms: ["color", "text", color.label.toLowerCase()],
 
                 icon: (
                   <TextOutline
@@ -350,13 +351,13 @@ export const getSlashCommandFilteredSections =
       },
       {
         key: "background-colors",
-        title: "Background colors",
+        title: translate("editor.slash.background_colors_section", "Background colors"),
         items: [
           {
             commandKey: "background-color",
             key: "background-color-default",
-            title: "Default background",
-            description: "Change background color",
+            title: translate("editor.colors.default_background", "Default background"),
+            description: changeBgColorDesc,
             searchTerms: ["color", "bg", "background", "default"],
             icon: <TextOutline className="size-3.5" />,
             iconContainerStyle: {
@@ -371,9 +372,9 @@ export const getSlashCommandFilteredSections =
               ({
                 commandKey: "background-color",
                 key: `background-color-${color.key}`,
-                title: color.label,
-                description: "Change background color",
-                searchTerms: ["color", "bg", "background", color.label],
+                title: translate(color.labelKey, color.label),
+                description: changeBgColorDesc,
+                searchTerms: ["color", "bg", "background", color.label.toLowerCase()],
                 icon: <TextOutline className="size-3.5" />,
 
                 iconContainerStyle: {
@@ -393,10 +394,10 @@ export const getSlashCommandFilteredSections =
       internalAdditionalOptions.push({
         commandKey: "image",
         key: "image",
-        title: "Image",
+        title: translate("editor.toolbar.image", "Image"),
         icon: <ImageOutline className="size-3.5" />,
-        description: "Insert an image",
-        searchTerms: ["img", "photo", "picture", "media", "upload"],
+        description: translate("editor.slash.image_description", "Insert an image"),
+        searchTerms: ["image", "img", "photo", "picture", "media", "upload"],
         command: ({ editor, range }: CommandProps) => insertImage({ editor, event: "insert", range }),
         section: "general",
         pushAfter: "code",

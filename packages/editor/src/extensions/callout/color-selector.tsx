@@ -13,6 +13,8 @@ import { PopoverPopup } from "@makeplane/propel/elements/popover";
 import { cn } from "@plane/utils";
 // constants
 import { COLORS_LIST } from "@/constants/common";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 
 type Props = {
   disabled: boolean;
@@ -23,6 +25,8 @@ type Props = {
 
 export function CalloutBlockColorSelector(props: Props) {
   const { disabled, isOpen, onSelect, toggleDropdown } = props;
+  const { tEditor } = useEditorTranslation();
+  const backgroundColorsLabel = tEditor("editor.toolbar.background_colors", "Background colors");
 
   const handleColorSelect = (val: string | null) => {
     onSelect(val);
@@ -51,30 +55,33 @@ export function CalloutBlockColorSelector(props: Props) {
           }}
           disabled={disabled}
         >
-          <span>Color</span>
+          <span>{tEditor("editor.toolbar.color", "Color")}</span>
           <Icon icon={ChevronDownOutline} />
         </Button>
         {isOpen && (
           <section className="animate-in fade-in slide-in-from-top-1 absolute top-full right-0 z-10 mt-1">
             <PopoverPopup variant="rich">
-              <div role="group" aria-label="Background colors" className="flex items-center gap-2">
-                {COLORS_LIST.map((color) => (
-                  <button
-                    key={color.key}
-                    type="button"
-                    aria-label={`${color.label} background color`}
-                    className="size-6 shrink-0 cursor-pointer rounded-sm border-xs border-subtle transition-opacity outline-none hover:opacity-60 focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-1"
-                    style={{
-                      backgroundColor: color.backgroundColor,
-                    }}
-                    onClick={() => handleColorSelect(color.key)}
-                  />
-                ))}
+              <div role="group" aria-label={backgroundColorsLabel} className="flex items-center gap-2">
+                {COLORS_LIST.map((color) => {
+                  const colorLabel = tEditor(color.labelKey, color.label);
+                  return (
+                    <button
+                      key={color.key}
+                      type="button"
+                      aria-label={`${colorLabel} ${backgroundColorsLabel}`}
+                      className="size-6 shrink-0 cursor-pointer rounded-sm border-xs border-subtle transition-opacity outline-none hover:opacity-60 focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-1"
+                      style={{
+                        backgroundColor: color.backgroundColor,
+                      }}
+                      onClick={() => handleColorSelect(color.key)}
+                    />
+                  );
+                })}
                 <IconButton
                   type="button"
                   variant="secondary"
                   size="sm"
-                  aria-label="Clear background color"
+                  aria-label={tEditor("editor.toolbar.clear_background_color", "Clear background color")}
                   onClick={() => handleColorSelect(null)}
                 >
                   <Icon icon={DeactivatedOutline} />

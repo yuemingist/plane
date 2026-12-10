@@ -8,6 +8,7 @@ import { observer } from "mobx-react";
 // plane imports
 import { MenuCheckboxItem, MenuSeparator } from "@makeplane/propel/components/menu";
 import type { TModuleStatus } from "@plane/blocks/icons";
+import { useTranslation } from "@plane/i18n";
 import type { TModuleDisplayFilters, TModuleFilters } from "@plane/types";
 // local imports
 import { FilterLead } from "./lead";
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export const ModuleFiltersSelection = observer(function ModuleFiltersSelection(props: Props) {
+  const { t } = useTranslation();
   const {
     displayFilters,
     filters,
@@ -40,7 +42,7 @@ export const ModuleFiltersSelection = observer(function ModuleFiltersSelection(p
       {!isArchived && (
         <>
           <MenuCheckboxItem
-            label="Favorites"
+            label={t("common.filter_labels.favorites")}
             checked={!!displayFilters.favorites}
             onCheckedChange={(checked) => handleDisplayFiltersUpdate({ favorites: checked })}
           />

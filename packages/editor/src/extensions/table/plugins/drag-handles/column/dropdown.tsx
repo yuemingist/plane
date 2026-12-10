@@ -16,6 +16,7 @@ import {
 } from "@makeplane/propel/icons";
 import { Icon } from "@makeplane/propel/components/icon";
 import { MenuItemContent, MenuItemTitle, MenuItemTrailing, MenuSeparator } from "@makeplane/propel/elements/menu";
+import { useEditorTranslation } from "@/helpers/i18n";
 // extensions
 import type { ISvgIcons } from "@plane/blocks/icons";
 import { FloatingMenuItem } from "@/components/menus/floating-menu/root";
@@ -27,24 +28,28 @@ import { TableDragHandleDropdownColorSelector } from "../color-selector";
 const DROPDOWN_ITEMS: {
   key: string;
   label: string;
+  labelKey: string;
   icon: React.FC<React.SVGProps<SVGSVGElement>> | React.FC<ISvgIcons>;
   action: (editor: Editor) => void;
 }[] = [
   {
     key: "insert-left",
     label: "Insert left",
+    labelKey: "editor.table.insert_left",
     icon: ArrowNarrowLeftOutline,
     action: (editor) => editor.chain().focus().addColumnBefore().run(),
   },
   {
     key: "insert-right",
     label: "Insert right",
+    labelKey: "editor.table.insert_right",
     icon: ArrowNarrowRightOutline,
     action: (editor) => editor.chain().focus().addColumnAfter().run(),
   },
   {
     key: "duplicate",
     label: "Duplicate",
+    labelKey: "editor.table.duplicate",
     icon: CopyOutline,
     action: (editor) => {
       const table = findTable(editor.state.selection);
@@ -60,12 +65,14 @@ const DROPDOWN_ITEMS: {
   {
     key: "clear-contents",
     label: "Clear contents",
+    labelKey: "editor.table.clear_contents",
     icon: CloseOutline,
     action: (editor) => editor.chain().focus().clearSelectedCells().run(),
   },
   {
     key: "delete",
     label: "Delete",
+    labelKey: "editor.table.delete",
     icon: DeleteOutline,
     action: (editor) => editor.chain().focus().deleteColumn().run(),
   },
@@ -78,6 +85,7 @@ type Props = {
 
 export function ColumnOptionsDropdown(props: Props) {
   const { editor, onClose } = props;
+  const { tEditor } = useEditorTranslation();
 
   return (
     <>
@@ -91,7 +99,7 @@ export function ColumnOptionsDropdown(props: Props) {
         }}
       >
         <MenuItemContent>
-          <MenuItemTitle>Header column</MenuItemTitle>
+          <MenuItemTitle>{tEditor("editor.table.header_column", "Header column")}</MenuItemTitle>
         </MenuItemContent>
         <MenuItemTrailing>
           <Icon icon={ToggleFilled} tint="secondary" />
@@ -113,7 +121,7 @@ export function ColumnOptionsDropdown(props: Props) {
         >
           <Icon icon={item.icon} />
           <MenuItemContent>
-            <MenuItemTitle>{item.label}</MenuItemTitle>
+            <MenuItemTitle>{tEditor(item.labelKey, item.label)}</MenuItemTitle>
           </MenuItemContent>
         </FloatingMenuItem>
       ))}

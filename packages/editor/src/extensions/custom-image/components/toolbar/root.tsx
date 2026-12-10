@@ -9,6 +9,8 @@ import { useState } from "react";
 // plane imports
 import { Toolbar } from "@makeplane/propel/elements/toolbar";
 import { cn } from "@plane/utils";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // local imports
 import type { TCustomImageAlignment } from "../../types";
 import { ImageAlignmentAction } from "./alignment";
@@ -29,6 +31,7 @@ type Props = {
 
 export function ImageToolbarRoot(props: Props) {
   const { alignment, editor, downloadSrc, handleAlignmentChange, isTouchDevice } = props;
+  const { tEditor } = useEditorTranslation();
   // states
   const [shouldShowToolbar, setShouldShowToolbar] = useState(false);
   // derived values
@@ -44,7 +47,12 @@ export function ImageToolbarRoot(props: Props) {
           }
         )}
       >
-        <Toolbar size="sm" elevation="raised" role="group" aria-label="Image controls">
+        <Toolbar
+          size="sm"
+          elevation="raised"
+          role="group"
+          aria-label={tEditor("editor.image.controls", "Image controls")}
+        >
           {!isTouchDevice && <ImageDownloadAction src={downloadSrc} />}
           {isEditable && (
             <ImageAlignmentAction

@@ -68,6 +68,15 @@
         "description": "This will change how all calendars in your app look.",
         "updated": "First day of the week updated successfully",
         "update_failed": "Please try again later."
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {
