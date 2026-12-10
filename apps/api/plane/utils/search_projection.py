@@ -355,16 +355,155 @@ def sync_serializer_search_projection(instance, *, raw_html: str | None) -> Sear
     return sync_search_projection(instance, trusted=trusted)
 
 
+PM_MAX_NODES = 10_000
+PM_MAX_DEPTH = 32
+PM_PROSE_BLOCK_NODES = frozenset({
+    "doc",
+    "paragraph",
+    "heading",
+    "bulletList",
+    "orderedList",
+    "listItem",
+    "taskList",
+    "taskItem",
+    "blockquote",
+    "codeBlock",
+    "calloutComponent",
+    "columns",
+    "column",
+    "tabs",
+    "tab",
+    "table",
+    "tableRow",
+    "tableCell",
+    "tableHeader",
+})
+PM_LINE_BREAK_NODES = frozenset({"hardBreak", "horizontalRule"})
+PM_OMITTED_NODES = frozenset({
+    "issue-embed-component",
+    "page-embed-component",
+    "mention",
+    "imageComponent",
+    "image",
+    "attachmentComponent",
+    "videoComponent",
+    "mermaidComponent",
+    "equationBlock",
+    "equationInline",
+    "emoji",
+    "headingsList",
+})
+PM_ALLOWED_MARKS = frozenset({
+    "bold",
+    "italic",
+    "underline",
+    "strike",
+    "code",
+    "textStyle",
+    "customColor",
+    "highlight",
+    "subscript",
+    "superscript",
+    "link",
+})
+
+
+class _UnsafePMDocumentError(ValueError):
+    """Raised when a ProseMirror JSON document contains unknown/invalid nodes or marks."""
+
+
+def _collect_pm_chunks(node, chunks: list[str], state: list[int], level: int) -> None:
+    if level > PM_MAX_DEPTH or not isinstance(node, dict):
+        raise _UnsafePMDocumentError
+    state[0] += 1
+    if state[0] > PM_MAX_NODES:
+        raise _UnsafePMDocumentError
+
+    node_type = node.get("type")
+    if not isinstance(node_type, str):
+        raise _UnsafePMDocumentError
+
+    attrs = node.get("attrs")
+    if attrs is not None and not isinstance(attrs, dict):
+        raise _UnsafePMDocumentError
+
+    children = node.get("content")
+    if children is not None and not isinstance(children, list):
+        raise _UnsafePMDocumentError
+
+    if node_type == "text":
+        text = node.get("text")
+        if not isinstance(text, str) or children:
+            raise _UnsafePMDocumentError
+        marks = node.get("marks")
+        is_link = False
+        if marks is not None:
+            if not isinstance(marks, list):
+                raise _UnsafePMDocumentError
+            for mark in marks:
+                if not isinstance(mark, dict) or mark.get("type") not in PM_ALLOWED_MARKS:
+                    raise _UnsafePMDocumentError
+                if mark.get("type") == "link":
+                    is_link = True
+        if not is_link:
+            chunks.append(text)
+        return
+
+    if node_type in PM_LINE_BREAK_NODES:
+        if children:
+            raise _UnsafePMDocumentError
+        chunks.append("\n")
+        return
+
+    if node_type in PM_OMITTED_NODES:
+        return
+
+    if node_type not in PM_PROSE_BLOCK_NODES:
+        raise _UnsafePMDocumentError
+
+    is_doc = node_type == "doc"
+    if not is_doc:
+        chunks.append("\n")
+    for child in children or ():
+        _collect_pm_chunks(child, chunks, state, level + 1)
+    if not is_doc:
+        chunks.append("\n")
+
+
+def extract_pm_safe_text(body) -> str | None:
+    """Strictly validate ProseMirror JSON allowlist and extract normalized visible prose text."""
+    if not isinstance(body, dict) or body.get("type") != "doc":
+        return None
+    chunks: list[str] = []
+    try:
+        _collect_pm_chunks(body, chunks, [0], 0)
+    except _UnsafePMDocumentError:
+        return None
+    raw = "".join(chunks)
+    lines = []
+    for line in raw.splitlines():
+        cleaned = RAW_URL_RE.sub(_replace_raw_url, line)
+        cleaned = HORIZONTAL_SPACE_RE.sub(" ", cleaned).strip()
+        if cleaned:
+            lines.append(cleaned)
+    return "\n".join(lines)
+
+
 def is_page_v2_projection_safe(body, html: str | None) -> bool:
-    """Verify schema-v2 Page JSON + HTML against Live v2 document & HTML safety policies."""
+    """Verify schema-v2 Page JSON + HTML against strict allowlist, equivalence, and HTML safety policies."""
     if not isinstance(body, dict) or not isinstance(html, str):
         return False
     from plane.utils.page_document_schema import inspect_page_document, mask_legacy_references
 
     if mask_legacy_references(html) != html:
         return False
+    pm_safe_text = extract_pm_safe_text(body)
+    if pm_safe_text is None:
+        return False
     try:
         cleaned_html, _, _ = inspect_page_document(body, html, 2)
     except Exception:
         return False
-    return is_persisted_html_projection_safe(html, cleaned_html)
+    if not is_persisted_html_projection_safe(html, cleaned_html):
+        return False
+    return pm_safe_text == extract_safe_text(cleaned_html)

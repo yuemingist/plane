@@ -112,19 +112,29 @@ class Command(BaseCommand):
                     and existing.projection_version == SEARCH_PROJECTION_VERSION
                     and existing.source_sha256 == expected_sha
                 )
-                if already_synced and not (
-                    trust_page_v2
-                    and entity_type == SearchProjectionEntityType.PAGE.value
-                    and existing.safe_text == ""
-                    and bool(extract_safe_text(html))
-                ):
-                    stats["skipped"] += 1
-                    continue
-
-                trusted = self._is_trusted_backfill(entity_type, obj, trust_page_v2=trust_page_v2)
-                if already_synced and not trusted:
-                    stats["skipped"] += 1
-                    continue
+                if entity_type == SearchProjectionEntityType.PAGE.value:
+                    strictly_safe_v2 = obj.content_schema_version == 2 and is_page_v2_projection_safe(
+                        obj.description_json, html
+                    )
+                    if already_synced:
+                        if existing.safe_text != "":
+                            # Never skip non-empty Page projections without strict proof; downgrade untrusted ones.
+                            if strictly_safe_v2 and existing.safe_text == extract_safe_text(html):
+                                stats["skipped"] += 1
+                                continue
+                            trusted = False
+                        elif trust_page_v2 and strictly_safe_v2 and bool(extract_safe_text(html)):
+                            trusted = True
+                        else:
+                            stats["skipped"] += 1
+                            continue
+                    else:
+                        trusted = bool(trust_page_v2 and strictly_safe_v2)
+                else:
+                    if already_synced:
+                        stats["skipped"] += 1
+                        continue
+                    trusted = False
 
                 sync_search_projection(obj, trusted=trusted, force=True)
                 stats["synced"] += 1

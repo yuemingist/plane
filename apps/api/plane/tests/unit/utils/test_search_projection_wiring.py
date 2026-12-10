@@ -41,7 +41,11 @@ from plane.db.models import (
 )
 from plane.utils.page_access_fence import apply_intent
 from plane.utils.page_document_schema import inspect_page_document
-from plane.utils.search_projection import compute_html_sha256, is_page_v2_projection_safe
+from plane.utils.search_projection import (
+    compute_html_sha256,
+    is_page_v2_projection_safe,
+    sync_search_projection,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 
@@ -294,6 +298,60 @@ def test_version_restore_enforces_strict_v2_safety_and_fails_closed(workspace, c
     proj.refresh_from_db()
     assert proj.safe_text == ""
 
+    # Tampered v2 snapshot where description_json plain text differs from HTML -> fail-closed
+    mismatch_ver = PageVersion.objects.create(
+        workspace=workspace,
+        page=page,
+        owned_by=create_user,
+        last_saved_at=timezone.now(),
+        title="Restore Mismatch",
+        description_binary=b"bin-mismatch",
+        description_json=valid_doc,
+        description_html="<p>完全不一致的篡改HTML正文</p>",
+        schema_version=2,
+    )
+    op_mismatch = PageAccessChange.objects.create(
+        workspace=workspace,
+        initiated_by=create_user,
+        epoch=3,
+        kind="version_restore",
+        intent={"page_id": str(page.id), "version_id": str(mismatch_ver.id)},
+        expected_boot_ids=[],
+    )
+    apply_intent(op_mismatch)
+    PageAccessChange.objects.filter(pk=op_mismatch.pk).update(applied_at=timezone.now())
+    proj.refresh_from_db()
+    assert proj.safe_text == ""
+
+    # Snapshot containing an unknown ProseMirror node type -> fail-closed
+    unknown_node_doc = {
+        "type": "doc",
+        "content": [{"type": "evilUnknownNode", "content": [{"type": "text", "text": "未知节点正文"}]}],
+    }
+    unknown_ver = PageVersion.objects.create(
+        workspace=workspace,
+        page=page,
+        owned_by=create_user,
+        last_saved_at=timezone.now(),
+        title="Restore Unknown Node",
+        description_binary=b"bin-unknown",
+        description_json=unknown_node_doc,
+        description_html="<p>未知节点正文</p>",
+        schema_version=2,
+    )
+    op_unknown = PageAccessChange.objects.create(
+        workspace=workspace,
+        initiated_by=create_user,
+        epoch=4,
+        kind="version_restore",
+        intent={"page_id": str(page.id), "version_id": str(unknown_ver.id)},
+        expected_boot_ids=[],
+    )
+    apply_intent(op_unknown)
+    PageAccessChange.objects.filter(pk=op_unknown.pk).update(applied_at=timezone.now())
+    proj.refresh_from_db()
+    assert proj.safe_text == ""
+
     # Legacy v1 snapshot restore also fails closed
     v1_ver = PageVersion.objects.create(
         workspace=workspace,
@@ -309,7 +367,7 @@ def test_version_restore_enforces_strict_v2_safety_and_fails_closed(workspace, c
     op_v1 = PageAccessChange.objects.create(
         workspace=workspace,
         initiated_by=create_user,
-        epoch=3,
+        epoch=5,
         kind="version_restore",
         intent={"page_id": str(page.id), "version_id": str(v1_ver.id)},
         expected_boot_ids=[],
@@ -407,11 +465,43 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
         description_html="<p>带旧标签</p><issue-embed>SecretEmbed</issue-embed>",
         content_schema_version=2,
     )
+    spoofed_v2_text_mismatch = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Text Mismatch",
+        description_json={
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "JSON纯净文本"}]}],
+        },
+        description_html="<p>与JSON不一致的HTML正文</p>",
+        content_schema_version=2,
+    )
+    spoofed_v2_unknown_node = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Unknown Node",
+        description_json={
+            "type": "doc",
+            "content": [{"type": "mysteryNode", "content": [{"type": "text", "text": "未知节点"}]}],
+        },
+        description_html="<p>未知节点</p>",
+        content_schema_version=2,
+    )
     assert is_page_v2_projection_safe(doc, cleaned_html) is True
     assert is_page_v2_projection_safe({}, "<p>看似无害的旧HTML</p>") is False
     assert is_page_v2_projection_safe(spoofed_v2_mention.description_json, spoofed_v2_mention.description_html) is False
     assert (
         is_page_v2_projection_safe(spoofed_v2_legacy_tag.description_json, spoofed_v2_legacy_tag.description_html)
+        is False
+    )
+    assert (
+        is_page_v2_projection_safe(
+            spoofed_v2_text_mismatch.description_json, spoofed_v2_text_mismatch.description_html
+        )
+        is False
+    )
+    assert (
+        is_page_v2_projection_safe(spoofed_v2_unknown_node.description_json, spoofed_v2_unknown_node.description_html)
         is False
     )
 
@@ -466,6 +556,38 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
     assert SearchTextProjection.objects.get(page=spoofed_v2_empty_json).safe_text == ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_mention).safe_text == ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_legacy_tag).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_text_mismatch).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_unknown_node).safe_text == ""
+
+    # Pre-existing matching-sha256 non-empty wrongly-trusted Page projections MUST be downgraded (not skipped)
+    sync_search_projection(legacy_page, trusted=True)
+    sync_search_projection(spoofed_v2_text_mismatch, trusted=True)
+    sync_search_projection(spoofed_v2_unknown_node, trusted=True)
+    assert SearchTextProjection.objects.get(page=legacy_page).safe_text != ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_text_mismatch).safe_text != ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_unknown_node).safe_text != ""
+
+    call_command(
+        "backfill_search_projections",
+        entity="page",
+        workspace_slug=workspace.slug,
+        stdout=StringIO(),
+    )
+    assert SearchTextProjection.objects.get(page=legacy_page).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_text_mismatch).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_unknown_node).safe_text == ""
+    # Strictly valid v2 page that already passed verification remains intact
+    assert SearchTextProjection.objects.get(page=v2_page).safe_text == "新版文档安全正文"
+
+    # Second run is once again a complete no-op
+    out_reentrant = StringIO()
+    call_command(
+        "backfill_search_projections",
+        entity="page",
+        workspace_slug=workspace.slug,
+        stdout=out_reentrant,
+    )
+    assert "synced=0" in out_reentrant.getvalue()
 
     # Mutating legacy_issue HTML makes existing projection stale; re-running updates sha256 with trusted=False
     Issue.objects.filter(pk=legacy_issue.pk).update(description_html="<p>新旧变更</p>")
