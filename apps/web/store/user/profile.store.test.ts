@@ -207,4 +207,128 @@ describe("ProfileStore & CalendarStore preferences", () => {
     await expect(p2).rejects.toThrow("toggle back failed");
     expect(store.data.is_smooth_cursor_enabled).toBe(true);
   });
+
+  it("ignores stale late GET fields after a newer PATCH commits and preserves smooth-cursor DOM state (Scenario A)", async () => {
+    const attrs = new Map<string, string>();
+    vi.stubGlobal("document", {
+      documentElement: {
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+      },
+    });
+
+    const store = new ProfileStore({} as CoreRootStore);
+    const baseline: TUserProfile = {
+      ...store.data,
+      id: "profile-1",
+      user: "user-1",
+      is_smooth_cursor_enabled: false,
+      submit_on_enter: false,
+    };
+    runInAction(() => {
+      store.data = { ...baseline };
+    });
+
+    let resolveGet!: (val: TUserProfile) => void;
+    vi.spyOn(store.userService, "getCurrentUserProfile").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveGet = resolve;
+        })
+    );
+    vi.spyOn(store.userService, "updateCurrentUserProfile").mockResolvedValueOnce({
+      ...baseline,
+      is_smooth_cursor_enabled: true,
+    });
+
+    // Start slow GET before PATCH
+    const getPromise = store.fetchUserProfile();
+    await vi.waitFor(() => expect(resolveGet).toBeDefined());
+
+    // PATCH commits while GET is still in flight
+    await store.updateUserProfile({ is_smooth_cursor_enabled: true });
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(attrs.get("data-smooth-cursor")).toBe("true");
+
+    // Slow GET arrives later with stale false for is_smooth_cursor_enabled, plus fresh submit_on_enter
+    resolveGet({
+      ...baseline,
+      is_smooth_cursor_enabled: false,
+      submit_on_enter: true,
+    });
+    await getPromise;
+
+    // Committed PATCH field and DOM attribute must stay true; untouched GET fields still apply
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(attrs.get("data-smooth-cursor")).toBe("true");
+    expect(store.data.submit_on_enter).toBe(true);
+  });
+
+  it("prevents a late GET from poisoning queued/subsequent PATCH rollback baselines (Scenario B)", async () => {
+    const attrs = new Map<string, string>();
+    vi.stubGlobal("document", {
+      documentElement: {
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+      },
+    });
+
+    const store = new ProfileStore({} as CoreRootStore);
+    const baseline: TUserProfile = {
+      ...store.data,
+      id: "profile-1",
+      user: "user-1",
+      is_smooth_cursor_enabled: false,
+    };
+    runInAction(() => {
+      store.data = { ...baseline };
+    });
+
+    let resolveGet!: (val: TUserProfile) => void;
+    vi.spyOn(store.userService, "getCurrentUserProfile").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveGet = resolve;
+        })
+    );
+
+    const patchDeferreds: Array<{ resolve: (v: TUserProfile) => void; reject: (e: Error) => void }> = [];
+    vi.spyOn(store.userService, "updateCurrentUserProfile").mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          patchDeferreds.push({ resolve, reject });
+        })
+    );
+
+    // 1. Slow GET starts first (will return stale false)
+    const getPromise = store.fetchUserProfile();
+    await vi.waitFor(() => expect(resolveGet).toBeDefined());
+
+    // 2. First PATCH sets true and succeeds
+    const p1 = store.updateUserProfile({ is_smooth_cursor_enabled: true });
+    await vi.waitFor(() => expect(patchDeferreds.length).toBe(1));
+    patchDeferreds[0].resolve({ ...baseline, is_smooth_cursor_enabled: true });
+    await p1;
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(attrs.get("data-smooth-cursor")).toBe("true");
+
+    // 3. Second PATCH is queued/in-flight to toggle back to false
+    const p2 = store.updateUserProfile({ is_smooth_cursor_enabled: false });
+    await vi.waitFor(() => expect(patchDeferreds.length).toBe(2));
+    expect(store.data.is_smooth_cursor_enabled).toBe(false);
+    expect(attrs.has("data-smooth-cursor")).toBe(false);
+
+    // 4. Slow GET arrives while p2 is in-flight with stale false — must NOT poison p2 rollback baseline
+    resolveGet({ ...baseline, is_smooth_cursor_enabled: false });
+    await getPromise;
+    expect(store.data.is_smooth_cursor_enabled).toBe(false);
+
+    // 5. Second PATCH fails -> must roll back to p1's confirmed true (and restore DOM attribute), not stale GET false
+    patchDeferreds[1].reject(new Error("second patch failed"));
+    await expect(p2).rejects.toThrow("second patch failed");
+    expect(store.data.is_smooth_cursor_enabled).toBe(true);
+    expect(attrs.get("data-smooth-cursor")).toBe("true");
+  });
 });

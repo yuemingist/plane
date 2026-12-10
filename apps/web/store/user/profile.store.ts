@@ -76,8 +76,11 @@ export class ProfileStore implements IUserProfileStore {
   // services
   userService: UserService;
   private updateQueue: Promise<void> = Promise.resolve();
-  private updateSeq: number = 0;
+  private mutationSeq: number = 0;
+  private fetchSeq: number = 0;
+  private lastAppliedFetchSeq: number = 0;
   private latestFieldSeq = new Map<keyof TUserProfile, number>();
+  private lastCommittedSeqByField = new Map<keyof TUserProfile, number>();
   private confirmedFieldValues = new Map<keyof TUserProfile, unknown>();
 
   constructor(public store: CoreRootStore) {
@@ -118,33 +121,59 @@ export class ProfileStore implements IUserProfileStore {
     });
   };
 
+  private markFieldsCommitted = (keys: Array<keyof TUserProfile>) => {
+    if (keys.length === 0) return;
+    const commitSeq = ++this.mutationSeq;
+    keys.forEach((key) => {
+      this.lastCommittedSeqByField.set(key, commitSeq);
+    });
+  };
+
   // actions
   /**
    * @description fetches user profile information
    * @returns {Promise<TUserProfile | undefined>}
    */
   fetchUserProfile = async (): Promise<TUserProfile | undefined> => {
+    const fetchStartSeq = this.mutationSeq;
+    const fetchId = ++this.fetchSeq;
     try {
       runInAction(() => {
         this.isLoading = true;
         this.error = undefined;
       });
       const userProfile = await this.userService.getCurrentUserProfile();
+      let didApplyProfile = false;
       runInAction(() => {
         this.isLoading = false;
+        if (!userProfile || typeof userProfile !== "object") {
+          return;
+        }
+        if (fetchId < this.lastAppliedFetchSeq) {
+          return;
+        }
+        this.lastAppliedFetchSeq = fetchId;
+        didApplyProfile = true;
+
         const mergedProfile = { ...userProfile };
-        this.latestFieldSeq.forEach((_seq, key) => {
-          if (key in userProfile) {
-            this.confirmedFieldValues.set(key, cloneDeep(userProfile[key]));
-          }
-          if (this.data && key in this.data) {
-            mergedProfile[key] = cloneDeep(this.data[key]) as never;
+        const currentData = this.data;
+        const fieldsToProtect = new Set<keyof TUserProfile>(this.latestFieldSeq.keys());
+        this.lastCommittedSeqByField.forEach((committedSeq, key) => {
+          if (committedSeq > fetchStartSeq) {
+            fieldsToProtect.add(key);
           }
         });
+
+        fieldsToProtect.forEach((key) => {
+          if (currentData && key in currentData) {
+            mergedProfile[key] = cloneDeep(currentData[key]) as never;
+          }
+        });
+
         this.data = mergedProfile;
       });
       syncSmoothCursorAttribute(this.data?.is_smooth_cursor_enabled);
-      if (this.data.language) {
+      if (didApplyProfile && this.data?.language) {
         void setLanguage(this.data.language as TLanguage);
       }
       return userProfile;
@@ -167,7 +196,7 @@ export class ProfileStore implements IUserProfileStore {
    */
   updateUserProfile = async (data: Partial<TUserProfile>): Promise<TUserProfile | undefined> => {
     const submittedKeys = Object.keys(data) as Array<keyof TUserProfile>;
-    const seq = ++this.updateSeq;
+    const seq = ++this.mutationSeq;
 
     submittedKeys.forEach((key) => {
       if (!this.latestFieldSeq.has(key) && this.data && key in this.data) {
@@ -188,6 +217,7 @@ export class ProfileStore implements IUserProfileStore {
         const userProfile = await this.userService.updateCurrentUserProfile(data);
         const fieldsToApply: Partial<TUserProfile> = {};
         runInAction(() => {
+          this.markFieldsCommitted(submittedKeys);
           submittedKeys.forEach((key) => {
             const hasServerVal = Boolean(userProfile && typeof userProfile === "object" && key in userProfile);
             const resolvedVal = hasServerVal ? userProfile[key] : data[key];
@@ -266,7 +296,9 @@ export class ProfileStore implements IUserProfileStore {
 
       // Only after settings are refreshed, update the user profile store to mark as onboarded
       runInAction(() => {
-        this.mutateUserProfile({ ...dataToUpdate, is_onboarded: true });
+        const onboardingUpdate = { ...dataToUpdate, is_onboarded: true };
+        this.mutateUserProfile(onboardingUpdate);
+        this.markFieldsCommitted(Object.keys(onboardingUpdate) as Array<keyof TUserProfile>);
       });
     } catch (error) {
       runInAction(() => {
@@ -284,14 +316,40 @@ export class ProfileStore implements IUserProfileStore {
    * @returns @returns {Promise<TUserProfile | undefined>}
    */
   updateTourCompleted = async () => {
-    const isUserProfileTourCompleted = this.data.is_tour_completed || false;
+    const seq = ++this.mutationSeq;
+    if (!this.latestFieldSeq.has("is_tour_completed") && this.data) {
+      this.confirmedFieldValues.set("is_tour_completed", this.data.is_tour_completed || false);
+    }
+    this.latestFieldSeq.set("is_tour_completed", seq);
+
     try {
       this.mutateUserProfile({ is_tour_completed: true });
       const userProfile = await this.userService.updateUserTourCompleted();
+      runInAction(() => {
+        const resolvedValue =
+          userProfile && typeof userProfile === "object" && "is_tour_completed" in userProfile
+            ? userProfile.is_tour_completed
+            : true;
+        this.confirmedFieldValues.set("is_tour_completed", resolvedValue);
+        this.markFieldsCommitted(["is_tour_completed"]);
+        if (this.latestFieldSeq.get("is_tour_completed") === seq) {
+          this.mutateUserProfile({ is_tour_completed: resolvedValue });
+          this.latestFieldSeq.delete("is_tour_completed");
+          this.confirmedFieldValues.delete("is_tour_completed");
+        }
+      });
       return userProfile;
     } catch (error) {
       runInAction(() => {
-        this.mutateUserProfile({ is_tour_completed: isUserProfileTourCompleted });
+        if (this.latestFieldSeq.get("is_tour_completed") === seq) {
+          if (this.confirmedFieldValues.has("is_tour_completed")) {
+            this.mutateUserProfile({
+              is_tour_completed: Boolean(this.confirmedFieldValues.get("is_tour_completed")),
+            });
+          }
+          this.latestFieldSeq.delete("is_tour_completed");
+          this.confirmedFieldValues.delete("is_tour_completed");
+        }
         this.error = {
           status: "user-profile-tour-complete-error",
           message: "Failed to update user profile is_tour_completed",
@@ -306,7 +364,7 @@ export class ProfileStore implements IUserProfileStore {
    * @returns @returns {Promise<TUserProfile | undefined>}
    */
   updateUserTheme = async (data: Partial<IUserTheme>) => {
-    const seq = ++this.updateSeq;
+    const seq = ++this.mutationSeq;
     if (!this.latestFieldSeq.has("theme") && this.data) {
       this.confirmedFieldValues.set("theme", cloneDeep(this.data.theme));
     }
@@ -329,6 +387,7 @@ export class ProfileStore implements IUserProfileStore {
           const resolvedTheme =
             userProfile && typeof userProfile === "object" && "theme" in userProfile ? userProfile.theme : themePayload;
           this.confirmedFieldValues.set("theme", cloneDeep(resolvedTheme));
+          this.markFieldsCommitted(["theme"]);
           if (this.latestFieldSeq.get("theme") === seq) {
             this.mutateUserProfile({ theme: resolvedTheme });
             this.latestFieldSeq.delete("theme");
