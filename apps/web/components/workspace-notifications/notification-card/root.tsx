@@ -23,7 +23,8 @@ type TNotificationCardListRoot = {
 export const NotificationCardListRoot = observer(function NotificationCardListRoot(props: TNotificationCardListRoot) {
   const { workspaceSlug, workspaceId } = props;
   // hooks
-  const { loader, paginationInfo, getNotifications, notificationIdsByWorkspaceId } = useWorkspaceNotifications();
+  const { loader, paginationInfo, activeListSessionId, getNotifications, notificationIdsByWorkspaceId } =
+    useWorkspaceNotifications();
   const { data: userProfile } = useUserProfile();
   const notificationIds = notificationIdsByWorkspaceId(workspaceId);
   const { t } = useTranslation();
@@ -32,13 +33,18 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
       ? ENotificationViewMode.COMPACT
       : ENotificationViewMode.FULL;
 
-  const getNextNotifications = async (targetWorkspaceSlug: string, expectedCursor?: string) => {
+  const getNextNotifications = async (
+    targetWorkspaceSlug: string,
+    expectedCursor?: string,
+    expectedSessionId?: number
+  ) => {
     try {
       await getNotifications(
         targetWorkspaceSlug,
         ENotificationLoader.PAGINATION_LOADER,
         ENotificationQueryParamType.NEXT,
-        expectedCursor
+        expectedCursor,
+        expectedSessionId
       );
     } catch (error) {
       console.error(error);
@@ -47,6 +53,7 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
 
   if (!workspaceSlug || !workspaceId || !notificationIds) return <></>;
   const nextCursor = paginationInfo?.next_cursor;
+  const listSessionId = activeListSessionId;
   return (
     <>
       {notificationIds.map((notificationId: string) => (
@@ -71,7 +78,7 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
                 type="button"
                 className="cursor-pointer text-accent-secondary transition-colors hover:text-accent-primary"
                 onClick={() => {
-                  void getNextNotifications(workspaceSlug, nextCursor);
+                  void getNextNotifications(workspaceSlug, nextCursor, listSessionId);
                 }}
               >
                 {t("load_more")}

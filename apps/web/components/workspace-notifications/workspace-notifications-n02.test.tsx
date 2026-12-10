@@ -30,6 +30,7 @@ import {
 import { WorkspaceNotificationStore } from "@/store/notifications/workspace-notifications.store";
 import type { CoreRootStore } from "@/store/root.store";
 // components
+import { NotificationCardListRoot } from "./notification-card/root";
 import { NotificationsSidebarRoot } from "./sidebar/root";
 
 const mocks = vi.hoisted(() => ({
@@ -1010,5 +1011,259 @@ describe("Step05 N02 Workspace Notifications", () => {
     expect(await freshSavePromise).toEqual(freshResult);
     expect(activeStore.isSavingDefaultView).toBe(false);
     expect(activeStore.defaultView).toEqual(freshResult);
+  });
+
+  it("blocks stale same-slug NEXT callback even when filter toggle produces identical offset cursor", async () => {
+    let page2QueryCount = 0;
+    let resolveCurrentLoadMore!: (value: TNotificationPaginatedInfo) => void;
+    let activeNextSignal: AbortSignal | undefined;
+
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    mocks.fetchNotifications.mockImplementation((_slug: string, params, signal?: AbortSignal) => {
+      if (params.cursor === "20:0:0") {
+        page2QueryCount += 1;
+        activeNextSignal = signal;
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveCurrentLoadMore = resolve;
+        });
+      }
+      return Promise.resolve({
+        ...makePaginatedResponse([makeNotification("first-page-1", { workspace: "id-ws-alpha" })]),
+        next_cursor: "20:0:0",
+        next_page_results: true,
+      });
+    });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    const staleListSessionId = activeStore.activeListSessionId;
+    expect(activeStore.paginationInfo?.next_cursor).toBe("20:0:0");
+
+    // Toggle filter on then back off -> same slug, same filterKey, AND same offset cursor "20:0:0"
+    activeStore.updateFilters("read", true);
+    await waitFor(() => expect(activeStore.activeListSessionId).toBeGreaterThan(staleListSessionId));
+    activeStore.updateFilters("read", false);
+    await waitFor(() => expect(activeStore.loader).toBeUndefined());
+    const freshListSessionId = activeStore.activeListSessionId;
+    expect(freshListSessionId).toBeGreaterThan(staleListSessionId);
+    expect(activeStore.paginationInfo?.next_cursor).toBe("20:0:0");
+
+    // Render NotificationCardListRoot so UI Load More binds fresh listSessionId, while an active NEXT starts
+    render(<NotificationCardListRoot workspaceSlug="ws-alpha" workspaceId="id-ws-alpha" />);
+    const loadMoreBtn = await screen.findByRole("button", { name: "load_more" });
+    fireEvent.click(loadMoreBtn);
+    await waitFor(() => expect(page2QueryCount).toBe(1));
+    expect(activeNextSignal).toBeDefined();
+
+    // Old callback from stale generation holding SAME workspaceSlug and SAME offset cursor "20:0:0"
+    const staleNextRes = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "20:0:0",
+      staleListSessionId
+    );
+
+    expect(staleNextRes).toBeUndefined();
+    expect(activeNextSignal?.aborted).toBe(false);
+    expect(page2QueryCount).toBe(1);
+
+    // Finish fresh generation Load More cleanly
+    resolveCurrentLoadMore(makePaginatedResponse([makeNotification("page-2-fresh", { workspace: "id-ws-alpha" })]));
+    await waitFor(() => expect(activeStore.loader).toBeUndefined());
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["first-page-1", "page-2-fresh"]);
+  });
+
+  it("never lets NEXT pagination abort an in-flight CURRENT first-page refresh", async () => {
+    let resolveCurrentRefresh!: (value: TNotificationPaginatedInfo) => void;
+    let currentRefreshSignal: AbortSignal | undefined;
+    let nextFetchCalls = 0;
+
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    let initCompleted = false;
+    mocks.fetchNotifications.mockImplementation((_slug: string, params, signal?: AbortSignal) => {
+      if (params.cursor === "20:0:0") {
+        nextFetchCalls += 1;
+        return Promise.resolve(makePaginatedResponse([]));
+      }
+      if (!initCompleted) {
+        initCompleted = true;
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("initial-1", { workspace: "id-ws-alpha" })]),
+          next_cursor: "20:0:0",
+          next_page_results: true,
+        });
+      }
+      currentRefreshSignal = signal;
+      return new Promise<TNotificationPaginatedInfo>((resolve) => {
+        resolveCurrentRefresh = resolve;
+      });
+    });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    const sessionBeforeRefresh = activeStore.activeListSessionId;
+
+    // Trigger CURRENT first-page refresh (e.g., header refresh / markAllNotificationsAsRead MUTATION_LOADER)
+    const currentRefreshPromise = activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.MUTATION_LOADER,
+      "current" as never
+    );
+    await waitFor(() => expect(currentRefreshSignal).toBeDefined());
+    expect(activeStore.loader).toBe(ENotificationLoader.MUTATION_LOADER);
+
+    // Concurrent NEXT pagination attempts (with stale session ID or omitted session ID) MUST be ignored cleanly
+    const resWithSession = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "20:0:0",
+      sessionBeforeRefresh
+    );
+    const resWithoutSession = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.PAGINATION_LOADER,
+      "next" as never,
+      "20:0:0"
+    );
+
+    expect(resWithSession).toBeUndefined();
+    expect(resWithoutSession).toBeUndefined();
+    expect(currentRefreshSignal?.aborted).toBe(false);
+    expect(nextFetchCalls).toBe(0);
+
+    // Complete CURRENT refresh -> first page updates cleanly without being swallowed
+    resolveCurrentRefresh(
+      makePaginatedResponse([makeNotification("refreshed-first-page", { workspace: "id-ws-alpha" })])
+    );
+    await currentRefreshPromise;
+
+    expect(activeStore.loader).toBeUndefined();
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["refreshed-first-page"]);
+  });
+
+  it("keeps stale Save failure and Reset completion silent without toast or density change after same-workspace re-init and A->B->A re-entry", async () => {
+    mockUserProfile = { notification_view_mode: "compact" };
+    let rejectStaleSave!: (reason?: unknown) => void;
+    let resolveStaleResetRefresh!: (value: TNotificationPaginatedInfo) => void;
+    let staleResetRefreshStarted = false;
+
+    const alphaDefault: TNotificationInboxDefaultView = {
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: false,
+    };
+
+    mocks.fetchDefaultView.mockResolvedValue(alphaDefault);
+
+    let phase: "alpha-init" | "alpha-reset-tail" | "reentry" = "alpha-init";
+    mocks.fetchNotifications.mockImplementation((slug: string) => {
+      if (slug === "ws-alpha" && phase === "alpha-reset-tail") {
+        staleResetRefreshStarted = true;
+        phase = "reentry";
+        return new Promise<TNotificationPaginatedInfo>((resolve) => {
+          resolveStaleResetRefresh = resolve;
+        });
+      }
+      return Promise.resolve(makePaginatedResponse([makeNotification(`${slug}-item`, { workspace: `id-${slug}` })]));
+    });
+
+    mocks.updateDefaultView.mockImplementation(
+      () =>
+        new Promise<TNotificationInboxDefaultView>((_resolve, reject) => {
+          rejectStaleSave = reject;
+        })
+    );
+    mocks.resetDefaultView.mockResolvedValue({ ...alphaDefault, is_default: true });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    renderSidebar("ws-alpha");
+
+    // Part 1: Trigger Save in ws-alpha session 1, then SAME-WORKSPACE re-init ws-alpha -> ws-alpha
+    const defaultViewBtn = screen.getByRole("button", { name: "默认视图" });
+    fireEvent.click(defaultViewBtn);
+    fireEvent.click(await screen.findByText("将当前视图设为默认"));
+    await waitFor(() => expect(mocks.updateDefaultView).toHaveBeenCalledTimes(1));
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    expect(activeStore.isSavingDefaultView).toBe(false);
+
+    // Reject pre-re-init Save AFTER same-workspace re-init -> MUST NOT emit stale save_error toast
+    rejectStaleSave(new Error("network timeout"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.setToast).not.toHaveBeenCalled();
+
+    // Part 2: Trigger Reset (in trailing refresh), switch A -> B -> A, then settle Reset tail
+    phase = "alpha-reset-tail";
+    fireEvent.click(defaultViewBtn);
+    fireEvent.click(await screen.findByText("恢复系统默认"));
+    await waitFor(() => expect(staleResetRefreshStarted).toBe(true));
+
+    await activeStore.initializeWorkspaceInbox("ws-beta");
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-alpha");
+    expect(activeStore.isSavingDefaultView).toBe(false);
+
+    resolveStaleResetRefresh(makePaginatedResponse([makeNotification("stale-reset", { workspace: "id-ws-alpha" })]));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.setToast).not.toHaveBeenCalled();
+    expect(mocks.updateUserProfile).not.toHaveBeenCalled();
+
+    // Part 3: Trigger Save via UI, switch A -> B -> A, then reject Save
+    fireEvent.click(defaultViewBtn);
+    fireEvent.click(await screen.findByText("将当前视图设为默认"));
+    await waitFor(() => expect(mocks.updateDefaultView).toHaveBeenCalledTimes(2));
+
+    await activeStore.initializeWorkspaceInbox("ws-beta");
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    expect(activeStore.activeWorkspaceSlug).toBe("ws-alpha");
+    expect(activeStore.isSavingDefaultView).toBe(false);
+
+    rejectStaleSave(new Error("stale save failed after A->B->A"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.setToast).not.toHaveBeenCalled();
+    expect(mocks.updateUserProfile).not.toHaveBeenCalled();
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["ws-alpha-item"]);
+    expect(activeStore.isSavingDefaultView).toBe(false);
   });
 });

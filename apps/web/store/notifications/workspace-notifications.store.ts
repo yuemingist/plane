@@ -59,6 +59,8 @@ export interface IWorkspaceNotificationStore {
   defaultView: TNotificationInboxDefaultView | undefined;
   isSavingDefaultView: boolean;
   activeWorkspaceSlug: string | undefined;
+  inboxSessionSeq: number;
+  activeListSessionId: number;
   // computed functions
   notificationIdsByWorkspaceId: (workspaceId: string) => string[] | undefined;
   notificationLiteByNotificationId: (notificationId: string | undefined) => TNotificationLite;
@@ -85,7 +87,8 @@ export interface IWorkspaceNotificationStore {
     workspaceSlug: string,
     loader?: TNotificationLoader,
     queryCursorType?: TNotificationQueryParamType,
-    expectedCursor?: string
+    expectedCursor?: string,
+    expectedListSessionId?: number
   ) => Promise<TNotificationPaginatedInfo | undefined>;
   markAllNotificationsAsRead: (workspaceSlug: string) => Promise<void>;
   setDefaultTabPreference: (
@@ -117,16 +120,19 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   defaultView: TNotificationInboxDefaultView | undefined = undefined;
   isSavingDefaultView = false;
   activeWorkspaceSlug: string | undefined = undefined;
+  inboxSessionSeq = 0;
+  activeListSessionId = 0;
 
   private activeListAbortController: AbortController | null = null;
   private activeDefaultViewAbortController: AbortController | null = null;
   private latestRequestSeq = 0;
-  private latestInitSeq = 0;
   private latestPreferenceSeq = 0;
+  private inFlightListQueryType: TNotificationQueryParamType | undefined = undefined;
   private paginationOwner:
     | {
         workspaceSlug: string;
         initSeq: number;
+        listSessionId: number;
         filterKey: string;
         nextCursor: string | undefined;
       }
@@ -149,6 +155,8 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       defaultView: observable,
       isSavingDefaultView: observable.ref,
       activeWorkspaceSlug: observable.ref,
+      inboxSessionSeq: observable.ref,
+      activeListSessionId: observable.ref,
       // helper actions
       cancelPendingRequests: action,
       resetForWorkspace: action,
@@ -302,8 +310,11 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       this.activeDefaultViewAbortController = null;
     }
     this.latestRequestSeq += 1;
-    this.latestInitSeq += 1;
+    this.inboxSessionSeq += 1;
     this.latestPreferenceSeq += 1;
+    this.activeListSessionId += 1;
+    this.inFlightListQueryType = undefined;
+    this.paginationOwner = undefined;
     this.isSavingDefaultView = false;
     this.loader = undefined;
   };
@@ -340,7 +351,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       this.paginationOwner = undefined;
     }
 
-    const initSeq = ++this.latestInitSeq;
+    const initSeq = ++this.inboxSessionSeq;
     const defaultViewController = new AbortController();
     this.activeDefaultViewAbortController = defaultViewController;
     this.loader = ENotificationLoader.INIT_LOADER;
@@ -363,7 +374,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       }
     }
 
-    if (initSeq !== this.latestInitSeq || this.activeWorkspaceSlug !== workspaceSlug) {
+    if (initSeq !== this.inboxSessionSeq || this.activeWorkspaceSlug !== workspaceSlug) {
       return undefined;
     }
 
@@ -410,6 +421,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     this.orderedNotificationIds = [];
     this.paginationInfo = undefined;
     this.paginationOwner = undefined;
+    this.activeListSessionId += 1;
   }
 
   /**
@@ -543,7 +555,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     signal?: AbortSignal
   ): Promise<TUnreadNotificationsCount | undefined> => {
     const expectedWorkspaceSlug = workspaceSlug;
-    const expectedInitSeq = this.latestInitSeq;
+    const expectedInitSeq = this.inboxSessionSeq;
     try {
       const unreadNotificationCount = await workspaceNotificationService.fetchUnreadNotificationsCount(
         workspaceSlug,
@@ -552,7 +564,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       if (
         unreadNotificationCount &&
         !signal?.aborted &&
-        expectedInitSeq === this.latestInitSeq &&
+        expectedInitSeq === this.inboxSessionSeq &&
         (!this.activeWorkspaceSlug || this.activeWorkspaceSlug === expectedWorkspaceSlug)
       ) {
         runInAction(() => {
@@ -579,7 +591,8 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     workspaceSlug: string,
     loader: TNotificationLoader = ENotificationLoader.INIT_LOADER,
     queryParamType: TNotificationQueryParamType = ENotificationQueryParamType.INIT,
-    expectedCursor?: string
+    expectedCursor?: string,
+    expectedListSessionId?: number
   ): Promise<TNotificationPaginatedInfo | undefined> => {
     if (!workspaceSlug) {
       return undefined;
@@ -590,25 +603,38 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
 
     const currentFilterKey = this.getCurrentFilterKey(workspaceSlug);
     if (queryParamType === ENotificationQueryParamType.NEXT) {
+      // Never allow NEXT pagination to abort or supersede an active first-page (INIT/CURRENT) refresh
       if (
+        this.inFlightListQueryType === ENotificationQueryParamType.INIT ||
+        this.inFlightListQueryType === ENotificationQueryParamType.CURRENT ||
         this.loader === ENotificationLoader.INIT_LOADER ||
-        !this.paginationInfo?.next_page_results ||
-        !this.paginationInfo?.next_cursor
+        this.loader === ENotificationLoader.MUTATION_LOADER
       ) {
+        return undefined;
+      }
+      if (!this.paginationInfo?.next_page_results || !this.paginationInfo?.next_cursor) {
         return undefined;
       }
       if (expectedCursor !== undefined && this.paginationInfo.next_cursor !== expectedCursor) {
         return undefined;
       }
+      if (expectedListSessionId !== undefined && expectedListSessionId !== this.activeListSessionId) {
+        return undefined;
+      }
       if (
         !this.paginationOwner ||
         this.paginationOwner.workspaceSlug !== workspaceSlug ||
-        this.paginationOwner.initSeq !== this.latestInitSeq ||
+        this.paginationOwner.initSeq !== this.inboxSessionSeq ||
+        this.paginationOwner.listSessionId !== this.activeListSessionId ||
         this.paginationOwner.filterKey !== currentFilterKey ||
         this.paginationOwner.nextCursor !== this.paginationInfo.next_cursor
       ) {
         return undefined;
       }
+    } else {
+      // Starting a fresh INIT/CURRENT list query advances the list session and invalidates prior NEXT cursors
+      this.activeListSessionId += 1;
+      this.paginationOwner = undefined;
     }
 
     if (this.activeListAbortController) {
@@ -625,16 +651,19 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
 
     const expectedWorkspaceSlug = workspaceSlug;
-    const expectedInitSeq = this.latestInitSeq;
+    const expectedInitSeq = this.inboxSessionSeq;
+    const requestListSessionId = this.activeListSessionId;
     const expectedFilterKey = currentFilterKey;
 
     const isRequestStillCurrent = (): boolean =>
       requestSeq === this.latestRequestSeq &&
-      expectedInitSeq === this.latestInitSeq &&
+      expectedInitSeq === this.inboxSessionSeq &&
+      requestListSessionId === this.activeListSessionId &&
       !controller.signal.aborted &&
       this.activeWorkspaceSlug === expectedWorkspaceSlug &&
       this.getCurrentFilterKey(expectedWorkspaceSlug) === expectedFilterKey;
 
+    this.inFlightListQueryType = queryParamType;
     this.loader = loader;
     try {
       const queryParams = this.generateNotificationQueryParams(queryParamType);
@@ -674,6 +703,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
           this.paginationOwner = {
             workspaceSlug: expectedWorkspaceSlug,
             initSeq: expectedInitSeq,
+            listSessionId: requestListSessionId,
             filterKey: expectedFilterKey,
             nextCursor: paginationInfo.next_cursor,
           };
@@ -692,9 +722,11 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       }
       if (
         requestSeq === this.latestRequestSeq &&
-        expectedInitSeq === this.latestInitSeq &&
+        expectedInitSeq === this.inboxSessionSeq &&
+        requestListSessionId === this.activeListSessionId &&
         this.activeWorkspaceSlug === expectedWorkspaceSlug
       ) {
+        this.inFlightListQueryType = undefined;
         runInAction(() => {
           this.loader = undefined;
         });
@@ -761,7 +793,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
 
   private isPreferenceOpCurrent = (prefSeq: number, initSeq: number, targetWorkspaceSlug: string): boolean =>
     prefSeq === this.latestPreferenceSeq &&
-    initSeq === this.latestInitSeq &&
+    initSeq === this.inboxSessionSeq &&
     (!this.activeWorkspaceSlug || this.activeWorkspaceSlug === targetWorkspaceSlug);
 
   setDefaultTabPreference = async (
@@ -774,7 +806,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
     const targetWorkspaceSlug = workspaceSlug;
     const prefSeq = ++this.latestPreferenceSeq;
-    const initSeq = this.latestInitSeq;
+    const initSeq = this.inboxSessionSeq;
     this.isSavingDefaultView = true;
     try {
       const updated = await workspaceNotificationService.updateDefaultView(targetWorkspaceSlug, {
@@ -805,7 +837,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
     const targetWorkspaceSlug = workspaceSlug;
     const prefSeq = ++this.latestPreferenceSeq;
-    const initSeq = this.latestInitSeq;
+    const initSeq = this.inboxSessionSeq;
     this.isSavingDefaultView = true;
     try {
       const updated = await workspaceNotificationService.updateDefaultView(targetWorkspaceSlug, {
@@ -838,7 +870,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     }
     const targetWorkspaceSlug = workspaceSlug;
     const prefSeq = ++this.latestPreferenceSeq;
-    const initSeq = this.latestInitSeq;
+    const initSeq = this.inboxSessionSeq;
     this.isSavingDefaultView = true;
     try {
       const reset = await workspaceNotificationService.resetDefaultView(targetWorkspaceSlug);
