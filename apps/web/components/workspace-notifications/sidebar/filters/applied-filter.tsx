@@ -26,7 +26,9 @@ export const AppliedFilters = observer(function AppliedFilters(props: TAppliedFi
   const { t } = useTranslation();
   // derived values
   const isPageFilterEnabled = filters.entity === ENotificationEntityFilter.PAGE;
-  const isFiltersEnabled = isPageFilterEnabled || Object.entries(filters.type || {}).some(([, value]) => value);
+  const isIssueFilterEnabled = filters.entity === ENotificationEntityFilter.ISSUE;
+  const isFiltersEnabled =
+    isPageFilterEnabled || isIssueFilterEnabled || Object.entries(filters.type || {}).some(([, value]) => value);
 
   const handleFilterTypeChange = (filterType: ENotificationFilterType, filterValue: boolean) =>
     updateFilters("type", {
@@ -56,9 +58,18 @@ export const AppliedFilters = observer(function AppliedFilters(props: TAppliedFi
             onClick={() => updateFilters("entity", ENotificationEntityFilter.ALL)}
           />
         )}
+        {isIssueFilterEnabled && (
+          <Pill
+            size="md"
+            variant="outline"
+            label={t("common.work_items")}
+            endIcon={<Icon icon={CloseOutline} />}
+            onClick={() => updateFilters("entity", ENotificationEntityFilter.ALL)}
+          />
+        )}
         {FILTER_TYPE_OPTIONS.map((filter) => {
           const isSelected = filters?.type?.[filter?.value] || false;
-          if (!isSelected) return <></>;
+          if (!isSelected) return null;
           return (
             <Pill
               key={filter.value}

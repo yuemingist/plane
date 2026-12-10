@@ -6,9 +6,9 @@
 
 import { useCallback, useEffect } from "react";
 import { observer } from "mobx-react";
+import { useSearchParams } from "react-router";
 import useSWR from "swr";
 // plane imports
-import { ENotificationLoader, ENotificationQueryParamType } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { EmptyStateDetailed } from "@plane/blocks/empty-state";
 import { cn } from "@plane/utils";
@@ -30,38 +30,34 @@ type NotificationsRootProps = {
 export const NotificationsRoot = observer(function NotificationsRoot({ workspaceSlug }: NotificationsRootProps) {
   // hooks
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
   const {
     currentSelectedNotificationId,
     setCurrentSelectedNotificationId,
     notificationLiteByNotificationId,
-    notificationIdsByWorkspaceId,
-    getNotifications,
+    initializeWorkspaceInbox,
+    cancelPendingRequests,
   } = useWorkspaceNotifications();
   const { fetchUserProjectInfo } = useUserPermissions();
   const { isWorkItem, PeekOverviewComponent, setPeekWorkItem } = useNotificationPreview();
   // derived values
   const { workspace_slug, project_id, issue_id, is_inbox_issue } =
     notificationLiteByNotificationId(currentSelectedNotificationId);
+  const searchParamsString = searchParams.toString();
 
   // fetching workspace work item properties
   useWorkspaceIssueProperties(workspaceSlug);
 
-  // fetch workspace notifications
-  const notificationMutation =
-    currentWorkspace && notificationIdsByWorkspaceId(currentWorkspace.id)
-      ? ENotificationLoader.MUTATION_LOADER
-      : ENotificationLoader.INIT_LOADER;
-  const notificationLoader =
-    currentWorkspace && notificationIdsByWorkspaceId(currentWorkspace.id)
-      ? ENotificationQueryParamType.CURRENT
-      : ENotificationQueryParamType.INIT;
-  useSWR(
-    currentWorkspace?.slug ? `WORKSPACE_NOTIFICATION_${currentWorkspace?.slug}` : null,
-    currentWorkspace?.slug
-      ? () => getNotifications(currentWorkspace?.slug, notificationMutation, notificationLoader)
-      : null
-  );
+  // Initialize workspace default view + fetch notifications (aborts stale requests on workspace change)
+  useEffect(() => {
+    const targetSlug = currentWorkspace?.slug || workspaceSlug;
+    if (!targetSlug) return;
+    void initializeWorkspaceInbox(targetSlug, new URLSearchParams(searchParamsString));
+    return () => {
+      cancelPendingRequests();
+    };
+  }, [currentWorkspace?.slug, workspaceSlug, searchParamsString, initializeWorkspaceInbox, cancelPendingRequests]);
 
   // fetching user project member info
   const { isLoading: projectMemberInfoLoader } = useSWR(

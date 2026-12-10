@@ -14,7 +14,8 @@
       "mark_archive": "Archivovať",
       "mark_unarchive": "Zrušiť archiváciu",
       "mark_snooze": "Odložiť",
-      "mark_unsnooze": "Zrušiť odloženie"
+      "mark_unsnooze": "Zrušiť odloženie",
+      "mark_all_as_read_in_view": "Označiť všetko v aktuálnom zobrazení ako prečítané (ignoruje vyhľadávanie)"
     },
     "toasts": {
       "read": "Oznámenie prečítané",
@@ -22,7 +23,8 @@
       "archived": "Archivované",
       "unarchived": "Archivácia zrušená",
       "snoozed": "Odložené",
-      "unsnoozed": "Odloženie zrušené"
+      "unsnoozed": "Odloženie zrušené",
+      "mark_all_read": "Všetky oznámenia v aktuálnom zobrazení boli označené ako prečítané"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Aktualizácie k priradeným položkám sa zobrazia tu."
       },
       "mentions": {
-        "title": "Žiadne zmienky",
-        "description": "Zobrazia sa tu zmienky o vás."
+        "title": "Zmienky o vašich pracovných položkách sa zobrazia tu",
+        "description": "Keď vás niekto spomenie v pracovnej položke alebo komentári, zobrazí sa to tu."
+      },
+      "search": {
+        "title": "Žiadne zodpovedajúce oznámenia",
+        "description": "Skúste upraviť vyhľadávanie alebo vymazať aktívne filtre.",
+        "clear_action": "Vymazať vyhľadávanie a filtre"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Vyberte dátum",
         "select_time": "Vyberte čas",
         "no_available_time": "Pre tento dátum nie je k dispozícii žiadny čas"
+      }
+    },
+    "search": {
+      "label": "Hľadať oznámenia",
+      "placeholder": "Hľadať oznámenia...",
+      "clear": "Vymazať hľadanie"
+    },
+    "order_by": {
+      "label": "Zoradiť podľa",
+      "newest_first": "Najnovšie",
+      "oldest_first": "Najstaršie",
+      "recently_updated": "Nedávno aktualizované",
+      "unread_first": "Najprv neprečítané"
+    },
+    "default_view": {
+      "label": "Predvolené zobrazenie",
+      "menu_title": "Vybrať predvolené zobrazenie",
+      "default_tab": "Predvolená karta",
+      "density": {
+        "label": "Hustota zoznamu",
+        "full": "Plná",
+        "compact": "Kompaktná"
+      },
+      "save_current": "Nastaviť aktuálne zobrazenie ako predvolené",
+      "reset_default": "Obnoviť predvolené nastavenie",
+      "toasts": {
+        "saved": "Uložené ako predvolené zobrazenie",
+        "save_error": "Nepodarilo sa uložiť predvolené zobrazenie",
+        "reset": "Predvolené zobrazenie obnovené",
+        "reset_error": "Nepodarilo sa obnoviť predvolené zobrazenie",
+        "density_updated": "Hustota zoznamu aktualizovaná",
+        "density_error": "Nepodarilo sa aktualizovať hustotu"
       }
     }
   }

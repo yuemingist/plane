@@ -17,12 +17,14 @@ import { cn, getNumberCount } from "@plane/utils";
 // hooks
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
 import { useWorkspace } from "@/hooks/store/use-workspace";
+import { hasActiveInboxSearchOrFilters } from "@/store/notifications/inbox-view.utils";
 // local imports
 import { NotificationEmptyState } from "./empty-state";
 import { AppliedFilters } from "./filters/applied-filter";
 import { NotificationSidebarHeader } from "./header";
 import { NotificationSidebarHeaderOptions } from "./header/options";
 import { NotificationsLoader } from "./loader";
+import { NotificationSearchBar } from "./search-bar";
 import { NotificationCardListRoot } from "../notification-card/root";
 
 export const NotificationsSidebarRoot = observer(function NotificationsSidebarRoot() {
@@ -33,15 +35,19 @@ export const NotificationsSidebarRoot = observer(function NotificationsSidebarRo
     currentSelectedNotificationId,
     unreadNotificationsCount,
     loader,
+    filters,
+    searchQuery,
     notificationIdsByWorkspaceId,
     currentNotificationTab,
     setCurrentNotificationTab,
+    clearSearchAndFilters,
   } = useWorkspaceNotifications();
 
   const { t } = useTranslation();
   // derived values
   const workspace = workspaceSlug ? getWorkspaceBySlug(workspaceSlug.toString()) : undefined;
   const notificationIds = workspace ? notificationIdsByWorkspaceId(workspace.id) : undefined;
+  const hasActiveSearchOrFilters = hasActiveInboxSearchOrFilters(filters, searchQuery);
 
   const handleTabClick = useCallback(
     (tabValue: TNotificationTab | null) => {
@@ -69,8 +75,8 @@ export const NotificationsSidebarRoot = observer(function NotificationsSidebarRo
         <NotificationSidebarHeader workspaceSlug={workspaceSlug.toString()} />
 
         <Tabs variant="contained" layout="fill" value={currentNotificationTab} onValueChange={handleTabClick}>
-          <div className="flex items-center justify-between gap-2 self-stretch border-b border-subtle px-5 pt-1.5 pb-2">
-            <div className="w-fit">
+          <div className="flex items-center justify-between gap-1.5 self-stretch border-b border-subtle px-4 pt-1.5 pb-2">
+            <div className="w-fit min-w-0">
               <TabsList aria-label={t("notification.label")}>
                 {NOTIFICATION_TABS.map((tab) => {
                   const label = t(tab.i18n_label);
@@ -97,6 +103,9 @@ export const NotificationsSidebarRoot = observer(function NotificationsSidebarRo
             <NotificationSidebarHeaderOptions />
           </div>
 
+          {/* search bar */}
+          <NotificationSearchBar workspaceSlug={workspaceSlug.toString()} />
+
           {/* applied filters */}
           <AppliedFilters workspaceSlug={workspaceSlug.toString()} />
 
@@ -117,7 +126,11 @@ export const NotificationsSidebarRoot = observer(function NotificationsSidebarRo
                 </div>
               ) : (
                 <div className="relative flex h-full w-full items-center justify-center">
-                  <NotificationEmptyState currentNotificationTab={currentNotificationTab} />
+                  <NotificationEmptyState
+                    currentNotificationTab={currentNotificationTab}
+                    hasActiveSearchOrFilters={hasActiveSearchOrFilters}
+                    onClearSearchAndFilters={clearSearchAndFilters}
+                  />
                 </div>
               )}
             </TabsPanel>

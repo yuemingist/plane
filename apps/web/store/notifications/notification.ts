@@ -252,6 +252,7 @@ export class Notification implements INotification {
       if (notification) {
         runInAction(() => this.mutateNotification(notification));
       }
+      void this.store.workspaceNotification.getUnreadNotificationsCount(workspaceSlug).catch(() => {});
       return notification;
     } catch (error) {
       runInAction(() => this.mutateNotification({ archived_at: currentNotificationArchivedAt }));
@@ -275,6 +276,7 @@ export class Notification implements INotification {
       if (notification) {
         runInAction(() => this.mutateNotification(notification));
       }
+      void this.store.workspaceNotification.getUnreadNotificationsCount(workspaceSlug).catch(() => {});
       return notification;
     } catch (error) {
       runInAction(() => this.mutateNotification({ archived_at: currentNotificationArchivedAt }));
@@ -296,6 +298,7 @@ export class Notification implements INotification {
       };
       runInAction(() => this.mutateNotification(payload));
       const notification = await workspaceNotificationService.updateNotificationById(workspaceSlug, this.id, payload);
+      void this.store.workspaceNotification.getUnreadNotificationsCount(workspaceSlug).catch(() => {});
       return notification;
     } catch (error) {
       runInAction(() => this.mutateNotification({ snoozed_till: currentNotificationSnoozeTill }));
@@ -316,6 +319,7 @@ export class Notification implements INotification {
       };
       runInAction(() => this.mutateNotification(payload));
       const notification = await workspaceNotificationService.updateNotificationById(workspaceSlug, this.id, payload);
+      void this.store.workspaceNotification.getUnreadNotificationsCount(workspaceSlug).catch(() => {});
       return notification;
     } catch (error) {
       runInAction(() => this.mutateNotification({ snoozed_till: currentNotificationSnoozeTill }));

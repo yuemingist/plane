@@ -14,7 +14,8 @@
       "mark_archive": "Archivovat",
       "mark_unarchive": "Zrušit archivaci",
       "mark_snooze": "Odložit",
-      "mark_unsnooze": "Zrušit odložení"
+      "mark_unsnooze": "Zrušit odložení",
+      "mark_all_as_read_in_view": "Označit vše v aktuálním zobrazení jako přečtené (mimo vyhledávání)"
     },
     "toasts": {
       "read": "Oznámení přečteno",
@@ -22,7 +23,8 @@
       "archived": "Archivováno",
       "unarchived": "Zrušena archivace",
       "snoozed": "Odloženo",
-      "unsnoozed": "Zrušeno odložení"
+      "unsnoozed": "Zrušeno odložení",
+      "mark_all_read": "Všechna oznámení v aktuálním zobrazení byla označena jako přečtená"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Zobrazí se zde aktualizace přiřazených položek."
       },
       "mentions": {
-        "title": "Žádné zmínky",
-        "description": "Zobrazí se zde zmínky o vás."
+        "title": "Zmínky o vašich pracovních položkách se zobrazí zde",
+        "description": "Když vás někdo zmíní v pracovní položce nebo komentáři, zobrazí se to zde."
+      },
+      "search": {
+        "title": "Žádná odpovídající oznámení",
+        "description": "Zkuste upravit hledaný výraz nebo vymazat aktivní filtry.",
+        "clear_action": "Vymazat hledání a filtry"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Vyberte datum",
         "select_time": "Vyberte čas",
         "no_available_time": "Pro toto datum není k dispozici žádný čas"
+      }
+    },
+    "search": {
+      "label": "Hledat oznámení",
+      "placeholder": "Hledat oznámení...",
+      "clear": "Vymazat hledání"
+    },
+    "order_by": {
+      "label": "Seřadit podle",
+      "newest_first": "Nejnovější",
+      "oldest_first": "Nejstarší",
+      "recently_updated": "Nedávno aktualizované",
+      "unread_first": "Nepřečtené"
+    },
+    "default_view": {
+      "label": "Výchozí zobrazení",
+      "menu_title": "Vybrat výchozí zobrazení",
+      "default_tab": "Výchozí karta",
+      "density": {
+        "label": "Hustota seznamu",
+        "full": "Plná",
+        "compact": "Kompaktní"
+      },
+      "save_current": "Nastavit aktuální zobrazení jako výchozí",
+      "reset_default": "Obnovit výchozí nastavení",
+      "toasts": {
+        "saved": "Uloženo jako výchozí zobrazení",
+        "save_error": "Nepodařilo se uložit výchozí zobrazení",
+        "reset": "Výchozí zobrazení obnoveno",
+        "reset_error": "Nepodařilo se obnovit výchozí zobrazení",
+        "density_updated": "Hustota seznamu aktualizována",
+        "density_error": "Nepodařilo se aktualizovat hustotu"
       }
     }
   }

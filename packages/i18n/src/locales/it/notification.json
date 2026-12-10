@@ -14,7 +14,8 @@
       "mark_archive": "Archivia",
       "mark_unarchive": "Rimuovi da archivio",
       "mark_snooze": "Snoozed",
-      "mark_unsnooze": "Annulla snooze"
+      "mark_unsnooze": "Annulla snooze",
+      "mark_all_as_read_in_view": "Segna tutto nella vista corrente come letto (ignora ricerca)"
     },
     "toasts": {
       "read": "Notifica segnata come letta",
@@ -22,7 +23,8 @@
       "archived": "Notifica archiviata",
       "unarchived": "Notifica rimossa dall'archivio",
       "snoozed": "Notifica snoozata",
-      "unsnoozed": "Notifica desnoozata"
+      "unsnoozed": "Notifica desnoozata",
+      "mark_all_read": "Tutte le notifiche nella vista corrente segnate come lette"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Qui puoi vedere gli aggiornamenti degli elementi di lavoro assegnati a te"
       },
       "mentions": {
-        "title": "Nessun elemento di lavoro assegnato",
-        "description": "Qui puoi vedere gli aggiornamenti degli elementi di lavoro assegnati a te"
+        "title": "Le menzioni per i tuoi elementi di lavoro appariranno qui",
+        "description": "Quando qualcuno ti menziona in un elemento di lavoro o commento, apparirà qui."
+      },
+      "search": {
+        "title": "Nessuna notifica corrispondente",
+        "description": "Prova a modificare la ricerca o a cancellare i filtri attivi.",
+        "clear_action": "Cancella ricerca e filtri"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Seleziona data",
         "select_time": "Seleziona orario",
         "no_available_time": "Nessun orario disponibile per questa data"
+      }
+    },
+    "search": {
+      "label": "Cerca notifiche",
+      "placeholder": "Cerca notifiche...",
+      "clear": "Cancella ricerca"
+    },
+    "order_by": {
+      "label": "Ordina per",
+      "newest_first": "Più recenti",
+      "oldest_first": "Meno recenti",
+      "recently_updated": "Aggiornati di recente",
+      "unread_first": "Non letti prima"
+    },
+    "default_view": {
+      "label": "Vista predefinita",
+      "menu_title": "Seleziona vista predefinita",
+      "default_tab": "Scheda predefinita",
+      "density": {
+        "label": "Densità elenco",
+        "full": "Completa",
+        "compact": "Compatta"
+      },
+      "save_current": "Imposta vista corrente come predefinita",
+      "reset_default": "Ripristina predefiniti di sistema",
+      "toasts": {
+        "saved": "Salvata come vista predefinita",
+        "save_error": "Impossibile salvare la vista predefinita",
+        "reset": "Vista predefinita di sistema ripristinata",
+        "reset_error": "Impossibile ripristinare la vista predefinita",
+        "density_updated": "Densità elenco aggiornata",
+        "density_error": "Impossibile aggiornare la densità"
       }
     }
   }

@@ -7,6 +7,9 @@
 import type { ENotificationEntityFilter, ENotificationFilterType } from "./enums";
 import type { IUserLite } from "./users";
 
+export type TNotificationInboxOrderBy = "-created_at" | "created_at" | "-updated_at" | "updated_at" | "unread";
+export type TNotificationInboxTab = "all" | "mentions";
+
 // filters
 export type TNotificationFilter = {
   type: {
@@ -97,9 +100,24 @@ export type TNotificationPaginatedInfoQueryParams = {
   archived?: boolean;
   mentioned?: boolean;
   read?: boolean;
+  search?: string | undefined;
+  q?: string | undefined;
+  order_by?: TNotificationInboxOrderBy | undefined;
   per_page?: number;
   cursor?: string;
 };
+
+export type TNotificationInboxDefaultView = {
+  default_tab: TNotificationInboxTab;
+  default_filters: TNotificationFilter;
+  default_order_by: TNotificationInboxOrderBy;
+  updated_at?: string | null;
+  is_default?: boolean;
+};
+
+export type TNotificationInboxDefaultViewPayload = Partial<
+  Pick<TNotificationInboxDefaultView, "default_tab" | "default_filters" | "default_order_by">
+>;
 
 export type TNotificationPaginatedInfo = {
   next_cursor: string | undefined;

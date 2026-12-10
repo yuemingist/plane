@@ -8,6 +8,8 @@ import { useState } from "react";
 import { observer } from "mobx-react";
 import { ClockOutline, DocumentationOutline } from "@makeplane/propel/icons";
 // plane imports
+import type { TNotificationViewMode } from "@plane/constants";
+import { ENotificationViewMode } from "@plane/constants";
 import { Avatar } from "@makeplane/propel/components/avatar";
 import { Badge } from "@makeplane/propel/components/badge";
 import { setToast } from "@plane/blocks/toast";
@@ -29,6 +31,7 @@ import { NotificationOption } from "./options";
 type TNotificationItem = {
   workspaceSlug: string;
   notificationId: string;
+  viewMode?: TNotificationViewMode;
 };
 
 function getPageNotificationKindKey(kind: string | undefined): string {
@@ -47,7 +50,8 @@ function getPageNotificationKindKey(kind: string | undefined): string {
 }
 
 export const NotificationItem = observer(function NotificationItem(props: TNotificationItem) {
-  const { workspaceSlug, notificationId } = props;
+  const { workspaceSlug, notificationId, viewMode = ENotificationViewMode.FULL } = props;
+  const isCompact = viewMode === ENotificationViewMode.COMPACT;
   // hooks
   const router = useAppRouter();
   const { t } = useTranslation();
@@ -158,7 +162,8 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
   return (
     <Row
       className={cn(
-        "group relative flex cursor-pointer items-center gap-2 border-b border-subtle py-4 transition-all",
+        "group relative flex cursor-pointer items-center gap-2 border-b border-subtle transition-all",
+        isCompact ? "py-2" : "py-4",
         {
           "bg-layer-1/30": currentSelectedNotificationId === notification?.id,
         }
@@ -170,14 +175,19 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
       )}
 
       <div className="relative flex w-full gap-2">
-        <div className="relative flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-layer-1">
+        <div
+          className={cn(
+            "relative flex flex-shrink-0 items-center justify-center rounded-full bg-layer-1",
+            isCompact ? "h-8 w-8" : "h-12 w-12"
+          )}
+        >
           {notificationTriggeredBy ? (
             <Avatar
               alt={notificationTriggeredBy.display_name || notificationTriggeredBy?.first_name}
               fallback={(notificationTriggeredBy.display_name ||
                 notificationTriggeredBy?.first_name)?.[0]?.toUpperCase()}
               src={getFileURL(notificationTriggeredBy.avatar_url)}
-              size="xl"
+              size={isCompact ? "md" : "xl"}
             />
           ) : isDueDateReminder ? (
             <ClockOutline className="size-5 text-secondary" />
@@ -186,7 +196,7 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
           )}
         </div>
 
-        <div className="w-full space-y-1">
+        <div className={cn("w-full", isCompact ? "space-y-0.5" : "space-y-1")}>
           <div className="relative flex h-8 items-center gap-3">
             <div
               className={cn(

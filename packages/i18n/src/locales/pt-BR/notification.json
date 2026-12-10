@@ -14,7 +14,8 @@
       "mark_archive": "Arquivar",
       "mark_unarchive": "Desarquivar",
       "mark_snooze": "Adiar",
-      "mark_unsnooze": "Reativar"
+      "mark_unsnooze": "Reativar",
+      "mark_all_as_read_in_view": "Marcar tudo na visualização atual como lido (ignora busca)"
     },
     "toasts": {
       "read": "Notificação marcada como lida",
@@ -22,7 +23,8 @@
       "archived": "Notificação marcada como arquivada",
       "unarchived": "Notificação marcada como não arquivada",
       "snoozed": "Notificação adiada",
-      "unsnoozed": "Notificação reativada"
+      "unsnoozed": "Notificação reativada",
+      "mark_all_read": "Todas as notificações da visualização atual marcadas como lidas"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "As atualizações para itens de trabalho atribuídos a você podem ser\nvistas aqui"
       },
       "mentions": {
-        "title": "Nenhum item de trabalho atribuído",
-        "description": "As atualizações para itens de trabalho atribuídos a você podem ser\nvistas aqui"
+        "title": "As menções aos seus itens de trabalho aparecerão aqui",
+        "description": "Quando alguém mencionar você em um item de trabalho ou comentário, aparecerá aqui."
+      },
+      "search": {
+        "title": "Nenhuma notificação correspondente",
+        "description": "Tente ajustar sua busca ou limpar os filtros ativos.",
+        "clear_action": "Limpar busca e filtros"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Selecionar data",
         "select_time": "Selecionar horário",
         "no_available_time": "Nenhum horário disponível para esta data"
+      }
+    },
+    "search": {
+      "label": "Buscar notificações",
+      "placeholder": "Buscar notificações...",
+      "clear": "Limpar busca"
+    },
+    "order_by": {
+      "label": "Ordenar por",
+      "newest_first": "Mais recentes primeiro",
+      "oldest_first": "Mais antigos primeiro",
+      "recently_updated": "Atualizados recentemente",
+      "unread_first": "Não lidos primeiro"
+    },
+    "default_view": {
+      "label": "Visualização padrão",
+      "menu_title": "Selecionar visualização padrão",
+      "default_tab": "Aba padrão",
+      "density": {
+        "label": "Densidade da lista",
+        "full": "Completa",
+        "compact": "Compacta"
+      },
+      "save_current": "Definir visualização atual como padrão",
+      "reset_default": "Restaurar padrão do sistema",
+      "toasts": {
+        "saved": "Salvo como visualização padrão",
+        "save_error": "Falha ao salvar visualização padrão",
+        "reset": "Visualização padrão do sistema restaurada",
+        "reset_error": "Falha ao restaurar visualização padrão",
+        "density_updated": "Densidade da lista atualizada",
+        "density_error": "Falha ao atualizar densidade da lista"
       }
     }
   }

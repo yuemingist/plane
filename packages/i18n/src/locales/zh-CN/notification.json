@@ -14,7 +14,8 @@
       "mark_archive": "归档",
       "mark_unarchive": "取消归档",
       "mark_snooze": "暂停",
-      "mark_unsnooze": "取消暂停"
+      "mark_unsnooze": "取消暂停",
+      "mark_all_as_read_in_view": "将当前视图通知全部标记为已读（不含搜索词限制）"
     },
     "toasts": {
       "read": "通知已标记为已读",
@@ -22,7 +23,8 @@
       "archived": "通知已标记为已归档",
       "unarchived": "通知已标记为未归档",
       "snoozed": "通知已暂停",
-      "unsnoozed": "通知已取消暂停"
+      "unsnoozed": "通知已取消暂停",
+      "mark_all_read": "当前视图的通知已全部标记为已读"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "在这里可以看到分配给您的工作项的更新"
       },
       "mentions": {
-        "title": "没有分配的工作项",
-        "description": "在这里可以看到分配给您的工作项的更新"
+        "title": "您的工作项的提及将显示在此处",
+        "description": "当有人在工作项或评论中提及您时，将显示在此处。"
+      },
+      "search": {
+        "title": "没有找到匹配的通知",
+        "description": "尝试调整搜索词或清除当前筛选条件。",
+        "clear_action": "清除搜索和筛选"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "选择日期",
         "select_time": "选择时间",
         "no_available_time": "此日期没有可用时间"
+      }
+    },
+    "search": {
+      "label": "搜索通知",
+      "placeholder": "搜索通知…",
+      "clear": "清除搜索"
+    },
+    "order_by": {
+      "label": "排序方式",
+      "newest_first": "最新优先",
+      "oldest_first": "最早优先",
+      "recently_updated": "最近更新",
+      "unread_first": "未读优先"
+    },
+    "default_view": {
+      "label": "默认视图",
+      "menu_title": "选择默认视图",
+      "default_tab": "默认标签",
+      "density": {
+        "label": "列表密度",
+        "full": "完整",
+        "compact": "紧凑"
+      },
+      "save_current": "将当前视图设为默认",
+      "reset_default": "恢复系统默认",
+      "toasts": {
+        "saved": "已保存为默认收件箱视图",
+        "save_error": "保存默认收件箱视图失败",
+        "reset": "已恢复系统默认视图",
+        "reset_error": "恢复默认视图失败",
+        "density_updated": "列表密度已更新",
+        "density_error": "更新列表密度失败"
       }
     }
   }

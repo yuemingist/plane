@@ -14,6 +14,7 @@ export enum ENotificationTab {
 export enum ENotificationEntityFilter {
   ALL = "all",
   PAGE = "page",
+  ISSUE = "issue",
 }
 
 export enum ENotificationFilterType {
@@ -21,6 +22,64 @@ export enum ENotificationFilterType {
   ASSIGNED = "assigned",
   SUBSCRIBED = "subscribed",
 }
+
+export enum ENotificationOrderBy {
+  NEWEST_FIRST = "-created_at",
+  OLDEST_FIRST = "created_at",
+  RECENTLY_UPDATED = "-updated_at",
+  UNREAD_FIRST = "unread",
+}
+
+export type TNotificationOrderBy = `${ENotificationOrderBy}`;
+
+export enum ENotificationViewMode {
+  FULL = "full",
+  COMPACT = "compact",
+}
+
+export type TNotificationViewMode = `${ENotificationViewMode}`;
+
+export const DEFAULT_INBOX_FILTERS = {
+  type: {
+    [ENotificationFilterType.ASSIGNED]: false,
+    [ENotificationFilterType.CREATED]: false,
+    [ENotificationFilterType.SUBSCRIBED]: false,
+  },
+  entity: ENotificationEntityFilter.ALL,
+  snoozed: false,
+  archived: false,
+  read: false,
+};
+
+export const NOTIFICATION_ORDER_BY_OPTIONS = [
+  {
+    value: ENotificationOrderBy.NEWEST_FIRST,
+    i18n_label: "notification.order_by.newest_first",
+  },
+  {
+    value: ENotificationOrderBy.OLDEST_FIRST,
+    i18n_label: "notification.order_by.oldest_first",
+  },
+  {
+    value: ENotificationOrderBy.RECENTLY_UPDATED,
+    i18n_label: "notification.order_by.recently_updated",
+  },
+  {
+    value: ENotificationOrderBy.UNREAD_FIRST,
+    i18n_label: "notification.order_by.unread_first",
+  },
+] as const;
+
+export const NOTIFICATION_VIEW_MODE_OPTIONS = [
+  {
+    value: ENotificationViewMode.FULL,
+    i18n_label: "notification.default_view.density.full",
+  },
+  {
+    value: ENotificationViewMode.COMPACT,
+    i18n_label: "notification.default_view.density.compact",
+  },
+] as const;
 
 export enum ENotificationLoader {
   INIT_LOADER = "init-loader",

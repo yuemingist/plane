@@ -14,7 +14,8 @@
       "mark_archive": "Archive",
       "mark_unarchive": "Un archive",
       "mark_snooze": "Snooze",
-      "mark_unsnooze": "Un snooze"
+      "mark_unsnooze": "Un snooze",
+      "mark_all_as_read_in_view": "Mark all in current view as read (ignores search)"
     },
     "toasts": {
       "read": "Notification marked as read",
@@ -22,7 +23,8 @@
       "archived": "Notification marked as archived",
       "unarchived": "Notification marked as un archived",
       "snoozed": "Notification snoozed",
-      "unsnoozed": "Notification un snoozed"
+      "unsnoozed": "Notification un snoozed",
+      "mark_all_read": "All notifications in current view marked as read"
     },
     "empty_state": {
       "detail": {
@@ -34,8 +36,13 @@
         "description": "Updates for work items assigned to you can be\n seen here"
       },
       "mentions": {
-        "title": "No work items assigned",
-        "description": "Updates for work items assigned to you can be\n seen here"
+        "title": "Mentions for your work items will appear here",
+        "description": "When someone mentions you in a work item or comment, it will show up here."
+      },
+      "search": {
+        "title": "No matching notifications",
+        "description": "Try adjusting your search or clearing active filters.",
+        "clear_action": "Clear search and filters"
       }
     },
     "tabs": {
@@ -61,6 +68,38 @@
         "select_date": "Select date",
         "select_time": "Select time",
         "no_available_time": "No available time for this date"
+      }
+    },
+    "search": {
+      "label": "Search notifications",
+      "placeholder": "Search notifications...",
+      "clear": "Clear search"
+    },
+    "order_by": {
+      "label": "Sort by",
+      "newest_first": "Newest first",
+      "oldest_first": "Oldest first",
+      "recently_updated": "Recently updated",
+      "unread_first": "Unread first"
+    },
+    "default_view": {
+      "label": "Default view",
+      "menu_title": "Select default view",
+      "default_tab": "Default tab",
+      "density": {
+        "label": "List density",
+        "full": "Full",
+        "compact": "Compact"
+      },
+      "save_current": "Set current view as default",
+      "reset_default": "Restore system default",
+      "toasts": {
+        "saved": "Saved as default inbox view",
+        "save_error": "Failed to save default inbox view",
+        "reset": "Restored system default view",
+        "reset_error": "Failed to restore default view",
+        "density_updated": "List density updated",
+        "density_error": "Failed to update list density"
       }
     }
   }
