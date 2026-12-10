@@ -96,7 +96,7 @@ export const resolveDateFnsLocale = (locale?: string | Locale | null): Locale =>
   return enUS;
 };
 
-const ISO_DATE_LIKE_PATTERN = /^\d{4}-\d{1,2}(?:-\d{1,2})?(?:$|[T\s])/;
+const ISO_DATE_LIKE_PATTERN = /^[+-]?\d{4,}-\d{1,2}(?:-\d{1,2})?(?:$|\D)/;
 
 const parseDateInputSafely = (value: string | number | Date | null | undefined): Date | undefined => {
   if (value === null || value === undefined || value === "") return undefined;
@@ -109,10 +109,13 @@ const parseDateInputSafely = (value: string | number | Date | null | undefined):
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (!trimmed) return undefined;
-    const isoParsed = parseISO(trimmed);
+    const isIsoLike = ISO_DATE_LIKE_PATTERN.test(trimmed);
+    const isoCandidate = isIsoLike ? trimmed.replace(/^([+-]?\d{4,}-\d{2}-\d{2})t/, "$1T").replace(/z$/, "Z") : trimmed;
+    const isoParsed = parseISO(isoCandidate);
     if (isValid(isoParsed)) return isoParsed;
-    // Strict ISO-shaped strings (e.g. "2025-02-30") must not roll over via `new Date()`.
-    if (ISO_DATE_LIKE_PATTERN.test(trimmed)) return undefined;
+    // Strict ISO-shaped strings (e.g. "2025-02-30", "+012025-02-30T10:00:00.000Z", "2025-02-30t10:00:00z")
+    // must not roll over via `new Date()`.
+    if (isIsoLike) return undefined;
     const fallbackParsed = new Date(trimmed);
     return isValid(fallbackParsed) ? fallbackParsed : undefined;
   }

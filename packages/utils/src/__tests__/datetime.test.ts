@@ -157,7 +157,17 @@ describe("datetime localization helpers", () => {
   });
 
   it("rejects overflowing ISO-like dates such as 2025-02-30 instead of rolling over to Mar 02", () => {
-    for (const invalidIso of ["2025-02-30", "2025-02-30T10:00:00.000Z", "2025-02-30 10:00:00", "2025-04-31"]) {
+    for (const invalidIso of [
+      "2025-02-30",
+      "2025-02-30T10:00:00.000Z",
+      "2025-02-30 10:00:00",
+      "2025-04-31",
+      "+012025-02-30T10:00:00.000Z",
+      "-002025-02-30T10:00:00.000Z",
+      "2025-02-30t10:00:00z",
+      "2025-02-30Z",
+      "2025-02-30z",
+    ]) {
       expect(calculateTimeAgo(invalidIso)).toBe("");
       expect(calculateTimeAgo(invalidIso, "zh-CN")).toBe("");
       expect(calculateTimeAgoShort(invalidIso)).toBe("");
@@ -167,5 +177,9 @@ describe("datetime localization helpers", () => {
       expect(renderFormattedDateWithoutYear(invalidIso)).toBe("");
       expect(renderFormattedDateWithoutYear(invalidIso, "zh-CN")).toBe("");
     }
+
+    const twoHoursAgoLowerIso = new Date(fixedNow.getTime() - 2 * 60 * 60 * 1000).toISOString().toLowerCase();
+    expect(calculateTimeAgo(twoHoursAgoLowerIso)).toBe("about 2 hours ago");
+    expect(calculateTimeAgoShort(twoHoursAgoLowerIso)).toBe("2h");
   });
 });
