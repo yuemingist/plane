@@ -36,7 +36,7 @@ type InboxIssueListItemProps = {
 export const InboxIssueListItem = observer(function InboxIssueListItem(props: InboxIssueListItemProps) {
   const { workspaceSlug, projectId, inboxIssueId, projectIdentifier, setIsMobileSidebar } = props;
   // plane hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   // router
   const searchParams = useSearchParams();
   const selectedInboxIssueId = searchParams.get("inboxIssueId");
@@ -56,7 +56,7 @@ export const InboxIssueListItem = observer(function InboxIssueListItem(props: In
   if (!issue) return <></>;
 
   const createdByDetails = issue?.created_by ? getUserDetails(issue?.created_by) : undefined;
-  const createdOn = renderFormattedDate(issue.created_at ?? "");
+  const createdOn = renderFormattedDate(issue.created_at ?? "", undefined, currentLocale);
 
   return (
     <>

@@ -30,6 +30,7 @@
       "delete": {
         "title": "სამუშაო ელემენტის წაშლა",
         "content": "დარწმუნებული ხართ, რომ გსურთ სამუშაო ელემენტის {value} წაშლა?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "სამუშაო ელემენტი წარმატებით წაიშალა"
       }
     },
@@ -50,7 +51,8 @@
       "move": "{value}-ის გადატანა პროექტის სამუშაო ელემენტებში"
     },
     "source": {
-      "in-app": "აპში"
+      "in-app": "აპში",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "შექმნის თარიღი",

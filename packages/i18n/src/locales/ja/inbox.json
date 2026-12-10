@@ -30,6 +30,7 @@
       "delete": {
         "title": "作業項目を削除",
         "content": "作業項目{value}を削除してもよろしいですか？",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "作業項目を削除しました"
       }
     },
@@ -50,7 +51,8 @@
       "move": "{value}をプロジェクトの作業項目に移動"
     },
     "source": {
-      "in-app": "アプリ内"
+      "in-app": "アプリ内",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "作成日",

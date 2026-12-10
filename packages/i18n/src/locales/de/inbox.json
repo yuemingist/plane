@@ -30,6 +30,7 @@
       "delete": {
         "title": "Arbeitselement löschen",
         "content": "Möchten Sie das Arbeitselement {value} wirklich löschen?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Arbeitselement erfolgreich gelöscht"
       }
     },
@@ -50,7 +51,8 @@
       "move": "{value} in die Arbeitselemente des Projekts verschieben"
     },
     "source": {
-      "in-app": "in der App"
+      "in-app": "in der App",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Erstellt am",

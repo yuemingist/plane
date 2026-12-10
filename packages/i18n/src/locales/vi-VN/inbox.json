@@ -30,6 +30,7 @@
       "delete": {
         "title": "Xóa mục công việc",
         "content": "Bạn có chắc chắn muốn xóa mục công việc {value} không?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Đã xóa mục công việc thành công"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Di chuyển {value} đến mục công việc dự án"
     },
     "source": {
-      "in-app": "Trong ứng dụng"
+      "in-app": "Trong ứng dụng",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Thời gian tạo",

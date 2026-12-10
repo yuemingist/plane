@@ -30,46 +30,49 @@ import {
   zhCN,
   zhTW,
 } from "date-fns/locale";
-import { isNumber } from "lodash-es";
 
-const DATE_FNS_LOCALE_MAP: Record<string, Locale> = {
-  en: enUS,
-  "en-us": enUS,
-  "en-gb": enUS,
-  fr,
-  es,
-  ja,
-  "zh-cn": zhCN,
-  "zh-hans": zhCN,
-  zh: zhCN,
-  "zh-tw": zhTW,
-  "zh-hk": zhTW,
-  "zh-hant": zhTW,
-  ru,
-  it,
-  cs,
-  sk,
-  de,
-  ua: uk,
-  uk,
-  pl,
-  ko,
-  "pt-br": ptBR,
-  pt: ptBR,
-  id,
-  ro,
-  "vi-vn": vi,
-  vi,
-  "tr-tr": tr,
-  tr,
-  "ka-ge": ka,
-  ka,
-  nl,
-  bg,
-};
+const DATE_FNS_LOCALE_MAP = new Map<string, Locale>([
+  ["en", enUS],
+  ["en-us", enUS],
+  ["en-gb", enUS],
+  ["fr", fr],
+  ["es", es],
+  ["ja", ja],
+  ["zh-cn", zhCN],
+  ["zh-hans", zhCN],
+  ["zh", zhCN],
+  ["zh-tw", zhTW],
+  ["zh-hk", zhTW],
+  ["zh-hant", zhTW],
+  ["ru", ru],
+  ["it", it],
+  ["cs", cs],
+  ["sk", sk],
+  ["de", de],
+  ["ua", uk],
+  ["uk", uk],
+  ["pl", pl],
+  ["ko", ko],
+  ["pt-br", ptBR],
+  ["pt", ptBR],
+  ["id", id],
+  ["ro", ro],
+  ["vi-vn", vi],
+  ["vi", vi],
+  ["tr-tr", tr],
+  ["tr", tr],
+  ["ka-ge", ka],
+  ["ka", ka],
+  ["nl", nl],
+  ["bg", bg],
+]);
 
 const isDateFnsLocale = (value: unknown): value is Locale =>
-  typeof value === "object" && value !== null && typeof (value as Locale).formatDistance === "function";
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Locale).formatDistance === "function" &&
+  typeof (value as Locale).localize === "object" &&
+  (value as Locale).localize !== null;
 
 /**
  * Resolves a Plane i18n language code or date-fns Locale object into a valid `date-fns` Locale.
@@ -83,13 +86,17 @@ export const resolveDateFnsLocale = (locale?: string | Locale | null): Locale =>
   const normalized = locale.trim().replace(/_/g, "-").toLowerCase();
   if (!normalized) return enUS;
 
-  if (DATE_FNS_LOCALE_MAP[normalized]) return DATE_FNS_LOCALE_MAP[normalized];
+  const exactMatch = DATE_FNS_LOCALE_MAP.get(normalized);
+  if (exactMatch) return exactMatch;
 
   const base = normalized.split("-")[0];
-  if (base && DATE_FNS_LOCALE_MAP[base]) return DATE_FNS_LOCALE_MAP[base];
+  const baseMatch = base ? DATE_FNS_LOCALE_MAP.get(base) : undefined;
+  if (baseMatch) return baseMatch;
 
   return enUS;
 };
+
+const ISO_DATE_LIKE_PATTERN = /^\d{4}-\d{1,2}(?:-\d{1,2})?(?:$|[T\s])/;
 
 const parseDateInputSafely = (value: string | number | Date | null | undefined): Date | undefined => {
   if (value === null || value === undefined || value === "") return undefined;
@@ -104,6 +111,8 @@ const parseDateInputSafely = (value: string | number | Date | null | undefined):
     if (!trimmed) return undefined;
     const isoParsed = parseISO(trimmed);
     if (isValid(isoParsed)) return isoParsed;
+    // Strict ISO-shaped strings (e.g. "2025-02-30") must not roll over via `new Date()`.
+    if (ISO_DATE_LIKE_PATTERN.test(trimmed)) return undefined;
     const fallbackParsed = new Date(trimmed);
     return isValid(fallbackParsed) ? fallbackParsed : undefined;
   }
@@ -137,7 +146,11 @@ export const renderFormattedDate = (
     formattedDate = format(parsedDate, formatToken, { locale: resolvedLocale });
   } catch (_e) {
     // Format the date in format (MMM dd, yyyy) in case of any error
-    formattedDate = format(parsedDate, "MMM dd, yyyy", { locale: resolvedLocale });
+    try {
+      formattedDate = format(parsedDate, "MMM dd, yyyy", { locale: resolvedLocale });
+    } catch {
+      return undefined;
+    }
   }
   return formattedDate;
 };
@@ -302,12 +315,21 @@ type TShortTimeUnits = {
   y: string;
 };
 
-const SHORT_TIME_UNITS: Record<string, TShortTimeUnits> = {
-  "zh-cn": { s: "秒", m: "分钟", h: "小时", d: "天", mo: "个月", y: "年" },
-  "zh-tw": { s: "秒", m: "分鐘", h: "小時", d: "天", mo: "個月", y: "年" },
-  ja: { s: "秒", m: "分", h: "時間", d: "日", mo: "か月", y: "年" },
-  ko: { s: "초", m: "분", h: "시간", d: "일", mo: "개월", y: "년" },
-};
+const ZH_CN_SHORT_TIME_UNITS: TShortTimeUnits = { s: "秒", m: "分钟", h: "小时", d: "天", mo: "个月", y: "年" };
+const ZH_TW_SHORT_TIME_UNITS: TShortTimeUnits = { s: "秒", m: "分鐘", h: "小時", d: "天", mo: "個月", y: "年" };
+const JA_SHORT_TIME_UNITS: TShortTimeUnits = { s: "秒", m: "分", h: "時間", d: "日", mo: "か月", y: "年" };
+const KO_SHORT_TIME_UNITS: TShortTimeUnits = { s: "초", m: "분", h: "시간", d: "일", mo: "개월", y: "년" };
+
+const SHORT_TIME_UNITS = new Map<string, TShortTimeUnits>([
+  ["zh-cn", ZH_CN_SHORT_TIME_UNITS],
+  ["zh-hans", ZH_CN_SHORT_TIME_UNITS],
+  ["zh", ZH_CN_SHORT_TIME_UNITS],
+  ["zh-tw", ZH_TW_SHORT_TIME_UNITS],
+  ["zh-hk", ZH_TW_SHORT_TIME_UNITS],
+  ["zh-hant", ZH_TW_SHORT_TIME_UNITS],
+  ["ja", JA_SHORT_TIME_UNITS],
+  ["ko", KO_SHORT_TIME_UNITS],
+]);
 
 const DEFAULT_SHORT_TIME_UNITS: TShortTimeUnits = {
   s: "s",
@@ -322,19 +344,16 @@ const resolveShortTimeUnits = (locale?: string | Locale | null): TShortTimeUnits
   if (!locale) return DEFAULT_SHORT_TIME_UNITS;
   if (typeof locale === "string") {
     const normalized = locale.trim().replace(/_/g, "-").toLowerCase();
-    if (SHORT_TIME_UNITS[normalized]) return SHORT_TIME_UNITS[normalized];
-    if (normalized === "zh" || normalized === "zh-hans") return SHORT_TIME_UNITS["zh-cn"];
-    if (normalized === "zh-hk" || normalized === "zh-hant") return SHORT_TIME_UNITS["zh-tw"];
+    const exactMatch = SHORT_TIME_UNITS.get(normalized);
+    if (exactMatch) return exactMatch;
     const base = normalized.split("-")[0];
-    if (base && SHORT_TIME_UNITS[base]) return SHORT_TIME_UNITS[base];
+    const baseMatch = base ? SHORT_TIME_UNITS.get(base) : undefined;
+    if (baseMatch) return baseMatch;
     return DEFAULT_SHORT_TIME_UNITS;
   }
   const code = locale.code?.toLowerCase();
-  if (code === "zh-cn") return SHORT_TIME_UNITS["zh-cn"];
-  if (code === "zh-tw") return SHORT_TIME_UNITS["zh-tw"];
-  if (code === "ja") return SHORT_TIME_UNITS.ja;
-  if (code === "ko") return SHORT_TIME_UNITS.ko;
-  return DEFAULT_SHORT_TIME_UNITS;
+  if (!code) return DEFAULT_SHORT_TIME_UNITS;
+  return SHORT_TIME_UNITS.get(code) ?? DEFAULT_SHORT_TIME_UNITS;
 };
 
 export function calculateTimeAgoShort(
@@ -451,12 +470,17 @@ export const getDate = (date: string | Date | undefined | null): Date | undefine
     }
 
     const [yearString, monthString, dayString] = String(date).substring(0, 10).split("-");
-    const year = parseInt(yearString);
-    const month = parseInt(monthString);
-    const day = parseInt(dayString);
-    if (!isNumber(year) || !isNumber(month) || !isNumber(day)) return;
+    const year = parseInt(yearString, 10);
+    const month = parseInt(monthString, 10);
+    const day = parseInt(dayString, 10);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return;
 
-    return new Date(year, month - 1, day);
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+      return undefined;
+    }
+
+    return parsed;
   } catch (_e) {
     return undefined;
   }

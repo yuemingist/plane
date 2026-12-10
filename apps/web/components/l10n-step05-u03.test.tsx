@@ -7,9 +7,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EInboxIssueSource, EInboxIssueStatus } from "@plane/types";
+import type { IInboxIssueStore } from "@/store/inbox/inbox-issue.store";
 // real locale files
 import enCommon from "../../../packages/i18n/src/locales/en/common.json";
 import enEmptyState from "../../../packages/i18n/src/locales/en/empty-state.json";
+import enInbox from "../../../packages/i18n/src/locales/en/inbox.json";
 import enNavigation from "../../../packages/i18n/src/locales/en/navigation.json";
 import enPage from "../../../packages/i18n/src/locales/en/page.json";
 import enProjectSettings from "../../../packages/i18n/src/locales/en/project-settings.json";
@@ -40,7 +43,18 @@ const state = vi.hoisted(() => ({
 }));
 
 const dictionaries = {
-  en: [enCommon, enEmptyState, enNavigation, enPage, enProjectSettings, enSettings, enTemplate, enTour, enWorkspace],
+  en: [
+    enCommon,
+    enEmptyState,
+    enInbox,
+    enNavigation,
+    enPage,
+    enProjectSettings,
+    enSettings,
+    enTemplate,
+    enTour,
+    enWorkspace,
+  ],
   "zh-CN": [
     zhCommon,
     zhEmptyState,
@@ -98,6 +112,7 @@ vi.mock("@plane/i18n", () => ({
 vi.mock("next/navigation", () => ({
   useParams: () => ({ workspaceSlug: "team-alpha", projectId: "proj-1" }),
   usePathname: () => "/team-alpha/projects/proj-1/pages",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("next/link", () => ({
@@ -115,7 +130,7 @@ vi.mock("@plane/blocks/toast", () => ({
 
 vi.mock("@/hooks/store/use-project", () => ({
   useProject: () => ({
-    getProjectById: () => ({ id: "proj-1", inbox_view: false }),
+    getProjectById: () => ({ id: "proj-1", identifier: "PROJ", inbox_view: false }),
     updateProject: (...args: unknown[]) => state.updateProject(...args),
   }),
 }));
@@ -208,6 +223,85 @@ vi.mock("@/components/common/filters/date-filter-modal-context", () => ({
   useDateFilterModal: () => ({ openDateFilterModal: vi.fn() }),
 }));
 
+vi.mock("@makeplane/propel/components/tooltip", () => ({
+  Tooltip: ({ label, children }: { label?: string; children?: React.ReactNode }) => (
+    <div data-tooltip={label}>{children}</div>
+  ),
+}));
+
+vi.mock("@/hooks/store/use-label", () => ({
+  useLabel: () => ({ projectLabels: [] }),
+}));
+
+vi.mock("@/hooks/store/use-project-inbox", () => ({
+  useProjectInbox: () => ({
+    currentTab: "open",
+    loader: "loaded",
+    getIssueInboxByIssueId: () => ({
+      id: "inbox-1",
+      status: -2,
+      issue: {
+        id: "issue-1",
+        sequence_id: 42,
+        name: "Intake sample item",
+        created_at: "2026-12-10T10:00:00.000Z",
+        priority: "none",
+        label_ids: [],
+        created_by: "user-1",
+      },
+    }),
+  }),
+}));
+
+vi.mock("@/hooks/use-platform-os", () => ({
+  usePlatformOS: () => ({ isMobile: false }),
+}));
+
+vi.mock("@/hooks/store/use-issue-detail", () => ({
+  useIssueDetail: () => ({
+    removeIssue: vi.fn(),
+    archiveIssue: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/use-reload-confirmation", () => ({
+  default: () => ({ setShowAlert: vi.fn() }),
+}));
+
+vi.mock("@/components/core/description-versions", () => ({
+  DescriptionVersionsRoot: ({ entityInformation }: { entityInformation: { createdByDisplayName?: string } }) => (
+    <div data-testid="mock-description-versions">{entityInformation.createdByDisplayName}</div>
+  ),
+}));
+
+vi.mock("@/components/editor/rich-text/description-input", () => ({
+  DescriptionInput: () => <div data-testid="mock-description-input" />,
+}));
+
+vi.mock("@/components/editor/rich-text/description-input/loader", () => ({
+  DescriptionInputLoader: () => <div data-testid="mock-description-loader" />,
+}));
+
+vi.mock("@/components/issues/attachment", () => ({
+  IssueAttachmentRoot: () => <div data-testid="mock-attachment-root" />,
+}));
+
+vi.mock("@/components/issues/issue-detail/issue-activity", () => ({
+  IssueActivity: () => <div data-testid="mock-issue-activity" />,
+}));
+
+vi.mock("@/components/issues/issue-detail/reactions", () => ({
+  IssueReaction: () => <div data-testid="mock-issue-reaction" />,
+}));
+
+vi.mock("@/components/issues/title-input", () => ({
+  IssueTitleInput: () => <div data-testid="mock-title-input" />,
+}));
+
+vi.mock("@/components/inbox/content/issue-properties", () => ({
+  InboxIssueContentProperties: () => <div data-testid="mock-inbox-issue-properties" />,
+}));
+
 const { ProjectFiltersSelection } = await import("@/components/project/dropdowns/filters/root");
 const { CycleFiltersSelection } = await import("@/components/cycles/dropdowns/filters/root");
 const { ModuleFiltersSelection } = await import("@/components/modules/dropdowns/filters/root");
@@ -222,6 +316,9 @@ const { ProfileSettingsLanguageAndTimezonePreferencesList } =
   await import("@/components/settings/profile/content/pages/preferences/language-and-timezone-list");
 const { DeleteTemplateModal } = await import("@/components/settings/templates/delete-template-modal");
 const { formatHistoryTimeAgo } = await import("@/components/settings/projects/workflows/change-history-panel");
+const { InboxIssueListItem } = await import("@/components/inbox/sidebar/inbox-list-item");
+const { DeleteInboxIssueModal } = await import("@/components/inbox/modals/delete-issue-modal");
+const { InboxIssueMainContent } = await import("@/components/inbox/content/issue-root");
 
 const noop = () => {};
 
@@ -408,5 +505,89 @@ describe("Step05 C-U03 global localization", () => {
 
     expect(formatHistoryTimeAgo(twoHoursAgo, "zh-CN")).toBe("大约 2 小时前");
     expect(formatHistoryTimeAgo(twoHoursAgo, "en")).toBe("about 2 hours ago");
+  });
+
+  it("localizes Inbox list item dates, delete confirmation warning, and Intake Form user label", () => {
+    const inboxIssueStore = {
+      status: EInboxIssueStatus.PENDING,
+      source: EInboxIssueSource.FORMS,
+      issue: {
+        id: "issue-1",
+        project_id: "proj-1",
+        sequence_id: 42,
+        name: "Intake sample item",
+        description_html: "<p>hello</p>",
+        created_at: "2026-12-10T10:00:00.000Z",
+        created_by: "user-1",
+      },
+      updateIssue: vi.fn(),
+    } as unknown as IInboxIssueStore;
+
+    const { unmount, container } = render(
+      <div>
+        <InboxIssueListItem
+          workspaceSlug="team-alpha"
+          projectId="proj-1"
+          projectIdentifier="PROJ"
+          inboxIssueId="inbox-1"
+          setIsMobileSidebar={noop}
+        />
+        <DeleteInboxIssueModal
+          isOpen
+          data={{ id: "issue-1", project_id: "proj-1", sequence_id: 42 }}
+          onClose={noop}
+          onSubmit={async () => {}}
+        />
+        <InboxIssueMainContent
+          workspaceSlug="team-alpha"
+          projectId="proj-1"
+          inboxIssue={inboxIssueStore}
+          isEditable
+          isSubmitting="saved"
+          setIsSubmitting={noop}
+        />
+      </div>
+    );
+
+    expect(screen.getByText("12月 10, 2026")).toBeTruthy();
+    expect(container.querySelector('[data-tooltip="创建于 12月 10, 2026"]')).toBeTruthy();
+    expect(screen.getByText(/此工作项仅会从收集中删除，且此操作不可撤销。/)).toBeTruthy();
+    expect(screen.getByText(/您确定要删除工作项/)).toBeTruthy();
+    expect(screen.getByTestId("mock-description-versions").textContent).toBe("收集表单用户");
+
+    unmount();
+    state.locale = "en";
+    const { container: enContainer } = render(
+      <div>
+        <InboxIssueListItem
+          workspaceSlug="team-alpha"
+          projectId="proj-1"
+          projectIdentifier="PROJ"
+          inboxIssueId="inbox-1"
+          setIsMobileSidebar={noop}
+        />
+        <DeleteInboxIssueModal
+          isOpen
+          data={{ id: "issue-1", project_id: "proj-1", sequence_id: 42 }}
+          onClose={noop}
+          onSubmit={async () => {}}
+        />
+        <InboxIssueMainContent
+          workspaceSlug="team-alpha"
+          projectId="proj-1"
+          inboxIssue={inboxIssueStore}
+          isEditable
+          isSubmitting="saved"
+          setIsSubmitting={noop}
+        />
+      </div>
+    );
+
+    expect(screen.getByText("Dec 10, 2026")).toBeTruthy();
+    expect(enContainer.querySelector('[data-tooltip="Created on Dec 10, 2026"]')).toBeTruthy();
+    expect(
+      screen.getByText(/The work item will only be deleted from the intake and this action cannot be undone\./)
+    ).toBeTruthy();
+    expect(screen.getByTestId("mock-description-versions").textContent).toBe("Intake Form user");
   });
 });

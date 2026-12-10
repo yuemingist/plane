@@ -45,27 +45,37 @@ export const DeleteInboxIssueModal = observer(function DeleteInboxIssueModal({
 
   const handleDelete = async () => {
     setIsDeleting(true);
-    await onSubmit()
-      .then(() => {
-        setToast({
-          type: "success",
-          title: `${t("success")}`,
-          message: `${t("inbox_issue.modals.delete.success")}`,
-        });
-      })
-      .catch((errors) => {
-        const isPermissionError = errors?.error === "Only admin or creator can delete the work item";
-        const currentError = isPermissionError
-          ? PROJECT_ERROR_MESSAGES.permissionError
-          : PROJECT_ERROR_MESSAGES.issueDeleteError;
-        setToast({
-          title: t(currentError.i18n_title),
-          type: "error",
-          message: currentError.i18n_message && t(currentError.i18n_message),
-        });
-      })
-      .finally(() => handleClose());
+    try {
+      await onSubmit();
+      setToast({
+        type: "success",
+        title: `${t("success")}`,
+        message: `${t("inbox_issue.modals.delete.success")}`,
+      });
+    } catch (errors) {
+      const errorMessage =
+        typeof errors === "object" && errors !== null && "error" in errors
+          ? (errors as { error?: unknown }).error
+          : undefined;
+      const isPermissionError = errorMessage === "Only admin or creator can delete the work item";
+      const currentError = isPermissionError
+        ? PROJECT_ERROR_MESSAGES.permissionError
+        : PROJECT_ERROR_MESSAGES.issueDeleteError;
+      setToast({
+        title: t(currentError.i18n_title),
+        type: "error",
+        message: currentError.i18n_message && t(currentError.i18n_message),
+      });
+    } finally {
+      handleClose();
+    }
   };
+
+  const issueKey = `${projectDetails?.identifier ?? ""}-${data?.sequence_id ?? ""}`;
+  const ISSUE_KEY_PLACEHOLDER = "__ISSUE_KEY__";
+  const confirmationPrompt = t("inbox_issue.modals.delete.content", { value: ISSUE_KEY_PLACEHOLDER });
+  const [promptPrefix, ...promptRest] = confirmationPrompt.split(ISSUE_KEY_PLACEHOLDER);
+  const promptSuffix = promptRest.join(ISSUE_KEY_PLACEHOLDER);
 
   return (
     <ConfirmDialog
@@ -74,14 +84,18 @@ export const DeleteInboxIssueModal = observer(function DeleteInboxIssueModal({
       isSubmitting={isDeleting}
       isOpen={isOpen}
       title={t("inbox_issue.modals.delete.title")}
-      // TODO: Need to translate the confirmation message
       content={
         <>
-          Are you sure you want to delete work item{" "}
-          <span className="font-medium break-words text-primary">
-            {projectDetails?.identifier}-{data?.sequence_id}
-          </span>
-          {""}? The work item will only be deleted from the intake and this action cannot be undone.
+          {promptRest.length > 0 ? (
+            <>
+              {promptPrefix}
+              <span className="font-medium break-words text-primary">{issueKey}</span>
+              {promptSuffix}
+            </>
+          ) : (
+            t("inbox_issue.modals.delete.content", { value: issueKey })
+          )}{" "}
+          {t("inbox_issue.modals.delete.warning")}
         </>
       }
     />

@@ -141,4 +141,31 @@ describe("datetime localization helpers", () => {
     expect(formatDateRange(new Date(2026, 11, 1), new Date(2026, 11, 10), "zh-CN")).toBe("12月 01 - 10, 2026");
     expect(formatDateRange(new Date("invalid"), null, "zh-CN")).toBe("");
   });
+
+  it("ignores Object.prototype keys like constructor and toString in locale and short-unit lookups", () => {
+    const fiveSecondsAgo = new Date(fixedNow.getTime() - 5 * 1000).toISOString();
+    const twoHoursAgo = new Date(fixedNow.getTime() - 2 * 60 * 60 * 1000).toISOString();
+
+    for (const protoKey of ["constructor", "constructor-ZZ", "toString", "valueOf", "__proto__"]) {
+      expect(resolveDateFnsLocale(protoKey)).toBe(enUS);
+      expect(calculateTimeAgo(twoHoursAgo, protoKey)).toBe("about 2 hours ago");
+      expect(calculateTimeAgoShort(fiveSecondsAgo, protoKey)).toBe("5s");
+      expect(renderFormattedDate("2026-12-10", undefined, protoKey)).toBe("Dec 10, 2026");
+      expect(renderFormattedDateWithoutYear("2026-12-10", protoKey)).toBe("Dec 10");
+      expect(formatDateRange(new Date(2026, 11, 1), new Date(2026, 11, 10), protoKey)).toBe("Dec 01 - 10, 2026");
+    }
+  });
+
+  it("rejects overflowing ISO-like dates such as 2025-02-30 instead of rolling over to Mar 02", () => {
+    for (const invalidIso of ["2025-02-30", "2025-02-30T10:00:00.000Z", "2025-02-30 10:00:00", "2025-04-31"]) {
+      expect(calculateTimeAgo(invalidIso)).toBe("");
+      expect(calculateTimeAgo(invalidIso, "zh-CN")).toBe("");
+      expect(calculateTimeAgoShort(invalidIso)).toBe("");
+      expect(calculateTimeAgoShort(invalidIso, "zh-CN")).toBe("");
+      expect(renderFormattedDate(invalidIso)).toBeUndefined();
+      expect(renderFormattedDate(invalidIso, "MMM dd, yyyy", "zh-CN")).toBeUndefined();
+      expect(renderFormattedDateWithoutYear(invalidIso)).toBe("");
+      expect(renderFormattedDateWithoutYear(invalidIso, "zh-CN")).toBe("");
+    }
+  });
 });
