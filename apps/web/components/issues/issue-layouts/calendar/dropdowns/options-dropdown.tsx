@@ -27,7 +27,9 @@ import { useTranslation } from "@plane/i18n";
 import type { TCalendarLayouts, TSupportedFilterForUpdate } from "@plane/types";
 // hooks
 import { useCalendarView } from "@/hooks/store/use-calendar-view";
+import { useUserProfile } from "@/hooks/store/user";
 import useSize from "@/hooks/use-window-size";
+import { resolveCalendarShowWeekends } from "@/lib/preferences/calendar";
 import type { ICycleIssuesFilter } from "@/store/issue/cycle";
 import type { IModuleIssuesFilter } from "@/store/issue/module";
 import type { IProjectIssuesFilter } from "@/store/issue/project";
@@ -50,6 +52,7 @@ export const CalendarOptionsDropdown = observer(function CalendarOptionsDropdown
   const { projectId } = useParams();
 
   const issueCalendarView = useCalendarView();
+  const { data: userProfile } = useUserProfile();
   const [windowWidth] = useSize();
 
   // states
@@ -59,7 +62,9 @@ export const CalendarOptionsDropdown = observer(function CalendarOptionsDropdown
   const isMobile = windowWidth <= 768;
 
   const calendarLayout = issuesFilterStore.issueFilters?.displayFilters?.calendar?.layout ?? "month";
-  const showWeekends = issuesFilterStore.issueFilters?.displayFilters?.calendar?.show_weekends ?? false;
+  const viewShowWeekends = issuesFilterStore.issueFilters?.displayFilters?.calendar?.show_weekends ?? false;
+  const isControlledByProfile = typeof userProfile?.calendar_show_weekends === "boolean";
+  const showWeekends = resolveCalendarShowWeekends(userProfile?.calendar_show_weekends, viewShowWeekends);
 
   const handleLayoutChange = (layout: TCalendarLayouts) => {
     if (!updateFilters) return;
@@ -79,12 +84,12 @@ export const CalendarOptionsDropdown = observer(function CalendarOptionsDropdown
   };
 
   const handleToggleWeekends = () => {
-    if (!updateFilters) return;
+    if (!updateFilters || isControlledByProfile) return;
 
     void updateFilters(projectId?.toString(), EIssueFilterType.DISPLAY_FILTERS, {
       calendar: {
         ...issuesFilterStore.issueFilters?.displayFilters?.calendar,
-        show_weekends: !showWeekends,
+        show_weekends: !viewShowWeekends,
       },
     });
   };
@@ -131,6 +136,14 @@ export const CalendarOptionsDropdown = observer(function CalendarOptionsDropdown
         <MenuCheckboxItem
           label={t("common.actions.show_weekends")}
           checked={showWeekends}
+          disabled={isControlledByProfile}
+          trailing={
+            isControlledByProfile ? (
+              <span className="text-caption-2xs-regular text-tertiary">
+                {t("calendar_weekends_controlled_by_profile")}
+              </span>
+            ) : undefined
+          }
           onCheckedChange={handleToggleWeekends}
           closeOnClick={isMobile}
         />

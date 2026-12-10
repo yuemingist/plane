@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "환경 설정",
-      "description": "작업 방식에 맞게 앱 환경을 사용자 정의하세요"
+      "description": "작업 방식에 맞게 앱 환경을 사용자 정의하세요",
+      "smooth_cursor": {
+        "updated": "부드러운 커서 설정이 업데이트되었습니다",
+        "update_failed": "부드러운 커서 설정 업데이트에 실패했습니다"
+      },
+      "submit_on_enter": {
+        "title": "Enter 키로 댓글 제출",
+        "description": "켜면 Enter로 댓글을 제출하고 Shift + Enter로 줄바꿈합니다. 끄면 {shortcut}로 제출합니다.",
+        "updated": "댓글 제출 단축키가 업데이트되었습니다",
+        "update_failed": "댓글 제출 단축키 업데이트에 실패했습니다"
+      },
+      "calendar_show_weekends": {
+        "title": "캘린더 주말 표시",
+        "description": "작업 항목 캘린더 보기에서 주말 표시 여부를 제어합니다.",
+        "options": {
+          "follow_view": "보기 설정 따름",
+          "always_show": "항상 표시",
+          "always_hide": "항상 숨김"
+        },
+        "updated": "캘린더 주말 표시 설정이 업데이트되었습니다",
+        "update_failed": "캘린더 주말 표시 설정 업데이트에 실패했습니다"
+      },
+      "start_of_week": {
+        "title": "주의 시작 요일",
+        "description": "앱의 모든 캘린더 표시에 적용됩니다.",
+        "updated": "주의 시작 요일이 업데이트되었습니다",
+        "update_failed": "잠시 후 다시 시도해 주세요."
+      }
     },
     "notifications": {
       "heading": "이메일 알림",

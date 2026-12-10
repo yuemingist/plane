@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "Tercihler",
-      "description": "Uygulama deneyiminizi çalışma şeklinize göre özelleştirin"
+      "description": "Uygulama deneyiminizi çalışma şeklinize göre özelleştirin",
+      "smooth_cursor": {
+        "updated": "Smooth cursor preference updated",
+        "update_failed": "Failed to update smooth cursor preference"
+      },
+      "submit_on_enter": {
+        "title": "Submit comments with Enter",
+        "description": "Press Enter to submit comments and Shift + Enter for a new line. When off, use {shortcut} to submit.",
+        "updated": "Comment submit shortcut updated",
+        "update_failed": "Failed to update comment submit shortcut"
+      },
+      "calendar_show_weekends": {
+        "title": "Calendar weekends",
+        "description": "Control whether weekends are shown in work item calendar views.",
+        "options": {
+          "follow_view": "Follow view",
+          "always_show": "Always show",
+          "always_hide": "Always hide"
+        },
+        "updated": "Calendar weekends preference updated",
+        "update_failed": "Failed to update calendar weekends preference"
+      },
+      "start_of_week": {
+        "title": "First day of the week",
+        "description": "This will change how all calendars in your app look.",
+        "updated": "First day of the week updated successfully",
+        "update_failed": "Please try again later."
+      }
     },
     "notifications": {
       "heading": "E-posta bildirimleri",

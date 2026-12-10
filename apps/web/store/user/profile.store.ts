@@ -12,6 +12,8 @@ import type { TLanguage } from "@plane/i18n";
 // types
 import type { IUserTheme, TUserProfile } from "@plane/types";
 import { EStartOfTheWeek } from "@plane/types";
+// lib
+import { syncSmoothCursorAttribute } from "@/lib/preferences/smooth-cursor";
 // services
 import { UserService } from "@/services/user.service";
 // store
@@ -66,6 +68,9 @@ export class ProfileStore implements IUserProfileStore {
     updated_at: "",
     language: "",
     start_of_the_week: EStartOfTheWeek.SUNDAY,
+    is_smooth_cursor_enabled: false,
+    submit_on_enter: false,
+    calendar_show_weekends: null,
   };
 
   // services
@@ -90,8 +95,13 @@ export class ProfileStore implements IUserProfileStore {
   // helper action
   mutateUserProfile = (data: Partial<TUserProfile>) => {
     if (!data) return;
-    Object.entries(data).forEach(([key, value]) => {
-      if (key in this.data) set(this.data, key, value);
+    runInAction(() => {
+      Object.entries(data).forEach(([key, value]) => {
+        if (key in this.data) set(this.data, key, value);
+      });
+      if ("is_smooth_cursor_enabled" in data) {
+        syncSmoothCursorAttribute(this.data.is_smooth_cursor_enabled);
+      }
     });
   };
 
@@ -111,6 +121,7 @@ export class ProfileStore implements IUserProfileStore {
         this.isLoading = false;
         this.data = userProfile;
       });
+      syncSmoothCursorAttribute(userProfile?.is_smooth_cursor_enabled);
       if (userProfile.language) {
         void setLanguage(userProfile.language as TLanguage);
       }
@@ -133,26 +144,40 @@ export class ProfileStore implements IUserProfileStore {
    * @returns {Promise<TUserProfile | undefined>}
    */
   updateUserProfile = async (data: Partial<TUserProfile>): Promise<TUserProfile | undefined> => {
-    const currentUserProfileData = this.data;
+    const previousValues: Partial<TUserProfile> = {};
+    (Object.keys(data) as Array<keyof TUserProfile>).forEach((key) => {
+      if (this.data && key in this.data) {
+        previousValues[key] = cloneDeep(this.data[key]) as never;
+      }
+    });
     try {
-      if (currentUserProfileData) {
+      if (this.data) {
         this.mutateUserProfile(data);
       }
       if (data.language) {
         void setLanguage(data.language as TLanguage);
       }
       const userProfile = await this.userService.updateCurrentUserProfile(data);
-      return userProfile;
-    } catch {
-      if (currentUserProfileData) {
-        this.mutateUserProfile(currentUserProfileData);
+      if (userProfile && typeof userProfile === "object") {
+        runInAction(() => {
+          this.mutateUserProfile(userProfile);
+        });
       }
+      return userProfile;
+    } catch (error) {
       runInAction(() => {
+        if (this.data) {
+          this.mutateUserProfile(previousValues);
+        }
         this.error = {
           status: "user-profile-update-error",
           message: "Failed to update user profile",
         };
       });
+      if (data.language && previousValues.language) {
+        void setLanguage(previousValues.language as TLanguage);
+      }
+      throw error;
     }
   };
 

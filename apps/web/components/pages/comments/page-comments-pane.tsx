@@ -14,11 +14,18 @@ import { Badge } from "@makeplane/propel/components/badge";
 import { Button } from "@makeplane/propel/components/button";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
+import { Tooltip } from "@makeplane/propel/components/tooltip";
 import type { EditorRefApi, TInlineCommentCaptureResult, TInlineCommentHighlightItem } from "@plane/editor";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
 import type { TPageComment, TPageCommentState, TPageCommentThread, TWikiCursorPage } from "@plane/types";
 import { getFileURL, renderFormattedDate } from "@plane/utils";
+import { useUserProfile } from "@/hooks/store/user";
+import {
+  getCommentShortcutCopy,
+  isComposingKeyboardEvent,
+  shouldSubmitCommentOnKeyDown,
+} from "@/lib/preferences/comment-shortcuts";
 import { PageSelectionNotReady, prepareCommittedPageSelection } from "@/services/wiki/committed-page-selection";
 import { extractWikiApiError, workspaceWikiService } from "@/services/wiki/workspace-wiki.service";
 import type { TPageInstance } from "@/store/pages/base-page";
@@ -48,12 +55,17 @@ type ThreadCardProps = {
 const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
   const { workspaceSlug, pageId, thread, isActive, isArchived, editorRef, onSelect, onMutateThreads } = props;
   const { t } = useTranslation();
+  const { data: userProfile } = useUserProfile();
+  const submitOnEnter = Boolean(userProfile?.submit_on_enter);
+  const { submitTooltip, activeShortcut, ariaKeyShortcuts } = getCommentShortcutCopy(submitOnEnter, t);
 
   const [expanded, setExpanded] = useState(isActive);
   const [replyBody, setReplyBody] = useState("");
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const editComposingRef = useRef(false);
+  const replyComposingRef = useRef(false);
 
   useEffect(() => {
     if (isActive) setExpanded(true);
@@ -109,8 +121,7 @@ const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
     }
   };
 
-  const handleReplySubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitReply = async () => {
     const trimmed = replyBody.trim();
     if (!trimmed || busy || isArchived || thread.state !== "open") return;
     setBusy(true);
@@ -128,6 +139,11 @@ const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleReplySubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await submitReply();
   };
 
   const handleSaveCommentEdit = async (commentId: string) => {
@@ -287,19 +303,40 @@ const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
                     value={editingBody}
                     maxLength={8000}
                     rows={2}
+                    onCompositionStart={() => {
+                      editComposingRef.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      editComposingRef.current = false;
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        shouldSubmitCommentOnKeyDown(event, {
+                          submitOnEnter,
+                          isComposing: editComposingRef.current,
+                        })
+                      ) {
+                        event.preventDefault();
+                        void handleSaveCommentEdit(comment.id);
+                      }
+                    }}
                     onChange={(event) => setEditingBody(event.target.value)}
                     className="w-full rounded border border-subtle bg-surface-1 px-2 py-1 text-body-xs-regular text-primary"
                   />
                   <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      stretch="auto"
-                      disabled={busy || !editingBody.trim()}
-                      label={t("common.save")}
-                      onClick={() => void handleSaveCommentEdit(comment.id)}
-                    />
+                    <Tooltip label={submitTooltip} shortcut={activeShortcut}>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        stretch="auto"
+                        disabled={busy || !editingBody.trim()}
+                        label={t("common.save")}
+                        title={submitTooltip}
+                        aria-keyshortcuts={ariaKeyShortcuts}
+                        onClick={() => void handleSaveCommentEdit(comment.id)}
+                      />
+                    </Tooltip>
                     <Button
                       type="button"
                       variant="ghost"
@@ -340,18 +377,47 @@ const ThreadCard = observer(function ThreadCard(props: ThreadCardProps) {
             maxLength={8000}
             disabled={busy}
             placeholder={t("wiki_comments.reply_placeholder")}
+            onCompositionStart={() => {
+              replyComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              replyComposingRef.current = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                if (isComposingKeyboardEvent(event, replyComposingRef.current)) {
+                  event.preventDefault();
+                  return;
+                }
+                if (
+                  shouldSubmitCommentOnKeyDown(event, {
+                    submitOnEnter,
+                    isComposing: replyComposingRef.current,
+                  })
+                ) {
+                  event.preventDefault();
+                  void submitReply();
+                } else {
+                  event.preventDefault();
+                }
+              }
+            }}
             onChange={(event) => setReplyBody(event.target.value)}
             className="min-w-0 flex-1 rounded-md border border-subtle bg-surface-1 px-2 py-1 text-body-xs-regular text-primary"
           />
-          <Button
-            type="submit"
-            variant="secondary"
-            size="sm"
-            stretch="auto"
-            disabled={!replyBody.trim() || busy}
-            loading={busy}
-            label={t("wiki_comments.reply")}
-          />
+          <Tooltip label={submitTooltip} shortcut={activeShortcut}>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              stretch="auto"
+              disabled={!replyBody.trim() || busy}
+              loading={busy}
+              label={t("wiki_comments.reply")}
+              title={submitTooltip}
+              aria-keyshortcuts={ariaKeyShortcuts}
+            />
+          </Tooltip>
         </form>
       )}
 
@@ -368,6 +434,9 @@ export const PageCommentsPane = observer(function PageCommentsPane(props: {
 }) {
   const { page, extensionData } = props;
   const { t } = useTranslation();
+  const { data: userProfile } = useUserProfile();
+  const submitOnEnter = Boolean(userProfile?.submit_on_enter);
+  const { hintText, submitTooltip, activeShortcut, ariaKeyShortcuts } = getCommentShortcutCopy(submitOnEnter, t);
 
   const workspaceSlug = extensionData?.workspaceSlug ?? "";
   const pageId = page.id ?? "";
@@ -378,6 +447,7 @@ export const PageCommentsPane = observer(function PageCommentsPane(props: {
   const [composerBody, setComposerBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const activeSubmit = useRef<AbortController | null>(null);
+  const composerComposingRef = useRef(false);
   useEffect(() => {
     setSubmitting(false);
     return () => {
@@ -437,8 +507,7 @@ export const PageCommentsPane = observer(function PageCommentsPane(props: {
   const isInlineReady = pendingInline?.ok === true;
   const isCrossBlockGuide = pendingInline?.ok === false;
 
-  const handleCreateThread = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitComposer = async () => {
     const trimmed = composerBody.trim();
     if (!trimmed || !canComment || activeSubmit.current) return;
     const request = new AbortController();
@@ -487,6 +556,11 @@ export const PageCommentsPane = observer(function PageCommentsPane(props: {
         setSubmitting(false);
       }
     }
+  };
+
+  const handleCreateThread = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await submitComposer();
   };
 
   return (
@@ -548,19 +622,41 @@ export const PageCommentsPane = observer(function PageCommentsPane(props: {
             rows={2}
             disabled={submitting}
             placeholder={t(isInlineReady ? "wiki_comments.inline_placeholder" : "wiki_comments.page_placeholder")}
+            onCompositionStart={() => {
+              composerComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composerComposingRef.current = false;
+            }}
+            onKeyDown={(event) => {
+              if (
+                shouldSubmitCommentOnKeyDown(event, {
+                  submitOnEnter,
+                  isComposing: composerComposingRef.current,
+                })
+              ) {
+                event.preventDefault();
+                void submitComposer();
+              }
+            }}
             onChange={(event) => setComposerBody(event.target.value)}
             className="w-full rounded-md border border-subtle bg-surface-1 px-2 py-1.5 text-body-xs-regular text-primary"
           />
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              stretch="auto"
-              disabled={!composerBody.trim() || submitting}
-              loading={submitting}
-              label={t("wiki_comments.submit")}
-            />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-caption-sm-regular text-tertiary">{hintText}</span>
+            <Tooltip label={submitTooltip} shortcut={activeShortcut}>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                stretch="auto"
+                disabled={!composerBody.trim() || submitting}
+                loading={submitting}
+                label={t("wiki_comments.submit")}
+                title={submitTooltip}
+                aria-keyshortcuts={ariaKeyShortcuts}
+              />
+            </Tooltip>
           </div>
         </form>
       )}

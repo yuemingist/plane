@@ -7,6 +7,7 @@
 import { cloneDeep, uniqBy } from "lodash-es";
 // plane imports
 import type { ChartDataType } from "@plane/types";
+import { EStartOfTheWeek } from "@plane/types";
 // local imports
 import { months } from "../data";
 import { getNumberOfDaysBetweenTwoDates, getNumberOfDaysInMonth } from "./helpers";
@@ -37,7 +38,12 @@ export interface IMonthView {
  * @param side
  * @returns
  */
-const generateMonthChart = (monthPayload: ChartDataType, side: null | "left" | "right", targetDate?: Date) => {
+const generateMonthChart = (
+  monthPayload: ChartDataType,
+  side: null | "left" | "right",
+  targetDate?: Date,
+  startOfWeek: EStartOfTheWeek = EStartOfTheWeek.SUNDAY
+) => {
   let renderState = cloneDeep(monthPayload);
 
   const range: number = renderState.data.approxFilterRange || 6;
@@ -55,7 +61,7 @@ const generateMonthChart = (monthPayload: ChartDataType, side: null | "left" | "
     minusDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - range, currentDate.getDate());
     plusDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + range, currentDate.getDate());
 
-    if (minusDate && plusDate) filteredDates = getMonthsViewBetweenTwoDates(minusDate, plusDate);
+    if (minusDate && plusDate) filteredDates = getMonthsViewBetweenTwoDates(minusDate, plusDate, startOfWeek);
 
     startDate = filteredDates.weeks[0]?.startDate;
     endDate = filteredDates.weeks[filteredDates.weeks.length - 1]?.endDate;
@@ -76,7 +82,7 @@ const generateMonthChart = (monthPayload: ChartDataType, side: null | "left" | "
     minusDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - range, 1);
     plusDate = new Date(chartStartDate.getFullYear(), chartStartDate.getMonth(), chartStartDate.getDate() - 1);
 
-    if (minusDate && plusDate) filteredDates = getMonthsViewBetweenTwoDates(minusDate, plusDate);
+    if (minusDate && plusDate) filteredDates = getMonthsViewBetweenTwoDates(minusDate, plusDate, startOfWeek);
 
     startDate = filteredDates.weeks[0]?.startDate;
     endDate = new Date(chartStartDate.getFullYear(), chartStartDate.getMonth(), chartStartDate.getDate() - 1);
@@ -93,7 +99,7 @@ const generateMonthChart = (monthPayload: ChartDataType, side: null | "left" | "
     minusDate = new Date(chartEndDate.getFullYear(), chartEndDate.getMonth(), chartEndDate.getDate() + 1);
     plusDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + range, 1);
 
-    if (minusDate && plusDate) filteredDates = getMonthsViewBetweenTwoDates(minusDate, plusDate);
+    if (minusDate && plusDate) filteredDates = getMonthsViewBetweenTwoDates(minusDate, plusDate, startOfWeek);
 
     startDate = new Date(chartEndDate.getFullYear(), chartEndDate.getMonth(), chartEndDate.getDate() + 1);
     endDate = filteredDates.weeks[filteredDates.weeks.length - 1]?.endDate;
@@ -115,9 +121,13 @@ const generateMonthChart = (monthPayload: ChartDataType, side: null | "left" | "
  * @param endDate
  * @returns
  */
-const getMonthsViewBetweenTwoDates = (startDate: Date, endDate: Date): IMonthView => ({
+const getMonthsViewBetweenTwoDates = (
+  startDate: Date,
+  endDate: Date,
+  startOfWeek: EStartOfTheWeek = EStartOfTheWeek.SUNDAY
+): IMonthView => ({
   months: getMonthsBetweenTwoDates(startDate, endDate),
-  weeks: getWeeksBetweenTwoDates(startDate, endDate, false),
+  weeks: getWeeksBetweenTwoDates(startDate, endDate, false, startOfWeek),
 });
 
 /**
@@ -136,9 +146,11 @@ export const getMonthsBetweenTwoDates = (startDate: Date, endDate: Date): IMonth
   const todayMonth = today.getMonth();
   const todayYear = today.getFullYear();
 
-  const currentDate = new Date(startYear, startMonth);
-
-  while (currentDate <= endDate) {
+  for (
+    let currentDate = new Date(startYear, startMonth);
+    currentDate <= endDate;
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1)
+  ) {
     const currentYear = currentDate.getFullYear();
     const currentMonth = currentDate.getMonth();
 
@@ -150,8 +162,6 @@ export const getMonthsBetweenTwoDates = (startDate: Date, endDate: Date): IMonth
       days: getNumberOfDaysInMonth(currentMonth, currentYear),
       today: todayMonth === currentMonth && todayYear === currentYear,
     });
-
-    currentDate.setMonth(currentDate.getMonth() + 1);
   }
 
   return monthBlocks;

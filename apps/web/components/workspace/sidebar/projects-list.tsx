@@ -10,7 +10,9 @@ import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-sc
 import { observer } from "mobx-react";
 import { useParams, usePathname } from "next/navigation";
 import { Collapsible } from "@makeplane/propel/components/collapsible";
-import { AddOutline, MoreHorizontalOutline } from "@makeplane/propel/icons";
+import { Button } from "@makeplane/propel/components/button";
+import { InputField } from "@makeplane/propel/components/input-field";
+import { AddOutline, CloseOutline, MoreHorizontalOutline, SearchOutline } from "@makeplane/propel/icons";
 // plane imports
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
@@ -40,8 +42,11 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
   const [isAllProjectsListOpen, setIsAllProjectsListOpen] = useState(true);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false); // scroll animation state
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   // refs
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   // store hooks
   const { t } = useTranslation();
   const { toggleCreateProjectModal } = useCommandPalette();
@@ -60,14 +65,28 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
     EUserPermissionsLevel.WORKSPACE
   );
 
-  // Compute limited projects for main sidebar
-  const displayedProjects = projectPreferences.showLimitedProjects
-    ? joinedProjects.slice(0, projectPreferences.limitedProjectsCount)
-    : joinedProjects;
+  const hasJoinedProjects = joinedProjects.length > 0;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isFiltering = hasJoinedProjects && isSearchOpen && normalizedQuery.length > 0;
+
+  // When filtering, search across ALL joined projects (ignoring showLimitedProjects folding)
+  const displayedProjects = isFiltering
+    ? joinedProjects.filter((projectId) => {
+        const project = getPartialProjectById(projectId);
+        if (!project) return false;
+        const name = (project.name ?? "").toLowerCase();
+        const identifier = (project.identifier ?? "").toLowerCase();
+        return name.includes(normalizedQuery) || identifier.includes(normalizedQuery);
+      })
+    : projectPreferences.showLimitedProjects
+      ? joinedProjects.slice(0, projectPreferences.limitedProjectsCount)
+      : joinedProjects;
 
   // Check if there are more projects to show
   const hasMoreProjects =
-    projectPreferences.showLimitedProjects && joinedProjects.length > projectPreferences.limitedProjectsCount;
+    !isFiltering &&
+    projectPreferences.showLimitedProjects &&
+    joinedProjects.length > projectPreferences.limitedProjectsCount;
 
   const handleCopyText = (projectId: string) => {
     void copyUrlToClipboard(`${workspaceSlug}/projects/${projectId}/issues`).then((copied) => {
@@ -157,6 +176,32 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
       localStorage.setItem("isAllProjectsListOpen", "true");
     }
   }, [pathname]);
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [isSearchOpen]);
+
+  useEffect(() => {
+    if (!hasJoinedProjects && (isSearchOpen || searchQuery !== "")) {
+      setIsSearchOpen(false);
+      setSearchQuery("");
+    }
+  }, [hasJoinedProjects, isSearchOpen, searchQuery]);
+
+  const handleOpenSearch = () => {
+    setIsSearchOpen(true);
+    if (!isAllProjectsListOpen) {
+      toggleListDisclosure(true);
+    }
+  };
+
+  const handleCloseAndClearSearch = () => {
+    setSearchQuery("");
+    setIsSearchOpen(false);
+  };
+
   return (
     <>
       {workspaceSlug && (
@@ -186,25 +231,88 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
             onOpenChange={toggleListDisclosure}
             trigger={<span className="text-body-xs-semibold whitespace-nowrap text-tertiary">{t("projects")}</span>}
             trailing={
-              isAuthorizedUser ? (
-                <span className="hidden text-placeholder group-focus-within/projects-section:inline-flex group-hover/projects-section:inline-flex">
-                  <Tooltip label={t("create_project")}>
-                    <IconButton
-                      variant="ghost"
-                      size="xs"
-                      showTooltip={false}
-                      icon={<Icon icon={AddOutline} />}
-                      onClick={() => {
-                        setIsProjectModalOpen(true);
-                      }}
-                      aria-label={t("aria_labels.projects_sidebar.create_new_project")}
-                    />
-                  </Tooltip>
+              hasJoinedProjects || isAuthorizedUser ? (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-0.5 text-placeholder transition-opacity",
+                    isSearchOpen
+                      ? "pointer-events-auto opacity-100"
+                      : "pointer-events-none opacity-0 group-focus-within/projects-section:pointer-events-auto group-focus-within/projects-section:opacity-100 group-hover/projects-section:pointer-events-auto group-hover/projects-section:opacity-100"
+                  )}
+                >
+                  {hasJoinedProjects && (
+                    <Tooltip label={t("projects_sidebar.filter_aria_label")}>
+                      <IconButton
+                        variant="ghost"
+                        size="xs"
+                        showTooltip={false}
+                        icon={<Icon icon={SearchOutline} />}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isSearchOpen) {
+                            handleCloseAndClearSearch();
+                          } else {
+                            handleOpenSearch();
+                          }
+                        }}
+                        aria-label={t("projects_sidebar.filter_aria_label")}
+                        aria-expanded={isSearchOpen}
+                      />
+                    </Tooltip>
+                  )}
+                  {isAuthorizedUser && (
+                    <Tooltip label={t("create_project")}>
+                      <IconButton
+                        variant="ghost"
+                        size="xs"
+                        showTooltip={false}
+                        icon={<Icon icon={AddOutline} />}
+                        onClick={() => {
+                          setIsProjectModalOpen(true);
+                        }}
+                        aria-label={t("aria_labels.projects_sidebar.create_new_project")}
+                      />
+                    </Tooltip>
+                  )}
                 </span>
               ) : null
             }
           >
             <div className="pl-3">
+              {hasJoinedProjects && isSearchOpen && (
+                <div className="mb-1.5 pr-1">
+                  <InputField
+                    ref={searchInputRef}
+                    type="text"
+                    size="md"
+                    orientation="vertical"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleCloseAndClearSearch();
+                      }
+                    }}
+                    placeholder={t("projects_sidebar.filter_placeholder")}
+                    aria-label={t("projects_sidebar.filter_aria_label")}
+                    autoComplete="off"
+                    spellCheck={false}
+                    startIcon={<Icon icon={SearchOutline} tint="tertiary" />}
+                    endIcon={
+                      <IconButton
+                        variant="ghost"
+                        size="xs"
+                        showTooltip={false}
+                        icon={<Icon icon={CloseOutline} size="xs" />}
+                        aria-label={t("projects_sidebar.clear_filter_aria_label")}
+                        onClick={handleCloseAndClearSearch}
+                      />
+                    }
+                  />
+                </div>
+              )}
               <div className="flex w-full flex-col gap-px">
                 {loader === "init-loader" && (
                   <Loader className="w-full space-y-1.5">
@@ -214,18 +322,36 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
                     ))}
                   </Loader>
                 )}
-                {displayedProjects.map((projectId, index) => (
-                  <SidebarProjectsListItem
-                    key={projectId}
-                    projectId={projectId}
-                    handleCopyText={() => handleCopyText(projectId)}
-                    projectListType={"JOINED"}
-                    disableDrag={false}
-                    disableDrop={false}
-                    isLastChild={index === displayedProjects.length - 1}
-                    handleOnProjectDrop={handleOnProjectDrop}
-                  />
-                ))}
+                {isFiltering && displayedProjects.length === 0 ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="my-1 flex flex-col items-center gap-1.5 rounded-md border border-dashed border-subtle bg-layer-1/50 px-2.5 py-3 text-center"
+                  >
+                    <p className="text-caption-sm-regular text-tertiary">{t("projects_sidebar.filter_empty")}</p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      stretch="auto"
+                      label={t("projects_sidebar.clear_filter_button")}
+                      onClick={handleCloseAndClearSearch}
+                    />
+                  </div>
+                ) : (
+                  displayedProjects.map((projectId, index) => (
+                    <SidebarProjectsListItem
+                      key={projectId}
+                      projectId={projectId}
+                      handleCopyText={() => handleCopyText(projectId)}
+                      projectListType={"JOINED"}
+                      disableDrag={isFiltering}
+                      disableDrop={isFiltering}
+                      isLastChild={index === displayedProjects.length - 1}
+                      handleOnProjectDrop={handleOnProjectDrop}
+                    />
+                  ))
+                )}
                 {hasMoreProjects && (
                   <ListItem density="comfortable">
                     <ListItemButton

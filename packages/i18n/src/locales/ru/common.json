@@ -1085,5 +1085,18 @@
   "errors": {
     "max_characters_exceeded": "Content cannot exceed {max} characters"
   },
-  "character_limit_hint": "Max {max} characters"
+  "character_limit_hint": "Max {max} characters",
+  "comment_shortcuts": {
+    "enter_to_submit": "Enter to submit · Shift + Enter for new line",
+    "mod_enter_to_submit": "{shortcut} to submit",
+    "tooltip_submit": "Submit ({shortcut})"
+  },
+  "projects_sidebar": {
+    "filter_aria_label": "Filter projects",
+    "filter_placeholder": "Filter projects...",
+    "clear_filter_aria_label": "Clear project filter",
+    "filter_empty": "No matching projects",
+    "clear_filter_button": "Clear filter"
+  },
+  "calendar_weekends_controlled_by_profile": "Controlled by profile preferences"
 }

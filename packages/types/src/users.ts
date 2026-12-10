@@ -83,6 +83,9 @@ export type TUserProfile = {
   created_at: Date | string;
   updated_at: Date | string;
   start_of_the_week: EStartOfTheWeek;
+  is_smooth_cursor_enabled?: boolean;
+  submit_on_enter?: boolean;
+  calendar_show_weekends?: boolean | null;
 };
 
 export interface IInstanceAdminStatus {

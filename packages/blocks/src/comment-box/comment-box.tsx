@@ -6,6 +6,7 @@
 
 import type { MouseEvent, ReactNode } from "react";
 import { Button } from "@makeplane/propel/components/button";
+import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { cn } from "@plane/utils";
 
 export type CommentBoxProps = {
@@ -20,6 +21,14 @@ export type CommentBoxProps = {
   isSubmitting?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Optional inline keyboard shortcut hint shown beside the submit button. */
+  shortcutHint?: string;
+  /** Optional tooltip text for the submit button. */
+  submitTooltip?: string;
+  /** Optional formatted shortcut badge shown inside the submit tooltip. */
+  submitShortcut?: string;
+  /** Canonical aria-keyshortcuts value for the submit button. */
+  ariaKeyShortcuts?: string;
 };
 
 // Keep focus (and the selection) in the editor when the submit button is pressed.
@@ -40,7 +49,27 @@ export function CommentBox(props: CommentBoxProps) {
     isSubmitting = false,
     disabled = false,
     className,
+    shortcutHint,
+    submitTooltip,
+    submitShortcut,
+    ariaKeyShortcuts,
   } = props;
+
+  const submitButton = (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      stretch="auto"
+      label={submitLabel}
+      title={submitTooltip}
+      aria-keyshortcuts={ariaKeyShortcuts}
+      onMouseDown={preserveEditorFocus}
+      onClick={onSubmit}
+      disabled={disabled || isSubmitting || !canSubmit}
+      loading={isSubmitting}
+    />
+  );
 
   return (
     <div
@@ -54,17 +83,18 @@ export function CommentBox(props: CommentBoxProps) {
       <div className="flex min-h-16 w-full items-start p-3">{editor}</div>
       <div className="flex min-h-9 w-full items-center justify-between gap-2 pr-1.5 pl-1">
         <div className="min-w-0 flex-1">{toolbar}</div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          stretch="auto"
-          label={submitLabel}
-          onMouseDown={preserveEditorFocus}
-          onClick={onSubmit}
-          disabled={disabled || isSubmitting || !canSubmit}
-          loading={isSubmitting}
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          {shortcutHint && (
+            <span className="text-caption-sm-regular whitespace-nowrap text-tertiary">{shortcutHint}</span>
+          )}
+          {submitTooltip ? (
+            <Tooltip label={submitTooltip} shortcut={submitShortcut}>
+              {submitButton}
+            </Tooltip>
+          ) : (
+            submitButton
+          )}
+        </div>
       </div>
     </div>
   );

@@ -11,14 +11,7 @@ import { observer } from "mobx-react";
 // plane constants
 import type { TSupportedFilterTypeForUpdate } from "@plane/constants";
 // types
-import type {
-  TGroupedIssues,
-  TIssue,
-  TIssueMap,
-  TPaginationData,
-  ICalendarWeek,
-  TSupportedFilterForUpdate,
-} from "@plane/types";
+import type { TGroupedIssues, TIssue, TIssueMap, TPaginationData, TSupportedFilterForUpdate } from "@plane/types";
 import { EIssuesStoreType, EIssueLayoutTypes } from "@plane/types";
 // ui
 import { Spinner } from "@plane/blocks/spinner";
@@ -154,14 +147,15 @@ export const CalendarChart = observer(function CalendarChart(props: Props) {
               {layout === "month" && (
                 <div className="grid h-full w-full grid-cols-1 divide-y-[0.5px] divide-subtle-1">
                   {allWeeksOfActiveMonth &&
-                    Object.values(allWeeksOfActiveMonth).map((week: ICalendarWeek, weekIndex) => (
+                    Object.entries(allWeeksOfActiveMonth).map(([weekKey, week]) => (
                       <CalendarWeekDays
                         selectedDate={selectedDate}
                         setSelectedDate={setSelectedDate}
                         handleDragAndDrop={handleDragAndDrop}
                         issuesFilterStore={issuesFilterStore}
-                        key={weekIndex}
+                        key={weekKey}
                         week={week}
+                        showWeekends={showWeekends}
                         issues={issues}
                         groupedIssueIds={groupedIssueIds}
                         loadMoreIssues={loadMoreIssues}
@@ -186,6 +180,7 @@ export const CalendarChart = observer(function CalendarChart(props: Props) {
                   handleDragAndDrop={handleDragAndDrop}
                   issuesFilterStore={issuesFilterStore}
                   week={issueCalendarView.allDaysOfActiveWeek}
+                  showWeekends={showWeekends}
                   issues={issues}
                   groupedIssueIds={groupedIssueIds}
                   loadMoreIssues={loadMoreIssues}

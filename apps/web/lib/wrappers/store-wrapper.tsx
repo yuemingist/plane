@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { useTheme } from "next-themes";
 // helpers
 import { applyCustomTheme, clearCustomTheme } from "@plane/utils";
+import { syncSmoothCursorAttribute } from "@/lib/preferences/smooth-cursor";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useRouterParams } from "@/hooks/store/use-router-params";
@@ -102,6 +103,10 @@ function StoreWrapper(props: TStoreWrapper) {
     // Update previous theme for next comparison
     previousThemeRef.current = currentTheme;
   }, [userProfile?.theme]);
+
+  useEffect(() => {
+    syncSmoothCursorAttribute(userProfile?.is_smooth_cursor_enabled);
+  }, [userProfile?.is_smooth_cursor_enabled]);
 
   useEffect(() => {
     if (!params) return;

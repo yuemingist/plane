@@ -18,7 +18,9 @@ import { isCommentEmpty } from "@plane/utils";
 import { LiteTextEditor } from "@/components/editor/lite-text";
 import { IssueCommentToolbar } from "@/components/editor/lite-text/toolbar";
 // hooks
+import { useUserProfile } from "@/hooks/store/user";
 import { useWorkspace } from "@/hooks/store/use-workspace";
+import { getCommentShortcutCopy, shouldSubmitCommentOnKeyDown } from "@/lib/preferences/comment-shortcuts";
 // services
 import { FileService } from "@/services/file.service";
 
@@ -42,10 +44,14 @@ export const CommentCreate = observer(function CommentCreate(props: TCommentCrea
   const [isEditorReady, setIsEditorReady] = useState(false);
   // refs
   const editorRef = useRef<EditorRefApi>(null);
+  const composingRef = useRef(false);
   // store hooks
   const workspaceStore = useWorkspace();
+  const { data: userProfile } = useUserProfile();
   // derived values
   const workspaceId = workspaceStore.getWorkspaceBySlug(workspaceSlug)?.id as string;
+  const submitOnEnter = Boolean(userProfile?.submit_on_enter);
+  const { hintText, submitTooltip, activeShortcut, ariaKeyShortcuts } = getCommentShortcutCopy(submitOnEnter, t);
   // form info
   const {
     handleSubmit,
@@ -90,21 +96,7 @@ export const CommentCreate = observer(function CommentCreate(props: TCommentCrea
   const canSubmit = !isEmpty && isEditorReady && !!editorRef.current?.isEditorReadyToDiscard();
 
   return (
-    <div
-      className="sticky bottom-0 z-[4] bg-surface-1 sm:static"
-      onKeyDown={(e) => {
-        if (
-          e.key === "Enter" &&
-          !e.shiftKey &&
-          !e.ctrlKey &&
-          !e.metaKey &&
-          !isEmpty &&
-          !isSubmitting &&
-          editorRef.current?.isEditorReadyToDiscard()
-        )
-          handleSubmit(onSubmit)(e);
-      }}
-    >
+    <div className="sticky bottom-0 z-[4] bg-surface-1 sm:static">
       <Controller
         name="access"
         control={control}
@@ -118,6 +110,10 @@ export const CommentCreate = observer(function CommentCreate(props: TCommentCrea
                 onSubmit={() => void handleSubmit(onSubmit)()}
                 canSubmit={canSubmit}
                 isSubmitting={isSubmitting}
+                shortcutHint={hintText}
+                submitTooltip={submitTooltip}
+                submitShortcut={activeShortcut}
+                ariaKeyShortcuts={ariaKeyShortcuts}
                 toolbar={
                   <IssueCommentToolbar
                     accessSpecifier={accessValue ?? EIssueCommentAccessSpecifier.INTERNAL}
@@ -139,40 +135,65 @@ export const CommentCreate = observer(function CommentCreate(props: TCommentCrea
                   />
                 }
                 editor={
-                  <LiteTextEditor
-                    editable
-                    workspaceId={workspaceId}
-                    id={"add_comment_" + entityId}
-                    value={"<p></p>"}
-                    workspaceSlug={workspaceSlug}
-                    projectId={projectId}
-                    onEnterKeyPress={(e) => {
-                      if (!isEmpty && !isSubmitting) {
-                        handleSubmit(onSubmit)(e);
+                  <div
+                    role="presentation"
+                    className="w-full"
+                    onCompositionStart={() => {
+                      composingRef.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      composingRef.current = false;
+                    }}
+                    onKeyDownCapture={(e) => {
+                      if (editorRef.current?.isAnyDropbarOpen?.()) return;
+                      if (
+                        shouldSubmitCommentOnKeyDown(e, {
+                          submitOnEnter,
+                          isComposing: composingRef.current,
+                        })
+                      ) {
+                        if (!isEmpty && !isSubmitting && isEditorReady && editorRef.current?.isEditorReadyToDiscard()) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void handleSubmit(onSubmit)(e);
+                        } else if (submitOnEnter) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
                       }
                     }}
-                    ref={editorRef}
-                    handleEditorReady={setIsEditorReady}
-                    initialValue={value ?? "<p></p>"}
-                    containerClassName="min-h-min max-h-[200px] overflow-y-auto overscroll-contain"
-                    onChange={(comment_json, comment_html) => onChange(comment_html)}
-                    isSubmitting={isSubmitting}
-                    uploadFile={async (blockId, file) => {
-                      const { asset_id } = await activityOperations.uploadCommentAsset(blockId, file);
-                      setUploadedAssetIds((prev) => [...prev, asset_id]);
-                      return asset_id;
-                    }}
-                    duplicateFile={async (assetId: string) => {
-                      const { asset_id } = await activityOperations.duplicateCommentAsset(assetId);
-                      setUploadedAssetIds((prev) => [...prev, asset_id]);
-                      return asset_id;
-                    }}
-                    variant="none"
-                    parentClassName="w-full rounded-none border-0 p-0"
-                    displayConfig={{
-                      fontSize: "small-font",
-                    }}
-                  />
+                  >
+                    <LiteTextEditor
+                      editable
+                      workspaceId={workspaceId}
+                      id={"add_comment_" + entityId}
+                      value={"<p></p>"}
+                      workspaceSlug={workspaceSlug}
+                      projectId={projectId}
+                      disabledExtensions={["enter-key"]}
+                      ref={editorRef}
+                      handleEditorReady={setIsEditorReady}
+                      initialValue={value ?? "<p></p>"}
+                      containerClassName="min-h-min max-h-[200px] overflow-y-auto overscroll-contain"
+                      onChange={(comment_json, comment_html) => onChange(comment_html)}
+                      isSubmitting={isSubmitting}
+                      uploadFile={async (blockId, file) => {
+                        const { asset_id } = await activityOperations.uploadCommentAsset(blockId, file);
+                        setUploadedAssetIds((prev) => [...prev, asset_id]);
+                        return asset_id;
+                      }}
+                      duplicateFile={async (assetId: string) => {
+                        const { asset_id } = await activityOperations.duplicateCommentAsset(assetId);
+                        setUploadedAssetIds((prev) => [...prev, asset_id]);
+                        return asset_id;
+                      }}
+                      variant="none"
+                      parentClassName="w-full rounded-none border-0 p-0"
+                      displayConfig={{
+                        fontSize: "small-font",
+                      }}
+                    />
+                  </div>
                 }
               />
             )}

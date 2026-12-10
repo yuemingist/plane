@@ -47,6 +47,13 @@ type ChartViewRootProps = {
   isEpic?: boolean;
 };
 
+const updateCurrentLeftScrollPosition = (width: number) => {
+  const scrollContainer = document.querySelector("#gantt-container") as HTMLDivElement;
+  if (!scrollContainer) return;
+
+  scrollContainer.scrollLeft = width + scrollContainer?.scrollLeft;
+};
+
 const timelineViewHelpers = {
   week: weekView,
   month: monthView,
@@ -148,11 +155,11 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
     setFullScreenMode((prevData) => !prevData);
   };
 
-  // handling the scroll positioning from left and right
+  // handling the scroll positioning from left and right and re-generating when startOfWeek changes
   useEffect(() => {
     handleToday();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [startOfWeek]);
 
   useLayoutEffect(() => {
     const scrollLeft = scrollLeftBeforeFullScreenToggle.current;
@@ -169,13 +176,6 @@ export const ChartViewRoot = observer(function ChartViewRoot(props: ChartViewRoo
     const scrollContainer = document.querySelector("#gantt-container") as HTMLDivElement;
     if (!scrollContainer) return;
     setItemsContainerWidth(width + scrollContainer?.scrollLeft);
-  };
-
-  const updateCurrentLeftScrollPosition = (width: number) => {
-    const scrollContainer = document.querySelector("#gantt-container") as HTMLDivElement;
-    if (!scrollContainer) return;
-
-    scrollContainer.scrollLeft = width + scrollContainer?.scrollLeft;
   };
 
   const handleScrollToCurrentSelectedDate = (currentState: ChartDataType, date: Date) => {

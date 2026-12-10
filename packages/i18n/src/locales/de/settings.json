@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "Einstellungen",
-      "description": "Passen Sie Ihre App-Erfahrung an Ihre Arbeitsweise an"
+      "description": "Passen Sie Ihre App-Erfahrung an Ihre Arbeitsweise an",
+      "smooth_cursor": {
+        "updated": "Einstellung für sanften Cursor aktualisiert",
+        "update_failed": "Einstellung für sanften Cursor konnte nicht aktualisiert werden"
+      },
+      "submit_on_enter": {
+        "title": "Kommentare mit Enter senden",
+        "description": "Mit Enter senden und mit Shift + Enter eine neue Zeile einfügen. Wenn deaktiviert, mit {shortcut} senden.",
+        "updated": "Tastenkürzel zum Senden von Kommentaren aktualisiert",
+        "update_failed": "Tastenkürzel zum Senden von Kommentaren konnte nicht aktualisiert werden"
+      },
+      "calendar_show_weekends": {
+        "title": "Wochenenden im Kalender",
+        "description": "Legt fest, ob Wochenenden in Kalenderansichten von Arbeitselementen angezeigt werden.",
+        "options": {
+          "follow_view": "Ansicht folgen",
+          "always_show": "Immer anzeigen",
+          "always_hide": "Immer ausblenden"
+        },
+        "updated": "Wochenend-Einstellung für Kalender aktualisiert",
+        "update_failed": "Wochenend-Einstellung für Kalender konnte nicht aktualisiert werden"
+      },
+      "start_of_week": {
+        "title": "Erster Tag der Woche",
+        "description": "Dies ändert die Darstellung aller Kalender in Ihrer App.",
+        "updated": "Erster Tag der Woche erfolgreich aktualisiert",
+        "update_failed": "Bitte versuchen Sie es später erneut."
+      }
     },
     "notifications": {
       "heading": "E-Mail-Benachrichtigungen",

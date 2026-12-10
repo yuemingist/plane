@@ -41,7 +41,34 @@
     },
     "preferences": {
       "heading": "偏好设置",
-      "description": "按照您的工作方式自定义您的应用体验"
+      "description": "按照您的工作方式自定义您的应用体验",
+      "smooth_cursor": {
+        "updated": "平滑光标偏好已更新",
+        "update_failed": "更新平滑光标偏好失败"
+      },
+      "submit_on_enter": {
+        "title": "按 Enter 提交评论",
+        "description": "开启后按 Enter 提交评论，Shift + Enter 换行；关闭时使用 {shortcut} 提交。",
+        "updated": "评论提交快捷键已更新",
+        "update_failed": "更新评论提交快捷键失败"
+      },
+      "calendar_show_weekends": {
+        "title": "日历周末显示",
+        "description": "控制工作项日历视图中周末列的显示方式。",
+        "options": {
+          "follow_view": "跟随视图",
+          "always_show": "始终显示",
+          "always_hide": "始终隐藏"
+        },
+        "updated": "日历周末显示偏好已更新",
+        "update_failed": "更新日历周末显示偏好失败"
+      },
+      "start_of_week": {
+        "title": "每周起始日",
+        "description": "这将更改应用中所有日历的显示方式。",
+        "updated": "每周起始日已更新",
+        "update_failed": "请稍后重试。"
+      }
     },
     "notifications": {
       "heading": "邮件通知",
