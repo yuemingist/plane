@@ -1320,8 +1320,8 @@ describe("Step05 N02 Workspace Notifications", () => {
       .catch((err) => err);
 
     await waitFor(() => expect(activeStore.loader).toBe(ENotificationLoader.MUTATION_LOADER));
-    // While CURRENT refresh is in-flight, Load More button is disabled so no dead click occurs
-    expect((screen.getByRole("button", { name: "load_more" }) as HTMLButtonElement).disabled).toBe(true);
+    // While CURRENT refresh is in-flight (paginationOwner cleared), Load More button is hidden so no dead click occurs
+    expect(screen.queryByRole("button", { name: "load_more" })).toBeNull();
 
     // Simulate 503 failure
     const err503 = Object.assign(new Error("Service Unavailable"), { response: { status: 503 } });
@@ -1350,5 +1350,157 @@ describe("Step05 N02 Workspace Notifications", () => {
     await waitFor(() => expect(nextRequestCount).toBe(1));
     await waitFor(() => expect(activeStore.loader).toBeUndefined());
     expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["page-1-existing", "page-2-recovered"]);
+  });
+
+  it("reconciles paginationOwner when CURRENT returns undefined so Load More remains live or hides without dead state", async () => {
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    let phase: "init" | "current-empty" | "next-recover" = "init";
+    let nextRequestCount = 0;
+
+    mocks.fetchNotifications.mockImplementation((_slug: string, params) => {
+      if (params.cursor === "20:0:0") {
+        nextRequestCount += 1;
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("page-2-after-empty", { workspace: "id-ws-alpha" })]),
+          next_cursor: undefined,
+          next_page_results: false,
+        });
+      }
+      if (phase === "init") {
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("page-1-existing", { workspace: "id-ws-alpha" })]),
+          next_cursor: "20:0:0",
+          next_page_results: true,
+        });
+      }
+      // Empty API payload mapped to undefined (as in workspace-notification.service.ts: return data || undefined)
+      return Promise.resolve(undefined);
+    });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    render(<NotificationCardListRoot workspaceSlug="ws-alpha" workspaceId="id-ws-alpha" />);
+    expect(await screen.findByRole("button", { name: "load_more" })).toBeTruthy();
+
+    // CURRENT returns undefined in the same active scope/generation
+    phase = "current-empty";
+    const emptyRes = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.MUTATION_LOADER,
+      "current" as never
+    );
+    expect(emptyRes).toBeUndefined();
+    expect(activeStore.loader).toBeUndefined();
+    expect(activeStore.paginationOwner).toBeDefined();
+    expect(activeStore.paginationOwner?.listSessionId).toBe(activeStore.activeListSessionId);
+
+    // Clicking Load More genuinely sends NEXT request (no dead button)
+    phase = "next-recover";
+    const loadMoreBtn = screen.getByRole("button", { name: "load_more" });
+    fireEvent.click(loadMoreBtn);
+    await waitFor(() => expect(nextRequestCount).toBe(1));
+    await waitFor(() => expect(activeStore.loader).toBeUndefined());
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["page-1-existing", "page-2-after-empty"]);
+    // Without next_page_results / paginationOwner, no Load More button renders
+    expect(screen.queryByRole("button", { name: "load_more" })).toBeNull();
+  });
+
+  it("reconciles paginationOwner on un-superseded external cancel during CURRENT and hides button if owner is absent", async () => {
+    mocks.fetchDefaultView.mockResolvedValue({
+      default_tab: "all",
+      default_order_by: "-created_at",
+      default_filters: {
+        type: { assigned: false, created: false, subscribed: false },
+        entity: ENotificationEntityFilter.ALL,
+        snoozed: false,
+        archived: false,
+        read: false,
+      },
+      is_default: true,
+    });
+
+    let phase: "init" | "current-external-abort" | "next-recover" | "init-empty" = "init";
+    let nextRequestCount = 0;
+
+    mocks.fetchNotifications.mockImplementation((_slug: string, params) => {
+      if (params.cursor === "20:0:0") {
+        nextRequestCount += 1;
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("page-2-after-abort", { workspace: "id-ws-alpha" })]),
+          next_cursor: undefined,
+          next_page_results: false,
+        });
+      }
+      if (phase === "init") {
+        return Promise.resolve({
+          ...makePaginatedResponse([makeNotification("page-1-existing", { workspace: "id-ws-alpha" })]),
+          next_cursor: "20:0:0",
+          next_page_results: true,
+        });
+      }
+      if (phase === "current-external-abort") {
+        // External abort in same un-superseded generation (inboxSessionSeq & requestSeq unchanged)
+        const abortErr = Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+        return Promise.reject(abortErr);
+      }
+      return Promise.resolve(undefined);
+    });
+
+    await activeStore.initializeWorkspaceInbox("ws-alpha");
+    render(<NotificationCardListRoot workspaceSlug="ws-alpha" workspaceId="id-ws-alpha" />);
+    expect(await screen.findByRole("button", { name: "load_more" })).toBeTruthy();
+
+    // CURRENT experiences external AbortError while scope and session remain active
+    phase = "current-external-abort";
+    const abortedRes = await activeStore.getNotifications(
+      "ws-alpha",
+      ENotificationLoader.MUTATION_LOADER,
+      "current" as never
+    );
+    expect(abortedRes).toBeUndefined();
+    expect(activeStore.loader).toBeUndefined();
+    expect(activeStore.paginationOwner).toBeDefined();
+    expect(activeStore.paginationOwner?.listSessionId).toBe(activeStore.activeListSessionId);
+
+    // Load More recovers cleanly and issues a real NEXT request
+    phase = "next-recover";
+    fireEvent.click(screen.getByRole("button", { name: "load_more" }));
+    await waitFor(() => expect(nextRequestCount).toBe(1));
+    await waitFor(() => expect(activeStore.loader).toBeUndefined());
+    expect(activeStore.notificationIdsByWorkspaceId("id-ws-alpha")).toEqual(["page-1-existing", "page-2-after-abort"]);
+
+    // Structural UI check: even if paginationInfo is present manually without paginationOwner, Load More is hidden
+    act(() => {
+      activeStore.paginationInfo = {
+        next_cursor: "20:0:0",
+        next_page_results: true,
+        prev_cursor: "",
+        prev_page_results: false,
+        total_pages: 2,
+        total_results: 2,
+        count: 2,
+        extra_stats: null,
+      } as never;
+      activeStore.paginationOwner = undefined;
+    });
+    expect(screen.queryByRole("button", { name: "load_more" })).toBeNull();
+
+    // INIT returning undefined clears both paginationInfo and paginationOwner atomically
+    phase = "init-empty";
+    await activeStore.getNotifications("ws-alpha", ENotificationLoader.INIT_LOADER, "init" as never);
+    expect(activeStore.paginationInfo).toBeUndefined();
+    expect(activeStore.paginationOwner).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "load_more" })).toBeNull();
   });
 });

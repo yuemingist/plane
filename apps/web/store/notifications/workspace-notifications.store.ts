@@ -43,6 +43,14 @@ import {
 type TNotificationLoader = ENotificationLoader | undefined;
 type TNotificationQueryParamType = ENotificationQueryParamType;
 
+export type TNotificationPaginationOwner = {
+  workspaceSlug: string;
+  initSeq: number;
+  listSessionId: number;
+  filterKey: string;
+  nextCursor: string | undefined;
+};
+
 export interface IWorkspaceNotificationStore {
   // observables
   loader: TNotificationLoader;
@@ -52,6 +60,7 @@ export interface IWorkspaceNotificationStore {
   currentNotificationTab: TNotificationTab;
   currentSelectedNotificationId: string | undefined;
   paginationInfo: Omit<TNotificationPaginatedInfo, "results"> | undefined;
+  paginationOwner: TNotificationPaginationOwner | undefined;
   filters: TNotificationFilter;
   orderBy: TNotificationInboxOrderBy;
   searchQuery: string;
@@ -128,15 +137,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
   private latestRequestSeq = 0;
   private latestPreferenceSeq = 0;
   private inFlightListQueryType: TNotificationQueryParamType | undefined = undefined;
-  private paginationOwner:
-    | {
-        workspaceSlug: string;
-        initSeq: number;
-        listSessionId: number;
-        filterKey: string;
-        nextCursor: string | undefined;
-      }
-    | undefined = undefined;
+  paginationOwner: TNotificationPaginationOwner | undefined = undefined;
 
   constructor(protected store: CoreRootStore) {
     makeObservable(this, {
@@ -148,6 +149,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
       currentNotificationTab: observable.ref,
       currentSelectedNotificationId: observable,
       paginationInfo: observable,
+      paginationOwner: observable.ref,
       filters: observable,
       orderBy: observable.ref,
       searchQuery: observable.ref,
@@ -603,7 +605,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
 
     const currentFilterKey = this.getCurrentFilterKey(workspaceSlug);
     const expectedInitSeq = this.inboxSessionSeq;
-    let previousPaginationOwner: typeof this.paginationOwner = undefined;
+    let previousPaginationOwner: TNotificationPaginationOwner | undefined = undefined;
     if (queryParamType === ENotificationQueryParamType.NEXT) {
       // Never allow NEXT pagination to abort or supersede an active first-page (INIT/CURRENT) refresh
       if (
@@ -634,7 +636,7 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
         return undefined;
       }
     } else {
-      // Preserve a valid CURRENT pagination owner snapshot so non-abort refresh failures (e.g. 503) can restore it atomically
+      // Preserve a valid CURRENT pagination owner snapshot so no-result/error/abort exits can restore it atomically
       if (
         queryParamType === ENotificationQueryParamType.CURRENT &&
         this.paginationOwner &&
@@ -669,13 +671,35 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
     const requestListSessionId = this.activeListSessionId;
     const expectedFilterKey = currentFilterKey;
 
-    const isRequestStillCurrent = (): boolean =>
+    const isScopeAndGenerationCurrent = (): boolean =>
       requestSeq === this.latestRequestSeq &&
       expectedInitSeq === this.inboxSessionSeq &&
       requestListSessionId === this.activeListSessionId &&
-      !controller.signal.aborted &&
       this.activeWorkspaceSlug === expectedWorkspaceSlug &&
       this.getCurrentFilterKey(expectedWorkspaceSlug) === expectedFilterKey;
+
+    const isRequestStillCurrent = (): boolean => !controller.signal.aborted && isScopeAndGenerationCurrent();
+
+    const reconcileNoResponsePagination = (): void => {
+      if (queryParamType === ENotificationQueryParamType.NEXT || !isScopeAndGenerationCurrent()) {
+        return;
+      }
+      runInAction(() => {
+        if (
+          previousPaginationOwner &&
+          this.paginationInfo?.next_page_results &&
+          this.paginationInfo.next_cursor === previousPaginationOwner.nextCursor
+        ) {
+          this.paginationOwner = {
+            ...previousPaginationOwner,
+            listSessionId: requestListSessionId,
+          };
+        } else {
+          this.paginationInfo = undefined;
+          this.paginationOwner = undefined;
+        }
+      });
+    };
 
     this.inFlightListQueryType = queryParamType;
     this.loader = loader;
@@ -688,13 +712,17 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
 
       void unreadCount;
       if (!isRequestStillCurrent()) {
+        reconcileNoResponsePagination();
         return undefined;
       }
 
       if (notificationResponse) {
         const { results, ...paginationInfo } = notificationResponse;
         runInAction(() => {
-          if (!isRequestStillCurrent()) return;
+          if (!isRequestStillCurrent()) {
+            reconcileNoResponsePagination();
+            return;
+          }
           const nextResults = results || [];
           if (queryParamType !== ENotificationQueryParamType.NEXT) {
             this.notifications = {};
@@ -722,28 +750,14 @@ export class WorkspaceNotificationStore implements IWorkspaceNotificationStore {
             nextCursor: paginationInfo.next_cursor,
           };
         });
+      } else {
+        reconcileNoResponsePagination();
       }
       return notificationResponse;
     } catch (error) {
+      reconcileNoResponsePagination();
       if (isAbortError(error) || controller.signal.aborted) {
         return undefined;
-      }
-      if (queryParamType !== ENotificationQueryParamType.NEXT && isRequestStillCurrent()) {
-        runInAction(() => {
-          if (
-            previousPaginationOwner &&
-            this.paginationInfo?.next_page_results &&
-            this.paginationInfo.next_cursor === previousPaginationOwner.nextCursor
-          ) {
-            this.paginationOwner = {
-              ...previousPaginationOwner,
-              listSessionId: requestListSessionId,
-            };
-          } else {
-            this.paginationInfo = undefined;
-            this.paginationOwner = undefined;
-          }
-        });
       }
       console.error("WorkspaceNotificationStore -> getNotifications -> error", error);
       throw error;

@@ -23,8 +23,14 @@ type TNotificationCardListRoot = {
 export const NotificationCardListRoot = observer(function NotificationCardListRoot(props: TNotificationCardListRoot) {
   const { workspaceSlug, workspaceId } = props;
   // hooks
-  const { loader, paginationInfo, activeListSessionId, getNotifications, notificationIdsByWorkspaceId } =
-    useWorkspaceNotifications();
+  const {
+    loader,
+    paginationInfo,
+    paginationOwner,
+    activeListSessionId,
+    getNotifications,
+    notificationIdsByWorkspaceId,
+  } = useWorkspaceNotifications();
   const { data: userProfile } = useUserProfile();
   const notificationIds = notificationIdsByWorkspaceId(workspaceId);
   const { t } = useTranslation();
@@ -54,6 +60,14 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
   if (!workspaceSlug || !workspaceId || !notificationIds) return <></>;
   const nextCursor = paginationInfo?.next_cursor;
   const listSessionId = activeListSessionId;
+  const canLoadMoreNext = Boolean(
+    paginationInfo?.next_page_results &&
+    nextCursor &&
+    paginationOwner &&
+    paginationOwner.workspaceSlug === workspaceSlug &&
+    paginationOwner.nextCursor === nextCursor &&
+    paginationOwner.listSessionId === listSessionId
+  );
   return (
     <>
       {notificationIds.map((notificationId: string) => (
@@ -66,7 +80,7 @@ export const NotificationCardListRoot = observer(function NotificationCardListRo
       ))}
 
       {/* fetch next page notifications */}
-      {paginationInfo && paginationInfo?.next_page_results && paginationInfo?.next_cursor && (
+      {canLoadMoreNext && (
         <>
           {loader === ENotificationLoader.PAGINATION_LOADER ? (
             <div className="flex items-center justify-center py-4 text-body-xs-medium">
