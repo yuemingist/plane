@@ -484,7 +484,7 @@ class TestPageTemplates:
         assert seed_a.consumed_at is None
         assert seed_a.consumed_by is None
 
-        # Invalid commit_kind / missing seed_id rejected with 400
+        # Invalid commit_kind / missing seed_id / implicit seed_id without commit_kind='seed_init' rejected with 400
         with pytest.raises(DRFValidationError):
             InternalPageLiveEndpoint().commit(
                 node,
@@ -523,6 +523,42 @@ class TestPageTemplates:
             description_html="<h2>Init</h2><p>Seed paragraph</p>",
             expected_revision=0,
         )
+
+        # Sending seed_id WITHOUT explicit commit_kind='seed_init' (or with 'edit')
+        # must be rejected (no implicit promotion)
+        page_b_session = db.PageLiveSession.objects.create(
+            page=page_b,
+            actor=create_user,
+            session_id=editor_browser.session.session_key,
+            node=node,
+            project=project,
+            epoch=1,
+            mode="editor",
+            expires_at=timezone.now() + timedelta(minutes=2),
+            schema_version=2,
+        )
+        for bad_kind in (None, "edit"):
+            payload_implicit = {
+                "session_handle": str(page_b_session.pk),
+                "epoch": "1",
+                "base_revision": "0",
+                "update_id": str(uuid4()),
+                "seed_id": str(seed_b.pk),
+                "schema_version": 1,
+                "description_binary": base64.b64encode(uuid4().bytes).decode(),
+                "description_json": {"type": "doc", "content": [{"type": "paragraph"}]},
+                "description_html": "<p>Implicit promotion attempt</p>",
+                "title": "Proto B",
+            }
+            if bad_kind is not None:
+                payload_implicit["commit_kind"] = bad_kind
+            with pytest.raises(DRFValidationError):
+                InternalPageLiveEndpoint().commit(node, page_b.id, payload_implicit)
+        seed_b.refresh_from_db()
+        page_b.refresh_from_db()
+        assert seed_b.consumed_at is None
+        assert page_b.content_revision == 0
+        page_b_session.delete()
 
         # Viewer snapshot still never sees seed HTML or seed_id
         viewer_browser = APIClient()
@@ -1051,6 +1087,41 @@ class TestProjectTemplates:
                 "states_config": _valid_states(),
                 "is_issue_type_enabled": True,
                 "issue_types_config": [{"issue_type_id": [1], "is_default": "true"}],
+            },
+            {
+                "name": "Bad Starter Both Html And Non-String Description Dict",
+                "states_config": _valid_states(),
+                "starter_items_config": [
+                    {"name": "Item 1", "description_html": "<p>Valid HTML</p>", "description": {"bad": 1}}
+                ],
+            },
+            {
+                "name": "Bad Starter Both Html And List Description",
+                "states_config": _valid_states(),
+                "starter_items_config": [
+                    {"name": "Item 1", "description_html": "<p>Valid HTML</p>", "description": ["bad"]}
+                ],
+            },
+            {
+                "name": "Bad Starter Both Html And Int Description",
+                "states_config": _valid_states(),
+                "starter_items_config": [
+                    {"name": "Item 1", "description_html": "<p>Valid HTML</p>", "description": 123}
+                ],
+            },
+            {
+                "name": "Bad Starter Both Html And Bool Description",
+                "states_config": _valid_states(),
+                "starter_items_config": [
+                    {"name": "Item 1", "description_html": "<p>Valid HTML</p>", "description": False}
+                ],
+            },
+            {
+                "name": "Bad Starter Both Non-String Html And String Description",
+                "states_config": _valid_states(),
+                "starter_items_config": [
+                    {"name": "Item 1", "description_html": ["<p>bad</p>"], "description": "Valid description"}
+                ],
             },
         ]
         for payload in bad_nested_payloads:

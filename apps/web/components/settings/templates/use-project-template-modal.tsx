@@ -57,20 +57,24 @@ export function UseProjectTemplateModal({ isOpen, onClose, workspaceSlug, templa
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
   const idempotencyRef = useRef<TIdempotencySessionCache | null>(null);
+  const latestTemplateRef = useRef<IProjectTemplate | null>(template);
+  latestTemplateRef.current = template;
+  const templateId = template?.id ?? null;
 
   useEffect(() => {
     idempotencyRef.current = null;
-    if (!isOpen || !template) return;
-    const defaultName = template.default_project_name || template.name;
+    const currentTemplate = latestTemplateRef.current;
+    if (!isOpen || !currentTemplate) return;
+    const defaultName = currentTemplate.default_project_name || currentTemplate.name;
     setName(defaultName);
     setIdentifier(projectIdentifierSanitizer(defaultName).substring(0, 12));
-    setDescription(template.default_project_description ?? "");
-    setNetwork(template.network ?? 2);
+    setDescription(currentTemplate.default_project_description ?? "");
+    setNetwork(currentTemplate.network ?? 2);
     setAutoSyncIdentifier(true);
     setNameError(null);
     setIdentifierError(null);
     setSubmitError(null);
-  }, [isOpen, template, workspaceSlug]);
+  }, [isOpen, templateId, workspaceSlug]);
 
   const handleModalClose = () => {
     idempotencyRef.current = null;

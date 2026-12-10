@@ -12,6 +12,7 @@ import { setToast } from "@plane/blocks/toast";
 import type { IPageTemplate, IProjectTemplate, TProject } from "@plane/types";
 import { CreatePageFromTemplateModal } from "@/components/pages/modals/create-page-from-template-modal";
 import { CreateProjectForm } from "@/components/projects/create/root";
+import { uploadCoverImage } from "@/helpers/cover-image.helper";
 import { pageTemplateService } from "@/services/template/page-template.service";
 import { projectTemplateService } from "@/services/template/project-template.service";
 import { ProjectTemplatesSettings } from "./project-templates-settings";
@@ -95,8 +96,8 @@ vi.mock("@/hooks/use-platform-os", () => ({
 
 vi.mock("@/helpers/cover-image.helper", () => ({
   getRandomCoverImage: () => "https://cdn.example.com/default-cover.jpg",
-  getCoverImageType: () => "external",
-  uploadCoverImage: vi.fn(async () => "https://cdn.example.com/cover.jpg"),
+  getCoverImageType: (url?: string) => (url?.startsWith("/static/") ? "local_static" : "external"),
+  uploadCoverImage: vi.fn(async () => "https://cdn.example.com/uploaded-cover.jpg"),
 }));
 
 vi.mock("@/components/editor/rich-text", () => ({
@@ -412,19 +413,28 @@ describe("Step05 W06 Templates UI", () => {
     const keyAfterFirstAttempt = mocks.createProjectFromTemplate.mock.calls[0]?.[3] as string;
     expect(keyAfterFirstAttempt).toBeTruthy();
 
-    // Retry 2 without changing form parameters (even after re-render) -> MUST reuse exact same Idempotency-Key
-    rerender(<UseProjectTemplateModal isOpen onClose={onCloseSpy} workspaceSlug="ws-1" template={sampleProjectTpl} />);
-    fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
+    // Retry 2 without changing form parameters (even after parent rerenders with equal-value new template object) -> MUST reuse exact same Idempotency-Key & preserve edits
+    fireEvent.change(screen.getByLabelText(/project_id/i), { target: { value: "SPT8" } });
+    fireEvent.click(submitBtn);
     await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(2));
-    const keyOnRetry = mocks.createProjectFromTemplate.mock.calls[1]?.[3] as string;
-    expect(keyOnRetry).toBe(keyAfterFirstAttempt);
+    const keyAfterEdit1 = mocks.createProjectFromTemplate.mock.calls[1]?.[3] as string;
+    expect(keyAfterEdit1).not.toBe(keyAfterFirstAttempt);
+
+    rerender(
+      <UseProjectTemplateModal isOpen onClose={onCloseSpy} workspaceSlug="ws-1" template={{ ...sampleProjectTpl }} />
+    );
+    expect((screen.getByLabelText(/project_id/i) as HTMLInputElement).value).toBe("SPT8");
+    fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(3));
+    const keyOnRetryWithNewObjRef = mocks.createProjectFromTemplate.mock.calls[2]?.[3] as string;
+    expect(keyOnRetryWithNewObjRef).toBe(keyAfterEdit1);
 
     // Edit identifier after 409 error -> MUST generate a new Idempotency-Key
     fireEvent.change(screen.getByLabelText(/project_id/i), { target: { value: "SPT9" } });
     fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
-    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(3));
-    const keyAfterEdit = mocks.createProjectFromTemplate.mock.calls[2]?.[3] as string;
-    expect(keyAfterEdit).not.toBe(keyAfterFirstAttempt);
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(4));
+    const keyAfterEdit = mocks.createProjectFromTemplate.mock.calls[3]?.[3] as string;
+    expect(keyAfterEdit).not.toBe(keyOnRetryWithNewObjRef);
 
     // Close and reopen modal with the same template -> MUST generate a fresh Idempotency-Key
     rerender(
@@ -433,8 +443,8 @@ describe("Step05 W06 Templates UI", () => {
     rerender(<UseProjectTemplateModal isOpen onClose={onCloseSpy} workspaceSlug="ws-1" template={sampleProjectTpl} />);
     fireEvent.change(screen.getByLabelText(/project_id/i), { target: { value: "SPT9" } });
     fireEvent.click(screen.getByRole("button", { name: "templates.settings.use_template.button.default" }));
-    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(4));
-    const keyAfterReopen = mocks.createProjectFromTemplate.mock.calls[3]?.[3] as string;
+    await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(5));
+    const keyAfterReopen = mocks.createProjectFromTemplate.mock.calls[4]?.[3] as string;
     expect(keyAfterReopen).not.toBe(keyAfterEdit);
   });
 
@@ -484,5 +494,63 @@ describe("Step05 W06 Templates UI", () => {
     await waitFor(() => expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(3));
     const editedKey = mocks.createProjectFromTemplate.mock.calls[2]?.[3] as string;
     expect(editedKey).not.toBe(firstKey);
+  });
+
+  it("retains Idempotency-Key and uploadedCover cache across cover post-processing failure retry in CreateProjectForm", async () => {
+    const coverTpl: IProjectTemplate = {
+      ...sampleProjectTpl,
+      id: "projtpl-cover",
+      name: "Cover Sprint",
+      default_project_name: "Cover Sprint",
+      cover_image: "/static/preset-cover.png",
+    };
+    vi.spyOn(projectTemplateService, "list").mockResolvedValue([coverTpl]);
+    mocks.createProjectFromTemplate.mockResolvedValue({
+      id: "proj-cover-1",
+      name: "Cover Sprint",
+      identifier: "COVSPR",
+    } as unknown as TProject);
+
+    const updateCoverSpy = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Cover post-processing failed"))
+      .mockResolvedValueOnce(undefined);
+    mocks.updateProject.mockResolvedValue(undefined);
+    const onCloseSpy = vi.fn();
+
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <CreateProjectForm
+          workspaceSlug="ws-1"
+          onClose={onCloseSpy}
+          handleNextStep={vi.fn()}
+          updateCoverImageStatus={updateCoverSpy}
+        />
+      </SWRConfig>
+    );
+
+    const select = (await screen.findByLabelText(
+      "templates.settings.use_project_template.select_template"
+    )) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "projtpl-cover" } });
+    await screen.findByText(/templates\.settings\.use_project_template\.summary/);
+
+    // Attempt 1: createProjectFromTemplate succeeds, updateCoverImageStatus fails -> keeps key and upload cache
+    fireEvent.click(screen.getByRole("button", { name: "create_project" }));
+    await waitFor(() => expect(updateCoverSpy).toHaveBeenCalledTimes(1));
+    expect(onCloseSpy).not.toHaveBeenCalled();
+    expect(vi.mocked(uploadCoverImage)).toHaveBeenCalledTimes(1);
+    const firstKey = mocks.createProjectFromTemplate.mock.calls[0]?.[3] as string;
+
+    // Retry 2: reuses uploadedCoverRef (no duplicate upload) AND exact same Idempotency-Key, then succeeds cleanly
+    fireEvent.click(screen.getByRole("button", { name: "create_project" }));
+    await waitFor(() => {
+      expect(mocks.createProjectFromTemplate).toHaveBeenCalledTimes(2);
+      expect(updateCoverSpy).toHaveBeenCalledTimes(2);
+      expect(onCloseSpy).toHaveBeenCalledTimes(1);
+    });
+    const retryKey = mocks.createProjectFromTemplate.mock.calls[1]?.[3] as string;
+    expect(retryKey).toBe(firstKey);
+    expect(vi.mocked(uploadCoverImage)).toHaveBeenCalledTimes(1);
   });
 });

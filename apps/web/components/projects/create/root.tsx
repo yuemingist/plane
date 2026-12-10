@@ -69,6 +69,7 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
   const formId = useId();
   const idempotencyRef = useRef<TIdempotencySessionCache | null>(null);
   const uploadedCoverRef = useRef<{ source: string; url: string } | null>(null);
+  const appliedInitialTemplateIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     idempotencyRef.current = null;
@@ -93,10 +94,17 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
   );
 
   useEffect(() => {
-    if (templateId && projectTemplates?.length) {
+    if (!templateId) {
+      appliedInitialTemplateIdRef.current = null;
+      return;
+    }
+    if (projectTemplates?.length && appliedInitialTemplateIdRef.current !== templateId) {
       setSelectedTemplateId(templateId);
       const matched = projectTemplates.find((tpl) => tpl.id === templateId) ?? null;
-      if (matched) applyTemplateDefaults(matched);
+      if (matched) {
+        appliedInitialTemplateIdRef.current = templateId;
+        applyTemplateDefaults(matched);
+      }
     }
   }, [applyTemplateDefaults, templateId, projectTemplates]);
   const handleAddToFavorites = (projectId: string) => {
@@ -180,8 +188,6 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
         idempotencyKey
       )
         .then(async (res) => {
-          idempotencyRef.current = null;
-          uploadedCoverRef.current = null;
           if (uploadedAssetUrl) {
             await updateCoverImageStatus(res.id, uploadedAssetUrl);
             await updateProject(workspaceSlug.toString(), res.id, { cover_image_url: uploadedAssetUrl });
@@ -189,6 +195,8 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
             await updateCoverImageStatus(res.id, coverImage);
             await updateProject(workspaceSlug.toString(), res.id, { cover_image_url: coverImage });
           }
+          idempotencyRef.current = null;
+          uploadedCoverRef.current = null;
           setToast({
             type: "success",
             title: t("success"),
@@ -232,6 +240,7 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
           await updateCoverImageStatus(res.id, coverImage);
           await updateProject(workspaceSlug.toString(), res.id, { cover_image_url: coverImage });
         }
+        uploadedCoverRef.current = null;
         setToast({
           type: "success",
           title: t("success"),
@@ -298,6 +307,7 @@ export const CreateProjectForm = observer(function CreateProjectForm(props: TCre
   const handleClose = () => {
     idempotencyRef.current = null;
     uploadedCoverRef.current = null;
+    appliedInitialTemplateIdRef.current = null;
     onClose();
     setShouldAutoSyncIdentifier(true);
     setSelectedTemplateId(templateId ?? "");

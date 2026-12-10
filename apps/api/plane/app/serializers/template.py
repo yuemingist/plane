@@ -509,21 +509,21 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
 
             description_html = item.get("description_html")
             description = item.get("description")
+            if description_html is not None and not isinstance(description_html, str):
+                raise serializers.ValidationError(
+                    {"starter_items_config": "Starter item description_html must be a string."}
+                )
+            if description is not None and not isinstance(description, str):
+                raise serializers.ValidationError(
+                    {"starter_items_config": "Starter item description must be a string."}
+                )
             if description_html is not None:
-                if not isinstance(description_html, str):
-                    raise serializers.ValidationError(
-                        {"starter_items_config": "Starter item description_html must be a string."}
-                    )
                 clean_html = (
                     sanitize_template_html(description_html, allow_empty=True)
                     if description_html.strip()
                     else ""
                 )
             elif description is not None:
-                if not isinstance(description, str):
-                    raise serializers.ValidationError(
-                        {"starter_items_config": "Starter item description must be a string."}
-                    )
                 trimmed_desc = description.strip()[:5000]
                 clean_html = (
                     "".join(f"<p>{escape(line)}</p>" for line in trimmed_desc.splitlines())
@@ -542,7 +542,7 @@ class ProjectTemplateSerializer(serializers.ModelSerializer):
             if canonical_state_name:
                 starter_entry["state_name"] = canonical_state_name
             if description is not None:
-                starter_entry["description"] = (description or "").strip()[:5000]
+                starter_entry["description"] = description.strip()[:5000]
             if clean_html:
                 starter_entry["description_html"] = clean_html
             normalized_starters.append(starter_entry)

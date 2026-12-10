@@ -553,10 +553,10 @@ class InternalPageLiveEndpoint(APIView):
         if raw_commit_kind is not None and raw_commit_kind not in ("edit", "seed_init"):
             raise serializers.ValidationError({"code": "invalid_commit_kind"})
         parsed_seed_id = uid(raw_seed_id) if raw_seed_id is not None else None
-        commit_kind = raw_commit_kind or ("seed_init" if parsed_seed_id is not None else "edit")
+        commit_kind = raw_commit_kind or "edit"
         if commit_kind == "seed_init" and parsed_seed_id is None:
             raise serializers.ValidationError({"code": "invalid_seed_commit"})
-        if commit_kind == "edit" and parsed_seed_id is not None:
+        if commit_kind != "seed_init" and parsed_seed_id is not None:
             raise serializers.ValidationError({"code": "invalid_seed_commit"})
 
         binary = data.get("description_binary")
