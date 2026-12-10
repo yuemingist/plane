@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { createHash, createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentRequest, DocumentResult } from "@/lib/page-protocol-document.worker";
@@ -454,6 +455,120 @@ describe("DocumentWorker & PageProtocol cold-start handling", () => {
       const payload = JSON.parse(String(registerCall?.[1]?.body)) as { protocol: number; schema_version: number };
       expect(payload).toMatchObject({ protocol: 2, schema_version: 1 });
       expect(protocol.isReady()).toBe(true);
+    } finally {
+      await protocol.stop();
+    }
+  });
+
+  it("verifies readiness & HMAC on initializeTemplateSeed and compiles canonical template document", async () => {
+    state.onPostMessage = (worker, { id, request }) => {
+      if (request.kind === "schema-probe") {
+        setTimeout(() => {
+          if (!worker.terminated) worker.emit("message", { id, result: okResult(2) });
+        }, 50);
+        return;
+      }
+      if (request.kind === "load") {
+        setTimeout(() => {
+          if (!worker.terminated)
+            worker.emit("message", {
+              id,
+              result: {
+                binary: "c2VlZC1iaW4=",
+                html: request.html ?? "<p></p>",
+                json: { type: "doc", content: [{ type: "paragraph" }] },
+                title: request.title,
+                schemaVersion: request.schemaVersion ?? 1,
+              },
+            });
+        }, 10);
+      }
+    };
+    state.fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/fences/check/")) {
+        return new Response(JSON.stringify({ fences: [], sessions: {}, pending: [] }), { status: 200 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const protocol = new PageProtocol();
+    const makeRes = () => {
+      const headers = new Map<string, string>();
+      const res = {
+        statusCode: 200,
+        body: undefined as unknown,
+        setHeader: vi.fn((k: string, v: string) => headers.set(k, v)),
+        sendStatus: vi.fn((code: number) => {
+          res.statusCode = code;
+        }),
+        status: vi.fn((code: number) => {
+          res.statusCode = code;
+          return res;
+        }),
+        json: vi.fn((data: unknown) => {
+          res.body = data;
+          return res;
+        }),
+      };
+      return res;
+    };
+    let nonceCounter = 0;
+    const makeSignedReq = (payloadObj: object) => {
+      const body = Buffer.from(JSON.stringify(payloadObj), "utf8");
+      const ts = String(Math.floor(Date.now() / 1000));
+      nonceCounter += 1;
+      const nonce = String(nonceCounter).padStart(32, "0");
+      const path = "/internal/page-template-seed/";
+      const checksum = createHash("sha256").update(body).digest("hex");
+      const sig = createHmac("sha256", state.env.PAGE_LIVE_INTERNAL_SECRET)
+        .update(["POST", path, ts, nonce, checksum].join("\n"))
+        .digest("hex");
+      return {
+        path,
+        body,
+        headers: { authorization: `PageLive ${ts}:${nonce}:${sig}` },
+      };
+    };
+
+    try {
+      // Before start()/ready -> 503
+      const unreadyRes = makeRes();
+      await protocol.initializeTemplateSeed(
+        makeSignedReq({
+          page_id: "11111111-1111-1111-1111-111111111111",
+          title: "Runbook",
+          description_html: "<p>Restart steps</p>",
+          schema_version: 1,
+        }) as never,
+        unreadyRes as never
+      );
+      expect(unreadyRes.statusCode).toBe(503);
+
+      const starting = protocol.start();
+      await vi.advanceTimersByTimeAsync(50);
+      await starting;
+      expect(protocol.isReady()).toBe(true);
+
+      const okRes = makeRes();
+      const promise = protocol.initializeTemplateSeed(
+        makeSignedReq({
+          page_id: "11111111-1111-1111-1111-111111111111",
+          title: "Runbook",
+          description_html: "<p>Restart steps</p>",
+          schema_version: 1,
+        }) as never,
+        okRes as never
+      );
+      await vi.advanceTimersByTimeAsync(20);
+      await promise;
+      expect(okRes.statusCode).toBe(200);
+      expect(okRes.body).toMatchObject({
+        schema_version: 1,
+        description_binary: "c2VlZC1iaW4=",
+        description_html: "<p>Restart steps</p>",
+        title: "Runbook",
+      });
     } finally {
       await protocol.stop();
     }

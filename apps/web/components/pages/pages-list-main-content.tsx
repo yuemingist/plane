@@ -16,6 +16,7 @@ import type { TPage, TPageNavigationTabs } from "@plane/types";
 import { EUserProjectRoles } from "@plane/types";
 // components
 import { PageLoader } from "@/components/pages/loaders/page-loader";
+import { CreatePageFromTemplateModal } from "@/components/pages/modals/create-page-from-template-modal";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
 // plane web hooks
@@ -39,6 +40,7 @@ export const PagesListMainContent = observer(function PagesListMainContent(props
   const { createPage } = usePageStore(EPageStoreType.PROJECT);
   // states
   const [isCreatingPage, setIsCreatingPage] = useState(false);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   // router
   const router = useRouter();
   const { workspaceSlug } = useParams();
@@ -62,6 +64,7 @@ export const PagesListMainContent = observer(function PagesListMainContent(props
       .then((res) => {
         const pageId = `/${workspaceSlug}/projects/${currentProjectDetails?.id}/pages/${res?.id}`;
         router.push(pageId);
+        return res;
       })
       .catch((err) => {
         setToast({
@@ -73,63 +76,75 @@ export const PagesListMainContent = observer(function PagesListMainContent(props
       .finally(() => setIsCreatingPage(false));
   };
 
+  const emptyStateActions = [
+    {
+      label: t("project_empty_state.pages.cta_primary"),
+      onClick: () => {
+        handleCreatePage();
+      },
+      variant: "primary" as const,
+      disabled: !canPerformEmptyStateActions || isCreatingPage,
+    },
+    {
+      label: t("templates.settings.use_page_template.create_from_template"),
+      onClick: () => {
+        setIsTemplateModalOpen(true);
+      },
+      variant: "secondary" as const,
+      disabled: !canPerformEmptyStateActions || isCreatingPage,
+    },
+  ];
+
+  const templateModal =
+    workspaceSlug && currentProjectDetails?.id ? (
+      <CreatePageFromTemplateModal
+        isOpen={isTemplateModalOpen}
+        onClose={() => setIsTemplateModalOpen(false)}
+        workspaceSlug={workspaceSlug.toString()}
+        projectId={currentProjectDetails.id}
+        defaultAccess={pageType === "private" ? EPageAccess.PRIVATE : EPageAccess.PUBLIC}
+      />
+    ) : null;
+
   if (loader === "init-loader") return <PageLoader />;
   // if no pages exist in the active page type
   if (!isAnyPageAvailable || pageIds?.length === 0) {
     if (!isAnyPageAvailable) {
       return (
-        <EmptyStateDetailed
-          assetKey="page"
-          title={t("project_empty_state.pages.title")}
-          description={t("project_empty_state.pages.description")}
-          actions={[
-            {
-              label: t("project_empty_state.pages.cta_primary"),
-              onClick: () => {
-                handleCreatePage();
-              },
-              variant: "primary",
-              disabled: !canPerformEmptyStateActions || isCreatingPage,
-            },
-          ]}
-        />
+        <>
+          <EmptyStateDetailed
+            assetKey="page"
+            title={t("project_empty_state.pages.title")}
+            description={t("project_empty_state.pages.description")}
+            actions={emptyStateActions}
+          />
+          {templateModal}
+        </>
       );
     }
     if (pageType === "public")
       return (
-        <EmptyStateDetailed
-          assetKey="page"
-          title={t("project_empty_state.pages.title")}
-          description={t("project_empty_state.pages.description")}
-          actions={[
-            {
-              label: t("project_empty_state.pages.cta_primary"),
-              onClick: () => {
-                handleCreatePage();
-              },
-              variant: "primary",
-              disabled: !canPerformEmptyStateActions || isCreatingPage,
-            },
-          ]}
-        />
+        <>
+          <EmptyStateDetailed
+            assetKey="page"
+            title={t("project_empty_state.pages.title")}
+            description={t("project_empty_state.pages.description")}
+            actions={emptyStateActions}
+          />
+          {templateModal}
+        </>
       );
     if (pageType === "private")
       return (
-        <EmptyStateDetailed
-          assetKey="page"
-          title={t("project_empty_state.pages.title")}
-          description={t("project_empty_state.pages.description")}
-          actions={[
-            {
-              label: t("project_empty_state.pages.cta_primary"),
-              onClick: () => {
-                handleCreatePage();
-              },
-              variant: "primary",
-              disabled: !canPerformEmptyStateActions || isCreatingPage,
-            },
-          ]}
-        />
+        <>
+          <EmptyStateDetailed
+            assetKey="page"
+            title={t("project_empty_state.pages.title")}
+            description={t("project_empty_state.pages.description")}
+            actions={emptyStateActions}
+          />
+          {templateModal}
+        </>
       );
     if (pageType === "archived")
       return (

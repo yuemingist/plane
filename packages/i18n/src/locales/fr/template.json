@@ -46,10 +46,12 @@
               "validation": {
                 "required": "Le nom du modèle est requis",
                 "maxLength": "Le nom du modèle doit comporter moins de 255 caractères"
-              }
+              },
+              "label": "Template name"
             },
             "description": {
-              "placeholder": "Décrivez quand et comment utiliser ce modèle."
+              "placeholder": "Décrivez quand et comment utiliser ce modèle.",
+              "label": "Description"
             }
           },
           "name": {
@@ -57,14 +59,58 @@
             "validation": {
               "required": "Le titre du projet est requis",
               "maxLength": "Le titre du projet doit comporter moins de 255 caractères"
-            }
+            },
+            "label": "Default project name"
           },
           "description": {
-            "placeholder": "Décrivez l'objectif et les buts de ce projet."
+            "placeholder": "Décrivez l'objectif et les buts de ce projet.",
+            "label": "Default project description"
           },
           "button": {
             "create": "Créer un modèle de projet",
             "update": "Mettre à jour le modèle de projet"
+          },
+          "network": {
+            "label": "Visibility",
+            "public": "Public",
+            "secret": "Private"
+          },
+          "features": {
+            "label": "Features",
+            "cycles": "Cycles",
+            "modules": "Modules",
+            "views": "Views",
+            "pages": "Pages",
+            "intake": "Intake",
+            "time_tracking": "Time tracking",
+            "milestones": "Milestones"
+          },
+          "states": {
+            "label": "States",
+            "add": "Add state",
+            "default_badge": "Default",
+            "set_default": "Set default",
+            "validation": {
+              "required": "At least one state and exactly one default state are required",
+              "duplicate": "State names must be unique"
+            }
+          },
+          "labels": {
+            "label": "Labels",
+            "add": "Add label",
+            "validation": {
+              "duplicate": "Label names must be unique"
+            }
+          },
+          "issue_types": {
+            "label": "Enable work item types",
+            "add": "Add work item type"
+          },
+          "starter_items": {
+            "label": "Starter work items",
+            "add": "Add starter work item",
+            "title_placeholder": "Work item title",
+            "description_placeholder": "Optional description"
           }
         },
         "work_item": {
@@ -102,21 +148,31 @@
               "validation": {
                 "required": "Le nom du modèle est requis",
                 "maxLength": "Le nom du modèle doit comporter moins de 255 caractères"
-              }
+              },
+              "label": "Template name"
             },
             "description": {
-              "placeholder": "Décrivez quand et comment utiliser ce modèle."
+              "placeholder": "Décrivez quand et comment utiliser ce modèle.",
+              "label": "Description"
             }
           },
           "name": {
             "placeholder": "Page sans titre",
             "validation": {
               "maxLength": "Le nom de la page doit comporter moins de 255 caractères"
-            }
+            },
+            "label": "Preset page title"
           },
           "button": {
             "create": "Créer un modèle de page",
             "update": "Mettre à jour le modèle de page"
+          },
+          "content": {
+            "label": "Page content",
+            "placeholder": "Write the page template content...",
+            "validation": {
+              "required": "Page content is required"
+            }
           }
         },
         "publish": {
@@ -222,6 +278,34 @@
             }
           }
         }
+      },
+      "edit_page_template": "Edit page template",
+      "edit_project_template": "Edit project template",
+      "preview": "Preview",
+      "states_count": "{count} states",
+      "labels_count": "{count} labels",
+      "starter_items_count": "{count} starter items",
+      "work_item_project_label": "Select project",
+      "no_accessible_projects": "No accessible projects available.",
+      "delete_confirmation": {
+        "safe_note": "Deleting this template will not affect pages or projects already created from it."
+      },
+      "use_page_template": {
+        "title": "Create page from template",
+        "create_from_template": "From template",
+        "select_project": "Target project",
+        "select_project_placeholder": "Select a project",
+        "page_title": "Page title",
+        "access_label": "Visibility",
+        "search_placeholder": "Search page templates...",
+        "project_section": "Project templates",
+        "workspace_section": "Workspace templates"
+      },
+      "use_project_template": {
+        "title": "Create project from template",
+        "select_template": "Start from template",
+        "no_template": "Start from scratch (no template)",
+        "summary": "Will initialize: {states} states, {labels} labels, {starterItems} starter work items, and {features} features"
       }
     },
     "empty_state": {

@@ -13,12 +13,14 @@ import { EPageAccess } from "@plane/constants";
 import { Button } from "@makeplane/propel/components/button";
 import { PagesOutline } from "@makeplane/propel/icons";
 import { setToast } from "@plane/blocks/toast";
+import { useTranslation } from "@plane/i18n";
 import type { TPage } from "@plane/types";
 // plane ui
 import { Breadcrumbs } from "@plane/blocks/breadcrumb";
 import { Header } from "@plane/blocks/layout";
 // helpers
 import { BreadcrumbLink } from "@/components/common/breadcrumb-link";
+import { CreatePageFromTemplateModal } from "@/components/pages/modals/create-page-from-template-modal";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
 // plane web imports
@@ -27,8 +29,10 @@ import { useProjectCrumbProps } from "@/components/breadcrumbs/use-project-crumb
 import { EPageStoreType, usePageStore } from "@/hooks/store";
 
 export const PagesListHeader = observer(function PagesListHeader() {
+  const { t } = useTranslation();
   // states
   const [isCreatingPage, setIsCreatingPage] = useState(false);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   // router
   const router = useRouter();
   const { workspaceSlug, projectId } = useParams();
@@ -86,15 +90,33 @@ export const PagesListHeader = observer(function PagesListHeader() {
       </Header.LeftItem>
       {canCurrentUserCreatePage && (
         <Header.RightItem>
-          <Button
-            variant="primary"
-            size="md"
-            stretch="auto"
-            label={isCreatingPage ? "Adding" : "Add page"}
-            onClick={handleCreatePage}
-            loading={isCreatingPage}
-          />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              stretch="auto"
+              label={t("templates.settings.use_page_template.create_from_template")}
+              onClick={() => setIsTemplateModalOpen(true)}
+            />
+            <Button
+              variant="primary"
+              size="md"
+              stretch="auto"
+              label={isCreatingPage ? "Adding" : "Add page"}
+              onClick={handleCreatePage}
+              loading={isCreatingPage}
+            />
+          </div>
         </Header.RightItem>
+      )}
+      {workspaceSlug && projectId && (
+        <CreatePageFromTemplateModal
+          isOpen={isTemplateModalOpen}
+          onClose={() => setIsTemplateModalOpen(false)}
+          workspaceSlug={workspaceSlug.toString()}
+          projectId={projectId.toString()}
+          defaultAccess={pageType === "private" ? EPageAccess.PRIVATE : EPageAccess.PUBLIC}
+        />
       )}
     </Header>
   );

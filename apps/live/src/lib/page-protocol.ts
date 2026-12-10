@@ -63,9 +63,18 @@ type Snapshot = {
   title: string;
   content_revision: string;
   schema_version?: 1 | 2;
+  seed_id?: string | null;
 };
 type Confirmation = { content_revision: string };
-type Canonical = { revision: string; binary: string; schemaVersion: 1 | 2 };
+type Canonical = {
+  revision: string;
+  binary: string;
+  schemaVersion: 1 | 2;
+  html: string;
+  json: object;
+  title: string;
+  seedId?: string;
+};
 type Socket = {
   ws: WebSocket;
   dead: boolean;
@@ -271,19 +280,19 @@ export class PageProtocol {
   private subscribing = false;
   private stopped = false;
 
-  async resolveSelection(req: Request, res: Response) {
+  private verifyInternalSignature(req: Request, res: Response): boolean {
     res.setHeader("Cache-Control", "no-store");
     const secret = env.PAGE_LIVE_INTERNAL_SECRET;
     const auth = /^PageLive (\d{10}):([a-f\d]{32}):([a-f\d]{64})$/u.exec(req.headers.authorization ?? "");
     if (!secret || !auth || !Buffer.isBuffer(req.body) || req.headers.cookie) {
       res.sendStatus(404);
-      return;
+      return false;
     }
     const [, timestamp, nonce, digest] = auth;
     const now = Math.floor(Date.now() / 1000);
     if (Math.abs(now - Number(timestamp)) > 15) {
       res.sendStatus(404);
-      return;
+      return false;
     }
     const checksum = createHash("sha256").update(req.body).digest("hex");
     const expected = createHmac("sha256", secret)
@@ -291,14 +300,74 @@ export class PageProtocol {
       .digest();
     if (!timingSafeEqual(Buffer.from(digest, "hex"), expected)) {
       res.sendStatus(404);
-      return;
+      return false;
     }
     for (const [key, expiry] of this.selectionNonces) if (expiry < now) this.selectionNonces.delete(key);
     if (this.selectionNonces.has(nonce) || this.selectionNonces.size >= 2000) {
       res.sendStatus(429);
-      return;
+      return false;
     }
     this.selectionNonces.set(nonce, now + 31);
+    return true;
+  }
+
+  async initializeTemplateSeed(req: Request, res: Response) {
+    if (!this.verifyInternalSignature(req, res)) return;
+    if (!this.ready || this.stopped || this.schemaVersion === undefined) {
+      res.status(503).json({ code: "page_access_unavailable" });
+      return;
+    }
+    try {
+      const payload = JSON.parse(req.body.toString("utf8")) as {
+        page_id?: unknown;
+        title?: unknown;
+        description_html?: unknown;
+        schema_version?: unknown;
+      };
+      const requestedSchemaVersion = payload.schema_version === undefined ? 1 : payload.schema_version;
+      if (
+        typeof payload.page_id !== "string" ||
+        !UUID.test(payload.page_id) ||
+        typeof payload.title !== "string" ||
+        payload.title.length > 1000 ||
+        typeof payload.description_html !== "string" ||
+        payload.description_html.length > 5 * 1024 * 1024 ||
+        (requestedSchemaVersion !== 1 && requestedSchemaVersion !== 2)
+      ) {
+        res.sendStatus(400);
+        return;
+      }
+      if (requestedSchemaVersion > this.schemaVersion) {
+        res.status(409).json({ code: "page_schema_live_upgrade_required" });
+        return;
+      }
+      const document = await this.documents.run({
+        kind: "load",
+        schemaVersion: requestedSchemaVersion,
+        seed: payload.page_id,
+        binary: null,
+        html: payload.description_html,
+        title: payload.title,
+      });
+      res.json({
+        boot_id: this.bootId,
+        schema_version: document.schemaVersion ?? requestedSchemaVersion,
+        description_binary: document.binary,
+        description_html: document.html,
+        description_json: document.json,
+        title: document.title,
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        res.status(error.status).json(error.code ? { code: error.code } : undefined);
+        return;
+      }
+      res.sendStatus(503);
+    }
+  }
+
+  async resolveSelection(req: Request, res: Response) {
+    if (!this.verifyInternalSignature(req, res)) return;
     try {
       const request = JSON.parse(req.body.toString("utf8")) as Extract<DocumentRequest, { kind: "selections" }>;
       if (
@@ -643,6 +712,10 @@ export class PageProtocol {
       socket.binary = snapshot.binary;
       socket.schemaVersion = snapshot.schemaVersion;
       socket.revision = snapshot.revision;
+      if (snapshot.seedId && session.mode === "editor") {
+        await this.commitSeedSnapshot(socket, session, snapshot);
+        if (!this.eligible(socket)) return;
+      }
       this.send(socket, new OutgoingMessage(room).writeAuthenticated(session.mode !== "editor").toUint8Array());
       void this.sendPresenceSnapshot(socket, room).catch(() => {});
       return;
@@ -702,7 +775,46 @@ export class PageProtocol {
       html: snapshot.description_html,
       title: snapshot.title,
     });
-    return { binary: document.binary, revision: snapshot.content_revision, schemaVersion };
+    return {
+      binary: document.binary,
+      html: document.html,
+      json: document.json,
+      title: document.title,
+      revision: snapshot.content_revision,
+      schemaVersion,
+      seedId: snapshot.seed_id ?? undefined,
+    };
+  }
+
+  private async commitSeedSnapshot(socket: Socket, session: Session, snapshot: Canonical): Promise<void> {
+    if (!snapshot.seedId || !socket.room || !this.eligible(socket)) return;
+    try {
+      const saved = await this.api<Confirmation>(`pages/${session.page_id}/commits`, {
+        session_handle: session.session_handle,
+        epoch: session.epoch,
+        base_revision: snapshot.revision,
+        update_id: randomUUID(),
+        schema_version: snapshot.schemaVersion,
+        commit_kind: "seed_init",
+        seed_id: snapshot.seedId,
+        description_binary: snapshot.binary,
+        description_html: snapshot.html,
+        description_json: snapshot.json,
+        title: snapshot.title,
+      });
+      if (!this.eligible(socket)) return;
+      socket.revision = saved.content_revision;
+      this.refreshRoom(socket.room, saved.content_revision);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === "page_revision_conflict" || error.code === "page_template_seed_already_consumed")
+      ) {
+        await this.refreshSocket(socket, undefined);
+        return;
+      }
+      throw error;
+    }
   }
 
   private async commit(socket: Socket, session: Session, update: Uint8Array) {
@@ -725,6 +837,7 @@ export class PageProtocol {
           epoch: session.epoch,
           base_revision: socket.revision,
           update_id,
+          commit_kind: "edit",
           schema_version: schemaVersion,
           description_binary: candidate.binary,
           description_html: candidate.html,

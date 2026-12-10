@@ -11,12 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import enCommon from "../../../../../packages/i18n/src/locales/en/common.json";
 import enProjectSettings from "../../../../../packages/i18n/src/locales/en/project-settings.json";
 import enSettings from "../../../../../packages/i18n/src/locales/en/settings.json";
+import enTemplate from "../../../../../packages/i18n/src/locales/en/template.json";
 import enWorkItemType from "../../../../../packages/i18n/src/locales/en/work-item-type.json";
 import enWorkflow from "../../../../../packages/i18n/src/locales/en/workflow.json";
 import enWorkspaceSettings from "../../../../../packages/i18n/src/locales/en/workspace-settings.json";
 import zhCommon from "../../../../../packages/i18n/src/locales/zh-CN/common.json";
 import zhProjectSettings from "../../../../../packages/i18n/src/locales/zh-CN/project-settings.json";
 import zhSettings from "../../../../../packages/i18n/src/locales/zh-CN/settings.json";
+import zhTemplate from "../../../../../packages/i18n/src/locales/zh-CN/template.json";
 import zhWorkItemType from "../../../../../packages/i18n/src/locales/zh-CN/work-item-type.json";
 import zhWorkflow from "../../../../../packages/i18n/src/locales/zh-CN/workflow.json";
 import zhWorkspaceSettings from "../../../../../packages/i18n/src/locales/zh-CN/workspace-settings.json";
@@ -37,8 +39,8 @@ let mockProjectRole: EUserProjectRoles | null = EUserProjectRoles.ADMIN;
 let mockDirectProjectRole: EUserProjectRoles | null = EUserProjectRoles.ADMIN;
 
 const localeDictionaries = {
-  en: [enCommon, enProjectSettings, enSettings, enWorkItemType, enWorkflow, enWorkspaceSettings],
-  "zh-CN": [zhCommon, zhProjectSettings, zhSettings, zhWorkItemType, zhWorkflow, zhWorkspaceSettings],
+  en: [enCommon, enProjectSettings, enSettings, enTemplate, enWorkItemType, enWorkflow, enWorkspaceSettings],
+  "zh-CN": [zhCommon, zhProjectSettings, zhSettings, zhTemplate, zhWorkItemType, zhWorkflow, zhWorkspaceSettings],
 } as const;
 
 function lookupTranslation(locale: "en" | "zh-CN", key: string): string {
@@ -275,12 +277,15 @@ describe("Project settings sidebar search", () => {
     fireEvent.change(zhInput, { target: { value: "收集" } });
     expect(screen.getByRole("link", { name: "接收" })).toBeTruthy();
 
-    // English alias in Chinese UI: sla -> SLA, templates -> 工作项模板
+    // English & legacy aliases in Chinese UI: sla -> SLA, templates / 工作项模板 -> 模板
     fireEvent.change(zhInput, { target: { value: "sla" } });
     expect(screen.getByRole("link", { name: "SLA" })).toBeTruthy();
 
     fireEvent.change(zhInput, { target: { value: "templates" } });
-    expect(screen.getByRole("link", { name: "工作项模板" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "模板" })).toBeTruthy();
+
+    fireEvent.change(zhInput, { target: { value: "工作项模板" } });
+    expect(screen.getByRole("link", { name: "模板" })).toBeTruthy();
     unmount();
 
     // English UI locale also works with both EN and ZH queries

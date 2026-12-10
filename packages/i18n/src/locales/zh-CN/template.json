@@ -46,10 +46,12 @@
               "validation": {
                 "required": "模板名称是必填项",
                 "maxLength": "模板名称应少于255个字符"
-              }
+              },
+              "label": "模板名称"
             },
             "description": {
-              "placeholder": "描述何时以及如何使用此模板。"
+              "placeholder": "描述何时以及如何使用此模板。",
+              "label": "模板描述"
             }
           },
           "name": {
@@ -57,14 +59,58 @@
             "validation": {
               "required": "项目标题是必填项",
               "maxLength": "项目标题应少于255个字符"
-            }
+            },
+            "label": "默认项目名称"
           },
           "description": {
-            "placeholder": "描述此项目的目的和目标。"
+            "placeholder": "描述此项目的目的和目标。",
+            "label": "默认项目描述"
           },
           "button": {
             "create": "创建项目模板",
             "update": "更新项目模板"
+          },
+          "network": {
+            "label": "可见性",
+            "public": "公开",
+            "secret": "私有"
+          },
+          "features": {
+            "label": "功能开关",
+            "cycles": "周期",
+            "modules": "模块",
+            "views": "视图",
+            "pages": "页面",
+            "intake": "收集",
+            "time_tracking": "时间跟踪",
+            "milestones": "里程碑"
+          },
+          "states": {
+            "label": "状态配置",
+            "add": "添加状态",
+            "default_badge": "默认",
+            "set_default": "设为默认",
+            "validation": {
+              "required": "至少需要 1 个状态且有且仅有 1 个默认状态",
+              "duplicate": "状态名称不能重复"
+            }
+          },
+          "labels": {
+            "label": "标签配置",
+            "add": "添加标签",
+            "validation": {
+              "duplicate": "标签名称不能重复"
+            }
+          },
+          "issue_types": {
+            "label": "启用工作项类型",
+            "add": "添加工作项类型"
+          },
+          "starter_items": {
+            "label": "启动工作项",
+            "add": "添加启动工作项",
+            "title_placeholder": "工作项标题",
+            "description_placeholder": "可选描述"
           }
         },
         "work_item": {
@@ -102,21 +148,31 @@
               "validation": {
                 "required": "模板名称是必填项",
                 "maxLength": "模板名称应少于255个字符"
-              }
+              },
+              "label": "模板名称"
             },
             "description": {
-              "placeholder": "描述何时以及如何使用此模板。"
+              "placeholder": "描述何时以及如何使用此模板。",
+              "label": "模板描述"
             }
           },
           "name": {
             "placeholder": "未命名页面",
             "validation": {
               "maxLength": "页面名称应少于255个字符"
-            }
+            },
+            "label": "预设页面标题"
           },
           "button": {
             "create": "创建页面模板",
             "update": "更新页面模板"
+          },
+          "content": {
+            "label": "页面内容",
+            "placeholder": "编写页面模板内容...",
+            "validation": {
+              "required": "页面内容为必填项"
+            }
           }
         },
         "publish": {
@@ -222,6 +278,34 @@
             }
           }
         }
+      },
+      "edit_page_template": "编辑页面模板",
+      "edit_project_template": "编辑项目模板",
+      "preview": "预览",
+      "states_count": "{count} 个状态",
+      "labels_count": "{count} 个标签",
+      "starter_items_count": "{count} 条启动工作项",
+      "work_item_project_label": "选择项目",
+      "no_accessible_projects": "暂无有权限的项目。",
+      "delete_confirmation": {
+        "safe_note": "删除模板不会影响已基于此模板创建的页面或项目。"
+      },
+      "use_page_template": {
+        "title": "从模板创建页面",
+        "create_from_template": "从模板创建",
+        "select_project": "目标项目",
+        "select_project_placeholder": "选择项目",
+        "page_title": "页面标题",
+        "access_label": "页面可见性",
+        "search_placeholder": "搜索页面模板...",
+        "project_section": "本项目模板",
+        "workspace_section": "工作区模板"
+      },
+      "use_project_template": {
+        "title": "从模板创建项目",
+        "select_template": "从模板创建",
+        "no_template": "从空白创建（不使用模板）",
+        "summary": "将自动初始化：{states} 个状态、{labels} 个标签、{starterItems} 条启动工作项及 {features} 项功能配置"
       }
     },
     "empty_state": {

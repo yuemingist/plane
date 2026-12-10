@@ -55,6 +55,7 @@ export * from "./sla";
 export * from "./workflow";
 export * from "./state";
 export * from "./stickies";
+export * from "./template";
 export * from "./timezone";
 export * from "./users";
 export * from "./utils";
