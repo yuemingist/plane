@@ -30,6 +30,7 @@
       "delete": {
         "title": "Elimina elemento di lavoro",
         "content": "Sei sicuro di voler eliminare l'elemento di lavoro {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Elemento di lavoro eliminato con successo"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Sposta {value} negli elementi di lavoro del progetto"
     },
     "source": {
-      "in-app": "nell'app"
+      "in-app": "nell'app",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Creato il",

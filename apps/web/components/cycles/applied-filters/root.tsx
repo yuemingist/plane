@@ -13,7 +13,7 @@ import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Pill } from "@makeplane/propel/components/pill";
 import { CloseOutline } from "@makeplane/propel/icons";
 import type { TCycleFilters } from "@plane/types";
-import { replaceUnderscoreIfSnakeCase } from "@plane/utils";
+import { getFilterKeyLabel } from "@/helpers/filter-i18n";
 // hooks
 import { useUserPermissions } from "@/hooks/store/user";
 // local imports
@@ -52,11 +52,11 @@ export const CycleAppliedFiltersList = observer(function CycleAppliedFiltersList
         if (!value) return;
         if (Array.isArray(value) && value.length === 0) return;
 
+        const filterLabel = getFilterKeyLabel(filterKey, t);
+
         return (
           <div key={filterKey} className={APPLIED_FILTER_GROUP_CLASSNAME}>
-            <span className="text-caption-sm-regular text-tertiary capitalize">
-              {replaceUnderscoreIfSnakeCase(filterKey)}
-            </span>
+            <span className="text-caption-sm-regular text-tertiary capitalize">{filterLabel}</span>
             <div className="flex flex-wrap items-center gap-1">
               {filterKey === "status" && (
                 <AppliedStatusFilters
@@ -77,7 +77,7 @@ export const CycleAppliedFiltersList = observer(function CycleAppliedFiltersList
                   type="button"
                   variant="ghost"
                   size="xs"
-                  aria-label={`${t("aria_labels.common.remove")}: ${replaceUnderscoreIfSnakeCase(filterKey)}`}
+                  aria-label={`${t("aria_labels.common.remove")}: ${filterLabel}`}
                   onClick={() => handleRemoveFilter(filterKey, null)}
                   icon={<Icon icon={CloseOutline} />}
                 />

@@ -30,6 +30,7 @@
       "delete": {
         "title": "Smazat pracovní položku",
         "content": "Opravdu chcete smazat pracovní položku {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Pracovní položka úspěšně smazána"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Přesunout {value} do pracovních položek projektu"
     },
     "source": {
-      "in-app": "v aplikaci"
+      "in-app": "v aplikaci",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Vytvořeno dne",

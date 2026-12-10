@@ -11,7 +11,7 @@ import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { CloseOutline } from "@makeplane/propel/icons";
 import type { TInboxIssueFilterDateKeys } from "@plane/types";
-import { renderFormattedDate } from "@plane/utils";
+import { getCustomDateFilterLabel, getDateFilterOptionLabel } from "@/helpers/filter-i18n";
 import { useProjectInbox } from "@/hooks/store/use-project-inbox";
 import { APPLIED_FILTER_GROUP_CLASSNAME, RemovableChip } from "@/components/common/removable-chip";
 
@@ -25,16 +25,20 @@ export const InboxIssueAppliedFiltersDate = observer(function InboxIssueAppliedF
 ) {
   const { filterKey, label } = props;
   // hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const { inboxFilters, handleInboxIssueFilters } = useProjectInbox();
   // derived values
   const filteredValues = inboxFilters?.[filterKey] || [];
   const currentOptionDetail = (date: string) => {
     const currentDate = PAST_DURATION_FILTER_OPTIONS.find((d) => d.value === date);
-    if (currentDate) return currentDate;
-    const dateSplit = date.split(";");
+    if (currentDate) {
+      return {
+        name: getDateFilterOptionLabel(currentDate.value, currentDate.name, t),
+        value: currentDate.value,
+      };
+    }
     return {
-      name: `${dateSplit[1].charAt(0).toUpperCase() + dateSplit[1].slice(1)} ${renderFormattedDate(dateSplit[0])}`,
+      name: getCustomDateFilterLabel(date, t, currentLocale),
       value: date,
     };
   };

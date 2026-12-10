@@ -30,6 +30,7 @@
       "delete": {
         "title": "İş öğesini sil",
         "content": "{value} iş öğesini silmek istediğinizden emin misiniz?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "İş öğesi başarıyla silindi"
       }
     },
@@ -50,7 +51,8 @@
       "move": "{value} proje iş öğelerine taşı"
     },
     "source": {
-      "in-app": "uygulama içi"
+      "in-app": "uygulama içi",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Oluşturulma tarihi",

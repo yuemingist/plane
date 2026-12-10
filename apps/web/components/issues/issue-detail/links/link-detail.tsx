@@ -7,6 +7,7 @@
 import { DeleteOutline, EditOutline, NewTabOutline } from "@makeplane/propel/icons";
 import { setToast } from "@plane/blocks/toast";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
+import { useTranslation } from "@plane/i18n";
 import { getIconForLink, copyTextToClipboard, calculateTimeAgo } from "@plane/utils";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -32,6 +33,7 @@ export function IssueLinkDetail(props: TIssueLinkDetail) {
   } = useIssueDetail();
   const { getUserDetails } = useMember();
   const { isMobile } = usePlatformOS();
+  const { t, currentLocale } = useTranslation();
   const linkDetail = getLinkById(linkId);
   if (!linkDetail) return <></>;
 
@@ -116,11 +118,15 @@ export function IssueLinkDetail(props: TIssueLinkDetail) {
 
         <div className="px-5">
           <p className="mt-0.5 stroke-[1.5] text-caption-sm-regular text-tertiary">
-            Added {calculateTimeAgo(linkDetail.created_at)}
+            {t("common.added_time_ago", { time: calculateTimeAgo(linkDetail.created_at, currentLocale) })}
             <br />
             {createdByDetails && (
               <>
-                by {createdByDetails?.is_bot ? createdByDetails?.first_name + " Bot" : createdByDetails?.display_name}
+                {t("common.added_by", {
+                  name: createdByDetails?.is_bot
+                    ? createdByDetails?.first_name + " Bot"
+                    : createdByDetails?.display_name,
+                })}
               </>
             )}
           </p>

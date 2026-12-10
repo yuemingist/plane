@@ -30,6 +30,7 @@
       "delete": {
         "title": "Удалить рабочий элемент",
         "content": "Вы уверены, что хотите удалить рабочий элемент {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Рабочий элемент успешно удален"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Перенести {value} в рабочие элементы проекта"
     },
     "source": {
-      "in-app": "в приложении"
+      "in-app": "в приложении",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Дата создания",

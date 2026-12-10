@@ -30,6 +30,7 @@
       "delete": {
         "title": "Видалити робочу одиницю",
         "content": "Справді видалити робочу одиницю {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Робочу одиницю успішно видалено"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Перемістити {value} до робочих одиниць проєкту"
     },
     "source": {
-      "in-app": "в застосунку"
+      "in-app": "в застосунку",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Створено",

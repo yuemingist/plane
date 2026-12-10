@@ -34,14 +34,14 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
       try {
         await updateCurrentUser({ user_timezone: value });
         setToast({
-          title: "Success!",
-          message: "Timezone updated successfully",
+          title: t("toast.success"),
+          message: t("account_settings.preferences.timezone.updated"),
           type: "success",
         });
       } catch (_error) {
         setToast({
-          title: "Error!",
-          message: "Failed to update timezone",
+          title: t("toast.error"),
+          message: t("account_settings.preferences.timezone.update_failed"),
           type: "error",
         });
       }
@@ -51,14 +51,14 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
       try {
         await updateUserProfile({ language: value });
         setToast({
-          title: "Success!",
-          message: "Language updated successfully",
+          title: t("toast.success"),
+          message: t("account_settings.preferences.language.updated"),
           type: "success",
         });
       } catch (_error) {
         setToast({
-          title: "Error!",
-          message: "Failed to update language",
+          title: t("toast.error"),
+          message: t("account_settings.preferences.language.update_failed"),
           type: "error",
         });
       }
@@ -93,7 +93,7 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
               onValueChange={(value) => {
                 if (value !== null) void handleLanguageChange(value);
               }}
-              placeholder="Select a language"
+              placeholder={t("account_settings.preferences.select_language")}
             />
           }
         />

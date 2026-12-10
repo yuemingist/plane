@@ -14,7 +14,8 @@ import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarToggle } from "@makeplane/
 import { Tooltip, TooltipProvider } from "@makeplane/propel/components/tooltip";
 import { DeleteOutline, PaletteOutline } from "@makeplane/propel/icons";
 import type { EditorRefApi, ToolbarMenuItem } from "@plane/editor";
-import { TOOLBAR_ITEMS } from "@plane/editor";
+import { TOOLBAR_ITEMS, translateEditorWithT } from "@plane/editor";
+import { useTranslation } from "@plane/i18n";
 import type { TSticky } from "@plane/types";
 // local imports
 import { ColorPalette } from "./color-palette";
@@ -34,6 +35,7 @@ const preserveEditorFocus = (e: React.MouseEvent) => e.preventDefault();
 
 export function StickyEditorToolbar(props: Props) {
   const { executeCommand, editorRef, handleColorChange, handleDelete } = props;
+  const { t } = useTranslation();
 
   // State to manage active states of toolbar items
   const [activeStates, setActiveStates] = useState<Record<string, boolean>>({});
@@ -67,14 +69,18 @@ export function StickyEditorToolbar(props: Props) {
     <TooltipProvider>
       <div className="flex h-full w-full items-center justify-between">
         <div className="-ml-2.5 flex items-center">
-          <Toolbar size="sm" elevation="flat" aria-label="Formatting toolbar">
+          <Toolbar
+            size="sm"
+            elevation="flat"
+            aria-label={translateEditorWithT(t, "editor.toolbar.formatting_toolbar", "Formatting toolbar")}
+          >
             {/* color palette */}
             <Popover open={showColorPalette} onOpenChange={setShowColorPalette}>
-              <Tooltip label="Background color">
+              <Tooltip label={translateEditorWithT(t, "editor.toolbar.background_color", "Background color")}>
                 <PopoverTrigger
                   render={
                     <ToolbarButton
-                      aria-label="Background color"
+                      aria-label={translateEditorWithT(t, "editor.toolbar.background_color", "Background color")}
                       icon={<Icon icon={PaletteOutline} />}
                       onMouseDown={preserveEditorFocus}
                     />
@@ -87,18 +93,21 @@ export function StickyEditorToolbar(props: Props) {
             </Popover>
             {Object.keys(toolbarItems).map((key) => (
               <ToolbarGroup key={key}>
-                {toolbarItems[key].map((item) => (
-                  <Tooltip key={item.renderKey} label={item.name} shortcut={item.shortcut?.join(" + ")}>
-                    <ToolbarToggle
-                      aria-label={item.name}
-                      render={<button className="data-pressed:text-icon-secondary!" />}
-                      icon={<Icon icon={item.icon} />}
-                      pressed={!!activeStates[item.renderKey]}
-                      onMouseDown={preserveEditorFocus}
-                      onPressedChange={() => executeCommand(item)}
-                    />
-                  </Tooltip>
-                ))}
+                {toolbarItems[key].map((item) => {
+                  const itemLabel = translateEditorWithT(t, item.nameKey, item.name);
+                  return (
+                    <Tooltip key={item.renderKey} label={itemLabel} shortcut={item.shortcut?.join(" + ")}>
+                      <ToolbarToggle
+                        aria-label={itemLabel}
+                        render={<button className="data-pressed:text-icon-secondary!" />}
+                        icon={<Icon icon={item.icon} />}
+                        pressed={!!activeStates[item.renderKey]}
+                        onMouseDown={preserveEditorFocus}
+                        onPressedChange={() => executeCommand(item)}
+                      />
+                    </Tooltip>
+                  );
+                })}
               </ToolbarGroup>
             ))}
           </Toolbar>
@@ -108,7 +117,7 @@ export function StickyEditorToolbar(props: Props) {
           <IconButton
             variant="ghost"
             size="sm"
-            aria-label="Delete"
+            aria-label={translateEditorWithT(t, "editor.toolbar.delete", "Delete")}
             icon={<Icon icon={DeleteOutline} />}
             onClick={handleDelete}
           />

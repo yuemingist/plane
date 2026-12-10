@@ -6,7 +6,7 @@
 
 import type { Editor } from "@tiptap/core";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DeleteOutline, LinkOutline, TickOutline } from "@makeplane/propel/icons";
 // plane imports
 import { Icon } from "@makeplane/propel/components/icon";
@@ -19,6 +19,7 @@ import { CORE_EXTENSIONS } from "@/constants/extension";
 // helpers
 import { isValidHttpUrl } from "@/helpers/common";
 import { setLinkEditor, unsetLinkEditor } from "@/helpers/editor-commands";
+import { useEditorTranslation } from "@/helpers/i18n";
 import { FloatingMenuRoot } from "../floating-menu/root";
 import { useFloatingMenu } from "../floating-menu/use-floating-menu";
 
@@ -28,6 +29,7 @@ type Props = {
 
 export function BubbleMenuLinkSelector(props: Props) {
   const { editor } = props;
+  const { tEditor } = useEditorTranslation();
   const errorId = useId();
   // states
   const [error, setError] = useState(false);
@@ -36,6 +38,12 @@ export function BubbleMenuLinkSelector(props: Props) {
   const { context } = options;
   // refs
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (context.open) {
+      inputRef.current?.focus();
+    }
+  }, [context.open]);
 
   const handleLinkSubmit = useCallback(() => {
     const input = inputRef.current;
@@ -64,7 +72,7 @@ export function BubbleMenuLinkSelector(props: Props) {
       getReferenceProps={getReferenceProps}
       menuButton={
         <span className={editor.isActive(CORE_EXTENSIONS.CUSTOM_LINK) ? "contents text-primary" : "contents"}>
-          <ToolbarMenuTriggerLabel>Link</ToolbarMenuTriggerLabel>
+          <ToolbarMenuTriggerLabel>{tEditor("editor.toolbar.link", "Link")}</ToolbarMenuTriggerLabel>
           <Icon icon={LinkOutline} />
         </span>
       }
@@ -77,11 +85,11 @@ export function BubbleMenuLinkSelector(props: Props) {
             size="md"
             ref={inputRef}
             type="url"
-            aria-label="Link URL"
+            aria-label={tEditor("editor.link.link_url", "Link URL")}
             aria-invalid={error || undefined}
             aria-describedby={error ? errorId : undefined}
             data-invalid={error ? "" : undefined}
-            placeholder="Enter or paste a link"
+            placeholder={tEditor("editor.link.link_placeholder", "Enter or paste a link")}
             onClick={(e) => e.stopPropagation()}
             defaultValue={editor.getAttributes("link").href || ""}
             onKeyDown={(e) => {
@@ -92,14 +100,13 @@ export function BubbleMenuLinkSelector(props: Props) {
               }
             }}
             onFocus={() => setError(false)}
-            autoFocus
           />
           {editor.getAttributes("link").href ? (
             <IconButton
               type="button"
               variant="ghost"
               size="sm"
-              aria-label="Remove link"
+              aria-label={tEditor("editor.link.remove_link", "Remove link")}
               showTooltip={false}
               icon={<Icon icon={DeleteOutline} tint="danger" />}
               onClick={(e) => {
@@ -113,7 +120,7 @@ export function BubbleMenuLinkSelector(props: Props) {
               type="button"
               variant="ghost"
               size="sm"
-              aria-label="Apply link"
+              aria-label={tEditor("editor.link.apply_link", "Apply link")}
               showTooltip={false}
               icon={<Icon icon={TickOutline} />}
               onClick={(e) => {
@@ -128,7 +135,7 @@ export function BubbleMenuLinkSelector(props: Props) {
             id={errorId}
             className="animate-in fade-in slide-in-from-top-0 pointer-events-none text-caption-sm-regular text-danger-primary"
           >
-            Please enter a valid URL
+            {tEditor("editor.link.invalid_url", "Please enter a valid URL")}
           </p>
         )}
       </PopoverPopup>

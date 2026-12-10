@@ -5,6 +5,7 @@
  */
 
 import { observer } from "mobx-react";
+import { useTranslation } from "@plane/i18n";
 // components
 import { MemberFilterSubmenu } from "@/components/common/filters/member-filter-submenu";
 
@@ -16,8 +17,14 @@ type Props = {
 
 export const FilterLead = observer(function FilterLead(props: Props) {
   const { appliedFilters, handleUpdate, memberIds } = props;
+  const { t } = useTranslation();
 
   return (
-    <MemberFilterSubmenu label="Lead" memberIds={memberIds} appliedFilters={appliedFilters} onToggle={handleUpdate} />
+    <MemberFilterSubmenu
+      label={t("common.filter_labels.lead")}
+      memberIds={memberIds}
+      appliedFilters={appliedFilters}
+      onToggle={handleUpdate}
+    />
   );
 });

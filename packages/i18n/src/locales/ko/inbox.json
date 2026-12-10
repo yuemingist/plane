@@ -30,6 +30,7 @@
       "delete": {
         "title": "작업 항목 삭제",
         "content": "작업 항목 {value}을(를) 삭제하시겠습니까?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "작업 항목이 성공적으로 삭제되었습니다"
       }
     },
@@ -50,7 +51,8 @@
       "move": "{value}을(를) 프로젝트 작업 항목으로 이동"
     },
     "source": {
-      "in-app": "앱 내"
+      "in-app": "앱 내",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "생성일",

@@ -6,6 +6,7 @@
 
 import { observer } from "mobx-react";
 import { MenuCheckboxItem, MenuSeparator } from "@makeplane/propel/components/menu";
+import { useTranslation } from "@plane/i18n";
 import type { TViewFilterProps, TViewFilters } from "@plane/types";
 import { EViewAccess } from "@plane/types";
 // components
@@ -20,6 +21,7 @@ type Props = {
 
 export const ViewFiltersSelection = observer(function ViewFiltersSelection(props: Props) {
   const { filters, handleFiltersUpdate, memberIds } = props;
+  const { t } = useTranslation();
 
   // handles filter update
   const handleFilters = (key: keyof TViewFilterProps, value: boolean | string | EViewAccess | string[]) => {
@@ -48,7 +50,7 @@ export const ViewFiltersSelection = observer(function ViewFiltersSelection(props
   return (
     <>
       <MenuCheckboxItem
-        label="Favorites"
+        label={t("common.filter_labels.favorites")}
         checked={!!filters.filters?.favorites}
         onCheckedChange={(checked) =>
           handleFiltersUpdate("filters", {

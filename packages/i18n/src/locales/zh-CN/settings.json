@@ -68,6 +68,15 @@
         "description": "这将更改应用中所有日历的显示方式。",
         "updated": "每周起始日已更新",
         "update_failed": "请稍后重试。"
+      },
+      "select_language": "选择语言",
+      "timezone": {
+        "updated": "时区更新成功",
+        "update_failed": "更新时区失败"
+      },
+      "language": {
+        "updated": "语言更新成功",
+        "update_failed": "更新语言失败"
       }
     },
     "notifications": {

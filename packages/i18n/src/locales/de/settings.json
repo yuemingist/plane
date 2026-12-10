@@ -68,6 +68,15 @@
         "description": "Dies ändert die Darstellung aller Kalender in Ihrer App.",
         "updated": "Erster Tag der Woche erfolgreich aktualisiert",
         "update_failed": "Bitte versuchen Sie es später erneut."
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {

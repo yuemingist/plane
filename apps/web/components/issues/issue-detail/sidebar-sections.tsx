@@ -63,7 +63,7 @@ const formatAuditDate = (date: string | null | undefined) =>
 export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSections(props: Props) {
   const { workspaceSlug, projectId, issueId, issueOperations, disabled, showUpdatedMeta = false } = props;
   // hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const { getProjectById } = useProject();
   const { areEstimateEnabledByProjectId } = useProjectEstimates();
   const {
@@ -110,7 +110,7 @@ export const IssueDetailSidebarSections = observer(function IssueDetailSidebarSe
         <h5 className="text-body-sm-semibold text-primary">{t("common.properties")}</h5>
         {showUpdatedMeta && issue.updated_at && (
           <span className="truncate text-caption-sm-regular text-tertiary">
-            {t("issue.updated_time_ago", { time: calculateTimeAgo(issue.updated_at) })}
+            {t("issue.updated_time_ago", { time: calculateTimeAgo(issue.updated_at, currentLocale) })}
           </span>
         )}
       </div>

@@ -30,6 +30,7 @@
       "delete": {
         "title": "删除工作项",
         "content": "您确定要删除工作项 {value} 吗？",
+        "warning": "此工作项仅会从收集中删除，且此操作不可撤销。",
         "success": "工作项删除成功"
       }
     },
@@ -50,7 +51,8 @@
       "move": "将 {value} 移至项目工作项"
     },
     "source": {
-      "in-app": "应用内"
+      "in-app": "应用内",
+      "forms_user": "收集表单用户"
     },
     "order_by": {
       "created_at": "创建时间",

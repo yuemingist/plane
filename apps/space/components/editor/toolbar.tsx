@@ -16,7 +16,7 @@ import {
   ToolbarToggle,
 } from "@makeplane/propel/components/toolbar";
 import { Tooltip, TooltipProvider } from "@makeplane/propel/components/tooltip";
-import { TOOLBAR_ITEMS } from "@plane/editor";
+import { TOOLBAR_ITEMS, translateEditorWithT } from "@plane/editor";
 import type { ToolbarMenuItem, EditorRefApi } from "@plane/editor";
 import { useTranslation } from "@plane/i18n";
 
@@ -82,27 +82,30 @@ export function IssueCommentToolbar(props: Props) {
               <React.Fragment key={key}>
                 {index > 0 && <ToolbarSeparator />}
                 <ToolbarGroup>
-                  {toolbarItems[key].map((item) => (
-                    <Tooltip key={item.renderKey} label={item.name} shortcut={item.shortcut?.join(" + ")}>
-                      {key === "complex" ? (
-                        <ToolbarButton
-                          aria-label={item.name}
-                          icon={<Icon icon={item.icon} />}
-                          onMouseDown={preserveEditorFocus}
-                          onClick={() => executeCommand(item)}
-                        />
-                      ) : (
-                        <ToolbarToggle
-                          aria-label={item.name}
-                          render={<button className="data-pressed:text-icon-secondary!" />}
-                          icon={<Icon icon={item.icon} />}
-                          pressed={!!activeStates[item.renderKey]}
-                          onMouseDown={preserveEditorFocus}
-                          onPressedChange={() => executeCommand(item)}
-                        />
-                      )}
-                    </Tooltip>
-                  ))}
+                  {toolbarItems[key].map((item) => {
+                    const itemLabel = translateEditorWithT(t, item.nameKey, item.name);
+                    return (
+                      <Tooltip key={item.renderKey} label={itemLabel} shortcut={item.shortcut?.join(" + ")}>
+                        {key === "complex" ? (
+                          <ToolbarButton
+                            aria-label={itemLabel}
+                            icon={<Icon icon={item.icon} />}
+                            onMouseDown={preserveEditorFocus}
+                            onClick={() => executeCommand(item)}
+                          />
+                        ) : (
+                          <ToolbarToggle
+                            aria-label={itemLabel}
+                            render={<button className="data-pressed:text-icon-secondary!" />}
+                            icon={<Icon icon={item.icon} />}
+                            pressed={!!activeStates[item.renderKey]}
+                            onMouseDown={preserveEditorFocus}
+                            onPressedChange={() => executeCommand(item)}
+                          />
+                        )}
+                      </Tooltip>
+                    );
+                  })}
                 </ToolbarGroup>
               </React.Fragment>
             ))}

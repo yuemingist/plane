@@ -36,5 +36,11 @@
     "wiki": "Wiki",
     "overview": "概览",
     "milestones": "里程碑"
+  },
+  "app_rail": {
+    "icon_only": "仅图标",
+    "icon_with_name": "图标与名称",
+    "dock": "固定应用导航栏",
+    "undock": "取消固定应用导航栏"
   }
 }

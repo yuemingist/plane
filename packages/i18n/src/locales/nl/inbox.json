@@ -30,6 +30,7 @@
       "delete": {
         "title": "Werkitem verwijderen",
         "content": "Weet je zeker dat je werkitem {value} wilt verwijderen?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Werkitem succesvol verwijderd"
       }
     },
@@ -50,7 +51,8 @@
       "move": "{value} verplaatsen naar projectwerkitems"
     },
     "source": {
-      "in-app": "in-app"
+      "in-app": "in-app",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Aangemaakt op",

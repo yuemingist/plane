@@ -104,8 +104,8 @@ export function PageTemplateFormModal({ isOpen, onClose, onSaved, workspaceSlug,
         }
         setToast({
           type: "success",
-          title: t("templates.settings.toasts.update.success.title"),
-          message: t("templates.settings.toasts.update.success.message", {
+          title: t("templates.toasts.update.success.title"),
+          message: t("templates.toasts.update.success.message", {
             templateName: trimmedName,
             templateType: t("templates.settings.options.page.label"),
           }),
@@ -118,8 +118,8 @@ export function PageTemplateFormModal({ isOpen, onClose, onSaved, workspaceSlug,
         }
         setToast({
           type: "success",
-          title: t("templates.settings.toasts.create.success.title"),
-          message: t("templates.settings.toasts.create.success.message", {
+          title: t("templates.toasts.create.success.title"),
+          message: t("templates.toasts.create.success.message", {
             templateName: trimmedName,
             templateType: t("templates.settings.options.page.label"),
           }),
@@ -128,9 +128,7 @@ export function PageTemplateFormModal({ isOpen, onClose, onSaved, workspaceSlug,
       await onSaved();
       onClose();
     } catch (error) {
-      const fallback = template
-        ? t("templates.settings.toasts.update.error.title")
-        : t("templates.settings.toasts.create.error.title");
+      const fallback = template ? t("templates.toasts.update.error.title") : t("templates.toasts.create.error.title");
       const message = extractTemplateErrorMessage(error, fallback);
       setSubmitError(message);
       setToast({

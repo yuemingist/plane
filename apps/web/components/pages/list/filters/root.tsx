@@ -6,6 +6,7 @@
 
 import { observer } from "mobx-react";
 import { MenuCheckboxItem, MenuSeparator } from "@makeplane/propel/components/menu";
+import { useTranslation } from "@plane/i18n";
 import type { TPageFilterProps, TPageFilters } from "@plane/types";
 // components
 import { FilterCreatedDate } from "@/components/common/filters/created-at";
@@ -19,6 +20,7 @@ type Props = {
 
 export const PageFiltersSelection = observer(function PageFiltersSelection(props: Props) {
   const { filters, handleFiltersUpdate, memberIds } = props;
+  const { t } = useTranslation();
 
   const handleFilters = (key: keyof TPageFilterProps, value: boolean | string | string[]) => {
     const newValues = filters.filters?.[key] ?? [];
@@ -46,7 +48,7 @@ export const PageFiltersSelection = observer(function PageFiltersSelection(props
   return (
     <>
       <MenuCheckboxItem
-        label="Favorites"
+        label={t("common.filter_labels.favorites")}
         checked={!!filters.filters?.favorites}
         onCheckedChange={(checked) =>
           handleFiltersUpdate("filters", {

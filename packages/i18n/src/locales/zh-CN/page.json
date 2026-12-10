@@ -124,5 +124,21 @@
   },
   "page_content_limit_banner": {
     "message": "已达到内容上限，实时同步已关闭。请创建新页面或使用嵌套页面以继续同步。"
+  },
+  "pages_list": {
+    "search_placeholder": "搜索页面",
+    "tabs": {
+      "public": "公开",
+      "private": "私有",
+      "archived": "已归档"
+    }
+  },
+  "page_form": {
+    "title_placeholder": "标题",
+    "title_max_length": "名称长度不得超过 255 个字符"
+  },
+  "page_ai": {
+    "answering": "AI 正在回答...",
+    "prompt_placeholder": "告诉 AI 要做什么..."
   }
 }

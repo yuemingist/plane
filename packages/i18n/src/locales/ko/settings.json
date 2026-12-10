@@ -68,6 +68,15 @@
         "description": "앱의 모든 캘린더 표시에 적용됩니다.",
         "updated": "주의 시작 요일이 업데이트되었습니다",
         "update_failed": "잠시 후 다시 시도해 주세요."
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {

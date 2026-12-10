@@ -11,8 +11,9 @@ import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
 import { ToolbarMenuTriggerButton, ToolbarMenuTriggerLabel } from "@makeplane/propel/components/toolbar";
 // plane editor
-import { COLORS_LIST } from "@plane/editor";
+import { COLORS_LIST, translateEditorWithT } from "@plane/editor";
 import type { TEditorCommands } from "@plane/editor";
+import { useTranslation } from "@plane/i18n";
 // helpers
 import { cn } from "@plane/utils";
 
@@ -29,25 +30,29 @@ type Props = {
 
 export const ColorDropdown = memo(function ColorDropdown(props: Props) {
   const { handleColorSelect, isColorActive } = props;
+  const { t } = useTranslation();
+  const colorLabelText = translateEditorWithT(t, "editor.toolbar.color", "Color");
 
   return (
     <Popover>
       {/* Propel's ToolbarMenuTrigger only wraps a Menu; this is its Popover twin until Propel ships one */}
-      <PopoverTrigger render={<ToolbarMenuTriggerButton aria-label="Color" />}>
-        <ToolbarMenuTriggerLabel>Color</ToolbarMenuTriggerLabel>
+      <PopoverTrigger render={<ToolbarMenuTriggerButton aria-label={colorLabelText} />}>
+        <ToolbarMenuTriggerLabel>{colorLabelText}</ToolbarMenuTriggerLabel>
         <span className="inline-flex transition-transform duration-200 group-data-popup-open:rotate-180">
           <Icon icon={ChevronDownOutline} tint="secondary" />
         </span>
       </PopoverTrigger>
       <PopoverContent variant="rich" side="bottom" align="start">
         <div className="space-y-1.5">
-          <p className="text-caption-sm-semibold text-tertiary">Text colors</p>
+          <p className="text-caption-sm-semibold text-tertiary">
+            {translateEditorWithT(t, "editor.toolbar.text_colors", "Text colors")}
+          </p>
           <div className="flex items-center gap-2">
             {COLORS_LIST.map((color) => (
               <button
                 key={color.key}
                 type="button"
-                aria-label={color.label}
+                aria-label={translateEditorWithT(t, color.labelKey, color.label)}
                 aria-pressed={isColorActive("text-color", color.key)}
                 className={cn(
                   "size-6 shrink-0 rounded-sm border-xs border-subtle transition-opacity hover:opacity-60",
@@ -62,20 +67,22 @@ export const ColorDropdown = memo(function ColorDropdown(props: Props) {
             <IconButton
               variant="secondary"
               size="sm"
-              aria-label="Remove text color"
+              aria-label={translateEditorWithT(t, "editor.toolbar.remove_text_color", "Remove text color")}
               icon={<Icon icon={DeactivatedOutline} />}
               onClick={() => handleColorSelect("text-color", undefined)}
             />
           </div>
         </div>
         <div className="space-y-1.5">
-          <p className="text-caption-sm-semibold text-tertiary">Background colors</p>
+          <p className="text-caption-sm-semibold text-tertiary">
+            {translateEditorWithT(t, "editor.toolbar.background_colors", "Background colors")}
+          </p>
           <div className="flex items-center gap-2">
             {COLORS_LIST.map((color) => (
               <button
                 key={color.key}
                 type="button"
-                aria-label={color.label}
+                aria-label={translateEditorWithT(t, color.labelKey, color.label)}
                 aria-pressed={isColorActive("background-color", color.key)}
                 className={cn(
                   "size-6 shrink-0 rounded-sm border-xs border-subtle transition-opacity hover:opacity-60",
@@ -90,7 +97,7 @@ export const ColorDropdown = memo(function ColorDropdown(props: Props) {
             <IconButton
               variant="secondary"
               size="sm"
-              aria-label="Remove background color"
+              aria-label={translateEditorWithT(t, "editor.toolbar.remove_background_color", "Remove background color")}
               icon={<Icon icon={DeactivatedOutline} />}
               onClick={() => handleColorSelect("background-color", undefined)}
             />

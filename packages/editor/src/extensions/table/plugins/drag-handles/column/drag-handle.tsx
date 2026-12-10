@@ -24,6 +24,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@plane/utils";
 // constants
 import { CORE_EXTENSIONS } from "@/constants/extension";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // extensions
 import {
   findTable,
@@ -54,6 +56,7 @@ export type ColumnDragHandleProps = {
 
 export function ColumnDragHandle(props: ColumnDragHandleProps) {
   const { col, editor } = props;
+  const { tEditor } = useEditorTranslation();
   // states
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   // Track active event listeners for cleanup
@@ -162,9 +165,9 @@ export function ColumnDragHandle(props: ColumnDragHandleProps) {
           let tr = editor.state.tr;
           const selection = editor.state.selection;
           if (isCellSelection(selection)) {
-            const table = findTable(selection);
-            if (table) {
-              tr = moveSelectedColumns(editor, table, selection, dropIndex, tr);
+            const selectedTable = findTable(selection);
+            if (selectedTable) {
+              tr = moveSelectedColumns(editor, selectedTable, selection, dropIndex, tr);
             }
           }
           editor.view.dispatch(tr);
@@ -231,7 +234,7 @@ export function ColumnDragHandle(props: ColumnDragHandleProps) {
           {...getReferenceProps()}
           type="button"
           onMouseDown={handleMouseDown}
-          aria-label="Column options"
+          aria-label={tEditor("editor.table.column_options", "Column options")}
           className={cn(
             "rounded-sm border border-strong-1 bg-layer-1 px-1 transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-inset",
             {

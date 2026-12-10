@@ -7,6 +7,7 @@
 import { observer } from "mobx-react";
 // plane imports
 import { PAST_DURATION_FILTER_OPTIONS } from "@plane/constants";
+import { useTranslation } from "@plane/i18n";
 import type { TInboxIssueFilterDateKeys } from "@plane/types";
 // components
 import { DateFilterSubmenu, isCustomDateFilterValue } from "@/components/common/filters/date-filter-submenu";
@@ -19,7 +20,8 @@ type Props = {
 };
 
 export const FilterDate = observer(function FilterDate(props: Props) {
-  const { filterKey, label = "Created date" } = props;
+  const { t } = useTranslation();
+  const { filterKey, label = t("common.filter_labels.created_date") } = props;
   // hooks
   const { inboxFilters, handleInboxIssueFilters } = useProjectInbox();
   // derived values

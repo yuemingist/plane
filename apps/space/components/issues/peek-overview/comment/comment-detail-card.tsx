@@ -41,7 +41,7 @@ export const CommentCard = observer(function CommentCard(props: Props) {
   const { data: currentUser } = useUser();
   const { workspace: workspaceID } = usePublish(anchor);
   const isInIframe = useIsInIframe();
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
 
   // states
   const [isEditing, setIsEditing] = useState(false);
@@ -90,12 +90,15 @@ export const CommentCard = observer(function CommentCard(props: Props) {
       header={
         <ActivityCommentHeader
           author={displayName}
-          action="commented"
+          action={t("common.commented")}
           timestamp={
             <ActivityTimelineTimestamp
-              tooltip={`${renderFormattedDate(comment.created_at)} at ${renderFormattedTime(comment.created_at)}`}
+              tooltip={t("common.at_time", {
+                date: renderFormattedDate(comment.created_at, undefined, currentLocale) ?? "",
+                time: renderFormattedTime(comment.created_at),
+              })}
             >
-              {calculateTimeAgo(comment.created_at)}
+              {calculateTimeAgo(comment.created_at, currentLocale)}
             </ActivityTimelineTimestamp>
           }
           actions={

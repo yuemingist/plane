@@ -68,6 +68,15 @@
         "description": "Esto cambiará cómo se ven todos los calendarios en tu aplicación.",
         "updated": "Primer día de la semana actualizado correctamente",
         "update_failed": "Por favor, inténtalo de nuevo más tarde."
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {

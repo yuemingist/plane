@@ -27,7 +27,7 @@ import type { ISvgIcons } from "@plane/blocks/icons";
 import { Tooltip, TooltipProvider } from "@makeplane/propel/components/tooltip";
 // constants
 import type { ToolbarMenuItem } from "@plane/editor";
-import { TOOLBAR_ITEMS } from "@plane/editor";
+import { TOOLBAR_ITEMS, translateEditorWithT } from "@plane/editor";
 // helpers
 
 type Props = {
@@ -47,6 +47,7 @@ type TCommentAccessType = {
   icon: IconGlyph | React.FC<ISvgIcons>;
   key: EIssueCommentAccessSpecifier;
   label: "Private" | "Public";
+  labelKey: string;
 };
 
 const COMMENT_ACCESS_SPECIFIERS: TCommentAccessType[] = [
@@ -54,11 +55,13 @@ const COMMENT_ACCESS_SPECIFIERS: TCommentAccessType[] = [
     icon: LockOutline,
     key: EIssueCommentAccessSpecifier.INTERNAL,
     label: "Private",
+    labelKey: "private",
   },
   {
     icon: GlobeOutline,
     key: EIssueCommentAccessSpecifier.EXTERNAL,
     label: "Public",
+    labelKey: "public",
   },
 ];
 
@@ -128,18 +131,21 @@ export function IssueCommentToolbar(props: Props) {
             {showAccessSpecifier && (
               <>
                 <ToolbarGroup>
-                  {COMMENT_ACCESS_SPECIFIERS.map((access) => (
-                    <Tooltip key={access.key} label={access.label}>
-                      <ToolbarToggle
-                        aria-label={access.label}
-                        render={<button className="data-pressed:text-icon-secondary!" />}
-                        icon={<Icon icon={<access.icon />} />}
-                        pressed={accessSpecifier === access.key}
-                        onMouseDown={preserveEditorFocus}
-                        onPressedChange={() => handleAccessChange?.(access.key)}
-                      />
-                    </Tooltip>
-                  ))}
+                  {COMMENT_ACCESS_SPECIFIERS.map((access) => {
+                    const accessLabel = translateEditorWithT(t, access.labelKey, access.label);
+                    return (
+                      <Tooltip key={access.key} label={accessLabel}>
+                        <ToolbarToggle
+                          aria-label={accessLabel}
+                          render={<button className="data-pressed:text-icon-secondary!" />}
+                          icon={<Icon icon={<access.icon />} />}
+                          pressed={accessSpecifier === access.key}
+                          onMouseDown={preserveEditorFocus}
+                          onPressedChange={() => handleAccessChange?.(access.key)}
+                        />
+                      </Tooltip>
+                    );
+                  })}
                 </ToolbarGroup>
                 <ToolbarSeparator />
               </>
@@ -148,27 +154,30 @@ export function IssueCommentToolbar(props: Props) {
               <React.Fragment key={key}>
                 {index > 0 && <ToolbarSeparator />}
                 <ToolbarGroup>
-                  {toolbarItems[key].map((item) => (
-                    <Tooltip key={item.renderKey} label={item.name} shortcut={item.shortcut?.join(" + ")}>
-                      {key === "complex" ? (
-                        <ToolbarButton
-                          aria-label={item.name}
-                          icon={<Icon icon={item.icon} />}
-                          onMouseDown={preserveEditorFocus}
-                          onClick={() => executeCommand(item)}
-                        />
-                      ) : (
-                        <ToolbarToggle
-                          aria-label={item.name}
-                          render={<button className="data-pressed:text-icon-secondary!" />}
-                          icon={<Icon icon={item.icon} />}
-                          pressed={!!activeStates[item.renderKey]}
-                          onMouseDown={preserveEditorFocus}
-                          onPressedChange={() => executeCommand(item)}
-                        />
-                      )}
-                    </Tooltip>
-                  ))}
+                  {toolbarItems[key].map((item) => {
+                    const itemLabel = translateEditorWithT(t, item.nameKey, item.name);
+                    return (
+                      <Tooltip key={item.renderKey} label={itemLabel} shortcut={item.shortcut?.join(" + ")}>
+                        {key === "complex" ? (
+                          <ToolbarButton
+                            aria-label={itemLabel}
+                            icon={<Icon icon={item.icon} />}
+                            onMouseDown={preserveEditorFocus}
+                            onClick={() => executeCommand(item)}
+                          />
+                        ) : (
+                          <ToolbarToggle
+                            aria-label={itemLabel}
+                            render={<button className="data-pressed:text-icon-secondary!" />}
+                            icon={<Icon icon={item.icon} />}
+                            pressed={!!activeStates[item.renderKey]}
+                            onMouseDown={preserveEditorFocus}
+                            onPressedChange={() => executeCommand(item)}
+                          />
+                        )}
+                      </Tooltip>
+                    );
+                  })}
                 </ToolbarGroup>
               </React.Fragment>
             ))}

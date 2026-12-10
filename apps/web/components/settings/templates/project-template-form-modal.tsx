@@ -253,8 +253,8 @@ export function ProjectTemplateFormModal({ isOpen, onClose, onSaved, workspaceSl
         await projectTemplateService.update(workspaceSlug, template.id, payload);
         setToast({
           type: "success",
-          title: t("templates.settings.toasts.update.success.title"),
-          message: t("templates.settings.toasts.update.success.message", {
+          title: t("templates.toasts.update.success.title"),
+          message: t("templates.toasts.update.success.message", {
             templateName: payload.name,
             templateType: t("templates.settings.options.project.label"),
           }),
@@ -263,8 +263,8 @@ export function ProjectTemplateFormModal({ isOpen, onClose, onSaved, workspaceSl
         await projectTemplateService.create(workspaceSlug, payload);
         setToast({
           type: "success",
-          title: t("templates.settings.toasts.create.success.title"),
-          message: t("templates.settings.toasts.create.success.message", {
+          title: t("templates.toasts.create.success.title"),
+          message: t("templates.toasts.create.success.message", {
             templateName: payload.name,
             templateType: t("templates.settings.options.project.label"),
           }),

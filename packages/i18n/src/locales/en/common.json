@@ -777,7 +777,46 @@
         "body": "Description",
         "comment": "Comment"
       }
-    }
+    },
+    "archived": "Archived",
+    "favorite": "Favorite",
+    "edited_suffix": " (edited)",
+    "commented": "commented",
+    "commented_time_ago": "Commented {time}",
+    "added_time_ago": "Added {time}",
+    "added_by": "by {name}",
+    "created": "created",
+    "at_time": "{date} at {time}",
+    "till_time": "Till {date}, {time}",
+    "archived_at": "Archived at {date}",
+    "owned_by": "Owned by: {name}",
+    "created_on_date": "Created on {date}",
+    "time_ago": "{time} ago",
+    "custom": "Custom",
+    "filter_labels": {
+      "access": "Access",
+      "lead": "Lead",
+      "members": "Members",
+      "created_date": "Created date",
+      "created_by": "Created by",
+      "assignees": "Assignees",
+      "last_updated_date": "Last updated date",
+      "start_date": "Start date",
+      "due_date": "Due date",
+      "target_date": "Target date",
+      "end_date": "End date",
+      "status": "Status",
+      "status_of_cycle": "Status of the cycle",
+      "view_type": "View type",
+      "favorites": "Favorites",
+      "favorite": "Favorite",
+      "my_projects": "My projects",
+      "after_date": "After {date}",
+      "before_date": "Before {date}",
+      "projects_match_count": "{filtered} of {total} projects match the applied filters."
+    },
+    "total": "Total",
+    "unknown": "Unknown"
   },
   "chart": {
     "x_axis": "X-axis",
@@ -1098,5 +1137,27 @@
     "filter_empty": "No matching projects",
     "clear_filter_button": "Clear filter"
   },
-  "calendar_weekends_controlled_by_profile": "Controlled by profile preferences"
+  "calendar_weekends_controlled_by_profile": "Controlled by profile preferences",
+  "date_filters": {
+    "1_week_from_now": "1 week from now",
+    "2_weeks_from_now": "2 weeks from now",
+    "1_month_from_now": "1 month from now",
+    "2_months_from_now": "2 months from now",
+    "1_week_ago": "1 week ago",
+    "2_weeks_ago": "2 weeks ago",
+    "1_month_ago": "1 month ago",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "last_7_days": "Last 7 days",
+    "last_30_days": "Last 30 days"
+  },
+  "weekdays": {
+    "sunday": "Sunday",
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday"
+  }
 }

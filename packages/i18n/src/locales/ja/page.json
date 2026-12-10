@@ -124,5 +124,21 @@
   },
   "page_content_limit_banner": {
     "message": "コンテンツの上限に達したため、リアルタイム同期がオフになっています。新しいページを作成するか、ネストされたページを使用して同期を続けてください。"
+  },
+  "pages_list": {
+    "search_placeholder": "Search pages",
+    "tabs": {
+      "public": "Public",
+      "private": "Private",
+      "archived": "Archived"
+    }
+  },
+  "page_form": {
+    "title_placeholder": "Title",
+    "title_max_length": "Max length of the name should be less than 255 characters"
+  },
+  "page_ai": {
+    "answering": "AI is answering...",
+    "prompt_placeholder": "Tell AI what to do..."
   }
 }

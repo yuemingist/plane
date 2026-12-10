@@ -54,7 +54,7 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
   const isCompact = viewMode === ENotificationViewMode.COMPACT;
   // hooks
   const router = useAppRouter();
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const { currentSelectedNotificationId, setCurrentSelectedNotificationId } = useWorkspaceNotifications();
   const { asJson: notification, markNotificationAsRead } = useNotification(notificationId);
   const { getIsIssuePeeked, setPeekIssue } = useIssueDetail();
@@ -253,14 +253,16 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
                 <p className="flex flex-shrink-0 items-center justify-end gap-x-1 text-tertiary">
                   <ClockOutline className="h-4 w-4" />
                   <span>
-                    Till {renderFormattedDate(notification.snoozed_till)},&nbsp;
-                    {renderFormattedTime(notification.snoozed_till, "12-hour")}
+                    {t("common.till_time", {
+                      date: renderFormattedDate(notification.snoozed_till, undefined, currentLocale) ?? "",
+                      time: renderFormattedTime(notification.snoozed_till, "12-hour"),
+                    })}
                   </span>
                 </p>
               ) : (
                 <p className="mt-auto flex-shrink-0 text-tertiary">
                   {(isPageNotification ? pageActivityTime : notification.created_at) &&
-                    calculateTimeAgo((isPageNotification ? pageActivityTime : notification.created_at)!)}
+                    calculateTimeAgo((isPageNotification ? pageActivityTime : notification.created_at)!, currentLocale)}
                 </p>
               )}
             </div>

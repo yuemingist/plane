@@ -10,6 +10,8 @@ import type { Editor } from "@tiptap/react";
 import { DragDropOutline } from "@makeplane/propel/icons";
 // constants
 import { CORE_EXTENSIONS } from "@/constants/extension";
+// helpers
+import { translateEditor } from "@/helpers/i18n-static";
 // types
 import type { BlockMenuOption } from "./block-menu";
 
@@ -86,7 +88,7 @@ export const getNodeOptions = (editor: Editor): BlockMenuOption[] => [
   {
     icon: DragDropOutline,
     key: "table-full-width",
-    label: "Fit to width",
+    label: translateEditor("editor.block_menu.fit_to_width", "Fit to width"),
     isDisabled: !editor.isActive(CORE_EXTENSIONS.TABLE),
     onClick: () => setTableToFullWidth(editor),
   },

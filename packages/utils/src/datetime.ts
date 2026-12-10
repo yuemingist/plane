@@ -5,7 +5,122 @@
  */
 
 import { differenceInDays, format, formatDistanceToNow, isAfter, isEqual, isValid, parseISO } from "date-fns";
-import { isNumber } from "lodash-es";
+import type { Locale } from "date-fns";
+import {
+  bg,
+  cs,
+  de,
+  enUS,
+  es,
+  fr,
+  id,
+  it,
+  ja,
+  ka,
+  ko,
+  nl,
+  pl,
+  ptBR,
+  ro,
+  ru,
+  sk,
+  tr,
+  uk,
+  vi,
+  zhCN,
+  zhTW,
+} from "date-fns/locale";
+
+const DATE_FNS_LOCALE_MAP = new Map<string, Locale>([
+  ["en", enUS],
+  ["en-us", enUS],
+  ["en-gb", enUS],
+  ["fr", fr],
+  ["es", es],
+  ["ja", ja],
+  ["zh-cn", zhCN],
+  ["zh-hans", zhCN],
+  ["zh", zhCN],
+  ["zh-tw", zhTW],
+  ["zh-hk", zhTW],
+  ["zh-hant", zhTW],
+  ["ru", ru],
+  ["it", it],
+  ["cs", cs],
+  ["sk", sk],
+  ["de", de],
+  ["ua", uk],
+  ["uk", uk],
+  ["pl", pl],
+  ["ko", ko],
+  ["pt-br", ptBR],
+  ["pt", ptBR],
+  ["id", id],
+  ["ro", ro],
+  ["vi-vn", vi],
+  ["vi", vi],
+  ["tr-tr", tr],
+  ["tr", tr],
+  ["ka-ge", ka],
+  ["ka", ka],
+  ["nl", nl],
+  ["bg", bg],
+]);
+
+const isDateFnsLocale = (value: unknown): value is Locale =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Locale).formatDistance === "function" &&
+  typeof (value as Locale).localize === "object" &&
+  (value as Locale).localize !== null;
+
+/**
+ * Resolves a Plane i18n language code or date-fns Locale object into a valid `date-fns` Locale.
+ * Falls back safely to `enUS` for empty, unknown, or malformed values.
+ */
+export const resolveDateFnsLocale = (locale?: string | Locale | null): Locale => {
+  if (!locale) return enUS;
+  if (isDateFnsLocale(locale)) return locale;
+  if (typeof locale !== "string") return enUS;
+
+  const normalized = locale.trim().replace(/_/g, "-").toLowerCase();
+  if (!normalized) return enUS;
+
+  const exactMatch = DATE_FNS_LOCALE_MAP.get(normalized);
+  if (exactMatch) return exactMatch;
+
+  const base = normalized.split("-")[0];
+  const baseMatch = base ? DATE_FNS_LOCALE_MAP.get(base) : undefined;
+  if (baseMatch) return baseMatch;
+
+  return enUS;
+};
+
+const ISO_DATE_LIKE_PATTERN = /^[+-]?\d{4,}-\d{1,2}(?:-\d{1,2})?(?:$|\D)/;
+
+const parseDateInputSafely = (value: string | number | Date | null | undefined): Date | undefined => {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (value instanceof Date) return isValid(value) ? value : undefined;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return undefined;
+    const parsed = new Date(value);
+    return isValid(parsed) ? parsed : undefined;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const isIsoLike = ISO_DATE_LIKE_PATTERN.test(trimmed);
+    const isoCandidate = isIsoLike ? trimmed.replace(/^([+-]?\d{4,}-\d{2}-\d{2})t/, "$1T").replace(/z$/, "Z") : trimmed;
+    const isoParsed = parseISO(isoCandidate);
+    if (isValid(isoParsed)) return isoParsed;
+    // Strict ISO-shaped strings (e.g. "2025-02-30", "+012025-02-30T10:00:00.000Z", "2025-02-30t10:00:00z")
+    // must not roll over via `new Date()`.
+    if (isIsoLike) return undefined;
+    const fallbackParsed = new Date(trimmed);
+    return isValid(fallbackParsed) ? fallbackParsed : undefined;
+  }
+  return undefined;
+};
 
 // Format Date Helpers
 /**
@@ -18,7 +133,8 @@ import { isNumber } from "lodash-es";
  */
 export const renderFormattedDate = (
   date: string | Date | undefined | null,
-  formatToken: string = "MMM dd, yyyy"
+  formatToken: string = "MMM dd, yyyy",
+  locale?: string | Locale | null
 ): string | undefined => {
   // Parse the date to check if it is valid
   const parsedDate = getDate(date);
@@ -26,13 +142,18 @@ export const renderFormattedDate = (
   if (!parsedDate) return;
   // Check if the parsed date is valid before formatting
   if (!isValid(parsedDate)) return; // Return null for invalid dates
+  const resolvedLocale = resolveDateFnsLocale(locale);
   let formattedDate;
   try {
     // Format the date in the format provided or default format (MMM dd, yyyy)
-    formattedDate = format(parsedDate, formatToken);
+    formattedDate = format(parsedDate, formatToken, { locale: resolvedLocale });
   } catch (_e) {
     // Format the date in format (MMM dd, yyyy) in case of any error
-    formattedDate = format(parsedDate, "MMM dd, yyyy");
+    try {
+      formattedDate = format(parsedDate, "MMM dd, yyyy", { locale: resolvedLocale });
+    } catch {
+      return undefined;
+    }
   }
   return formattedDate;
 };
@@ -43,7 +164,10 @@ export const renderFormattedDate = (
  * @param {string | Date} date
  * @example renderShortDateFormat("2024-01-01") // Jan 01
  */
-export const renderFormattedDateWithoutYear = (date: string | Date): string => {
+export const renderFormattedDateWithoutYear = (
+  date: string | Date | undefined | null,
+  locale?: string | Locale | null
+): string => {
   // Parse the date to check if it is valid
   const parsedDate = getDate(date);
   // return if undefined
@@ -51,7 +175,7 @@ export const renderFormattedDateWithoutYear = (date: string | Date): string => {
   // Check if the parsed date is valid before formatting
   if (!isValid(parsedDate)) return ""; // Return empty string for invalid dates
   // Format the date in short format (MMM dd)
-  const formattedDate = format(parsedDate, "MMM dd");
+  const formattedDate = format(parsedDate, "MMM dd", { locale: resolveDateFnsLocale(locale) });
   return formattedDate;
 };
 
@@ -165,55 +289,115 @@ export const findHowManyDaysLeft = (
 /**
  * @returns {string} formatted date in the form of amount of time passed since the event happened
  * @description Returns time passed since the event happened
- * @param {string | Date} time
+ * @param {string | number | Date | null | undefined} time
+ * @param {string | Locale | null | undefined} locale
  * @example calculateTimeAgo("2023-01-01") // 1 year ago
  */
-export const calculateTimeAgo = (time: string | number | Date | null): string => {
-  if (!time) return "";
-  // Parse the time to check if it is valid
-  const parsedTime = typeof time === "string" || typeof time === "number" ? parseISO(String(time)) : time;
-  // return if undefined
-  if (!parsedTime) return ""; // Return empty string for invalid dates
-  // Format the time in the form of amount of time passed since the event happened
-  const distance = formatDistanceToNow(parsedTime, { addSuffix: true });
-  return distance;
+export const calculateTimeAgo = (
+  time: string | number | Date | null | undefined,
+  locale?: string | Locale | null
+): string => {
+  const parsedTime = parseDateInputSafely(time);
+  if (!parsedTime) return "";
+  try {
+    return formatDistanceToNow(parsedTime, {
+      addSuffix: true,
+      locale: resolveDateFnsLocale(locale),
+    });
+  } catch {
+    return "";
+  }
 };
 
-export function calculateTimeAgoShort(date: string | number | Date | null): string {
-  if (!date) {
+type TShortTimeUnits = {
+  s: string;
+  m: string;
+  h: string;
+  d: string;
+  mo: string;
+  y: string;
+};
+
+const ZH_CN_SHORT_TIME_UNITS: TShortTimeUnits = { s: "秒", m: "分钟", h: "小时", d: "天", mo: "个月", y: "年" };
+const ZH_TW_SHORT_TIME_UNITS: TShortTimeUnits = { s: "秒", m: "分鐘", h: "小時", d: "天", mo: "個月", y: "年" };
+const JA_SHORT_TIME_UNITS: TShortTimeUnits = { s: "秒", m: "分", h: "時間", d: "日", mo: "か月", y: "年" };
+const KO_SHORT_TIME_UNITS: TShortTimeUnits = { s: "초", m: "분", h: "시간", d: "일", mo: "개월", y: "년" };
+
+const SHORT_TIME_UNITS = new Map<string, TShortTimeUnits>([
+  ["zh-cn", ZH_CN_SHORT_TIME_UNITS],
+  ["zh-hans", ZH_CN_SHORT_TIME_UNITS],
+  ["zh", ZH_CN_SHORT_TIME_UNITS],
+  ["zh-tw", ZH_TW_SHORT_TIME_UNITS],
+  ["zh-hk", ZH_TW_SHORT_TIME_UNITS],
+  ["zh-hant", ZH_TW_SHORT_TIME_UNITS],
+  ["ja", JA_SHORT_TIME_UNITS],
+  ["ko", KO_SHORT_TIME_UNITS],
+]);
+
+const DEFAULT_SHORT_TIME_UNITS: TShortTimeUnits = {
+  s: "s",
+  m: "m",
+  h: "h",
+  d: "d",
+  mo: "mo",
+  y: "y",
+};
+
+const resolveShortTimeUnits = (locale?: string | Locale | null): TShortTimeUnits => {
+  if (!locale) return DEFAULT_SHORT_TIME_UNITS;
+  if (typeof locale === "string") {
+    const normalized = locale.trim().replace(/_/g, "-").toLowerCase();
+    const exactMatch = SHORT_TIME_UNITS.get(normalized);
+    if (exactMatch) return exactMatch;
+    const base = normalized.split("-")[0];
+    const baseMatch = base ? SHORT_TIME_UNITS.get(base) : undefined;
+    if (baseMatch) return baseMatch;
+    return DEFAULT_SHORT_TIME_UNITS;
+  }
+  const code = locale.code?.toLowerCase();
+  if (!code) return DEFAULT_SHORT_TIME_UNITS;
+  return SHORT_TIME_UNITS.get(code) ?? DEFAULT_SHORT_TIME_UNITS;
+};
+
+export function calculateTimeAgoShort(
+  date: string | number | Date | null | undefined,
+  locale?: string | Locale | null
+): string {
+  const parsedDate = parseDateInputSafely(date);
+  if (!parsedDate) {
     return "";
   }
 
-  const parsedDate = typeof date === "string" ? parseISO(date) : new Date(date);
+  const units = resolveShortTimeUnits(locale);
   const now = new Date();
-  const diffInSeconds = (now.getTime() - parsedDate.getTime()) / 1000;
+  const diffInSeconds = Math.max(0, (now.getTime() - parsedDate.getTime()) / 1000);
 
   if (diffInSeconds < 60) {
-    return `${Math.floor(diffInSeconds)}s`;
+    return `${Math.floor(diffInSeconds)}${units.s}`;
   }
 
   const diffInMinutes = diffInSeconds / 60;
   if (diffInMinutes < 60) {
-    return `${Math.floor(diffInMinutes)}m`;
+    return `${Math.floor(diffInMinutes)}${units.m}`;
   }
 
   const diffInHours = diffInMinutes / 60;
   if (diffInHours < 24) {
-    return `${Math.floor(diffInHours)}h`;
+    return `${Math.floor(diffInHours)}${units.h}`;
   }
 
   const diffInDays = diffInHours / 24;
   if (diffInDays < 30) {
-    return `${Math.floor(diffInDays)}d`;
+    return `${Math.floor(diffInDays)}${units.d}`;
   }
 
   const diffInMonths = diffInDays / 30;
   if (diffInMonths < 12) {
-    return `${Math.floor(diffInMonths)}mo`;
+    return `${Math.floor(diffInMonths)}${units.mo}`;
   }
 
   const diffInYears = diffInMonths / 12;
-  return `${Math.floor(diffInYears)}y`;
+  return `${Math.floor(diffInYears)}${units.y}`;
 }
 
 // Date Validation Helpers
@@ -284,15 +468,22 @@ export const getDate = (date: string | Date | undefined | null): Date | undefine
   try {
     if (!date || date === "") return;
 
-    if (typeof date !== "string" && !(date instanceof String)) return date;
+    if (typeof date !== "string") {
+      if (Object.prototype.toString.call(date) !== "[object String]") return date;
+    }
 
-    const [yearString, monthString, dayString] = date.substring(0, 10).split("-");
-    const year = parseInt(yearString);
-    const month = parseInt(monthString);
-    const day = parseInt(dayString);
-    if (!isNumber(year) || !isNumber(month) || !isNumber(day)) return;
+    const [yearString, monthString, dayString] = String(date).substring(0, 10).split("-");
+    const year = parseInt(yearString, 10);
+    const month = parseInt(monthString, 10);
+    const day = parseInt(dayString, 10);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return;
 
-    return new Date(year, month - 1, day);
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+      return undefined;
+    }
+
+    return parsed;
   } catch (_e) {
     return undefined;
   }
@@ -400,13 +591,16 @@ export const generateDateArray = (startDate: string | Date, endDate: string | Da
   const dateArray = [];
 
   // Use a while loop to generate dates between the range
-  while (start <= end) {
+  let cursorMs = start.getTime();
+  const endMs = end.getTime();
+  while (cursorMs <= endMs) {
     // Push the current date (converted to ISO string for consistency)
     dateArray.push({
       date: new Date(start).toISOString().split("T")[0],
     });
     // Increment the date by 1 day (86400000 milliseconds)
     start.setDate(start.getDate() + 1);
+    cursorMs = start.getTime();
   }
 
   return dateArray;
@@ -491,47 +685,53 @@ export const checkDateCriteria = (dateToCheck: Date | null, filterDate: Date, ty
  */
 export const formatDateRange = (
   parsedStartDate: Date | null | undefined,
-  parsedEndDate: Date | null | undefined
+  parsedEndDate: Date | null | undefined,
+  locale?: string | Locale | null
 ): string => {
-  // If no dates are provided
-  if (!parsedStartDate && !parsedEndDate) {
+  const validStartDate = parsedStartDate && isValid(parsedStartDate) ? parsedStartDate : undefined;
+  const validEndDate = parsedEndDate && isValid(parsedEndDate) ? parsedEndDate : undefined;
+
+  // If no valid dates are provided
+  if (!validStartDate && !validEndDate) {
     return "";
   }
 
+  const resolvedLocale = resolveDateFnsLocale(locale);
+
   // If only start date is provided
-  if (parsedStartDate && !parsedEndDate) {
-    return format(parsedStartDate, "MMM dd, yyyy");
+  if (validStartDate && !validEndDate) {
+    return format(validStartDate, "MMM dd, yyyy", { locale: resolvedLocale });
   }
 
   // If only end date is provided
-  if (!parsedStartDate && parsedEndDate) {
-    return format(parsedEndDate, "MMM dd, yyyy");
+  if (!validStartDate && validEndDate) {
+    return format(validEndDate, "MMM dd, yyyy", { locale: resolvedLocale });
   }
 
   // If both dates are provided
-  if (parsedStartDate && parsedEndDate) {
-    const startYear = parsedStartDate.getFullYear();
-    const startMonth = parsedStartDate.getMonth();
-    const endYear = parsedEndDate.getFullYear();
-    const endMonth = parsedEndDate.getMonth();
+  if (validStartDate && validEndDate) {
+    const startYear = validStartDate.getFullYear();
+    const startMonth = validStartDate.getMonth();
+    const endYear = validEndDate.getFullYear();
+    const endMonth = validEndDate.getMonth();
 
     // Same year, same month
     if (startYear === endYear && startMonth === endMonth) {
-      const startDay = format(parsedStartDate, "dd");
-      const endDay = format(parsedEndDate, "dd");
-      return `${format(parsedStartDate, "MMM")} ${startDay} - ${endDay}, ${startYear}`;
+      const startDay = format(validStartDate, "dd", { locale: resolvedLocale });
+      const endDay = format(validEndDate, "dd", { locale: resolvedLocale });
+      return `${format(validStartDate, "MMM", { locale: resolvedLocale })} ${startDay} - ${endDay}, ${startYear}`;
     }
 
     // Same year, different month
     if (startYear === endYear) {
-      const startFormatted = format(parsedStartDate, "MMM dd");
-      const endFormatted = format(parsedEndDate, "MMM dd");
+      const startFormatted = format(validStartDate, "MMM dd", { locale: resolvedLocale });
+      const endFormatted = format(validEndDate, "MMM dd", { locale: resolvedLocale });
       return `${startFormatted} - ${endFormatted}, ${startYear}`;
     }
 
     // Different year
-    const startFormatted = format(parsedStartDate, "MMM dd, yyyy");
-    const endFormatted = format(parsedEndDate, "MMM dd, yyyy");
+    const startFormatted = format(validStartDate, "MMM dd, yyyy", { locale: resolvedLocale });
+    const endFormatted = format(validEndDate, "MMM dd, yyyy", { locale: resolvedLocale });
     return `${startFormatted} - ${endFormatted}`;
   }
 

@@ -30,6 +30,7 @@
       "delete": {
         "title": "Delete work item",
         "content": "Are you sure you want to delete work item {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Work item deleted successfully"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Move {value} to project work items"
     },
     "source": {
-      "in-app": "in-app"
+      "in-app": "in-app",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Created at",

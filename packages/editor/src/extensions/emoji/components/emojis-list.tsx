@@ -18,6 +18,8 @@ import {
 // plane imports
 import { useOutsideClickDetector } from "@plane/hooks";
 import { cn } from "@plane/utils";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 
 export type EmojiItem = {
   name: string;
@@ -40,6 +42,7 @@ export const EmojisListDropdown = forwardRef(function EmojisListDropdown(
   ref: React.ForwardedRef<EmojiListRef>
 ) {
   const { items, command, query, onClose, forceOpen = false } = props;
+  const { tEditor } = useEditorTranslation();
   // states
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [isVisible, setIsVisible] = useState(false);
@@ -140,6 +143,7 @@ export const EmojisListDropdown = forwardRef(function EmojisListDropdown(
         render={
           <div
             ref={dropdownContainerRef}
+            role="presentation"
             className={cn("invisible relative opacity-0 transition-opacity", {
               "visible opacity-100": isVisible,
             })}
@@ -181,7 +185,9 @@ export const EmojisListDropdown = forwardRef(function EmojisListDropdown(
             })}
           </SuggestionMenuGroup>
         ) : (
-          <div className="p-2 text-center text-body-sm-regular text-placeholder">No emojis found</div>
+          <div className="p-2 text-center text-body-sm-regular text-placeholder">
+            {tEditor("editor.menus.no_emojis_found", "No emojis found")}
+          </div>
         )}
       </SuggestionMenu>
     </>

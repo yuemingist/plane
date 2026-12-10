@@ -32,7 +32,7 @@ export type ProjectOverviewViewProps = {
 
 export const ProjectOverviewView = observer(function ProjectOverviewView(props: ProjectOverviewViewProps) {
   const { workspaceSlug, projectId } = props;
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const { updateProject } = useProject();
   const { allowPermissions } = useUserPermissions();
 
@@ -262,7 +262,7 @@ export const ProjectOverviewView = observer(function ProjectOverviewView(props: 
                     </p>
                   </div>
                   <span className="shrink-0 text-caption-sm-regular whitespace-nowrap text-tertiary">
-                    {calculateTimeAgo(event.created_at)}
+                    {calculateTimeAgo(event.created_at, currentLocale)}
                   </span>
                 </li>
               ))}

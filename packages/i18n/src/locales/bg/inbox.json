@@ -30,6 +30,7 @@
       "delete": {
         "title": "Изтриване на работен елемент",
         "content": "Сигурни ли сте, че искате да изтриете работния елемент {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Работният елемент е изтрит успешно"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Премести {value} в работните елементи на проекта"
     },
     "source": {
-      "in-app": "в приложението"
+      "in-app": "в приложението",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Създаден на",

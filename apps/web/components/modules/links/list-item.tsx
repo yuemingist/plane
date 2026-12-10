@@ -32,7 +32,7 @@ type Props = {
 export const ModulesLinksListItem = observer(function ModulesLinksListItem(props: Props) {
   const { handleDeleteLink, handleEditLink, isEditingAllowed, link } = props;
   // plane hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   // store hooks
   const { getUserDetails } = useMember();
   // derived values
@@ -74,9 +74,13 @@ export const ModulesLinksListItem = observer(function ModulesLinksListItem(props
           </a>
         </Tooltip>
         <p className="truncate text-caption-md-regular text-placeholder">
-          Added {calculateTimeAgo(link.created_at)}{" "}
+          {t("common.added_time_ago", { time: calculateTimeAgo(link.created_at, currentLocale) })}{" "}
           {createdByDetails && (
-            <>by {createdByDetails?.is_bot ? createdByDetails?.first_name + " Bot" : createdByDetails?.display_name}</>
+            <>
+              {t("common.added_by", {
+                name: createdByDetails?.is_bot ? createdByDetails?.first_name + " Bot" : createdByDetails?.display_name,
+              })}
+            </>
           )}
         </p>
       </div>

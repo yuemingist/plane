@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@makeplane/propel/components/icon";
 import { ToolbarButton } from "@makeplane/propel/elements/toolbar";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 // local imports
 import { ImageFullScreenModal } from "./modal";
 
@@ -27,6 +29,7 @@ type Props = {
 
 export function ImageFullScreenActionRoot(props: Props) {
   const { image, isTouchDevice, toggleToolbarViewStatus } = props;
+  const { tEditor } = useEditorTranslation();
   const openerRef = useRef<HTMLButtonElement>(null);
   // states
   const [isFullScreenEnabled, setIsFullScreenEnabled] = useState(false);
@@ -49,7 +52,7 @@ export function ImageFullScreenActionRoot(props: Props) {
         width={width}
         toggleFullScreenMode={setIsFullScreenEnabled}
       />
-      <Tooltip label="View in full screen" disabled={isTouchDevice}>
+      <Tooltip label={tEditor("editor.image.view_fullscreen", "View in full screen")} disabled={isTouchDevice}>
         <ToolbarButton
           ref={openerRef}
           type="button"
@@ -60,7 +63,7 @@ export function ImageFullScreenActionRoot(props: Props) {
             e.stopPropagation();
             setIsFullScreenEnabled(true);
           }}
-          aria-label="View image in full screen"
+          aria-label={tEditor("editor.image.view_image_fullscreen", "View image in full screen")}
         >
           <Icon icon={FullScreenOutline} />
         </ToolbarButton>

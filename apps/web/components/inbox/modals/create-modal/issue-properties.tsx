@@ -105,7 +105,7 @@ export const InboxIssueProperties = observer(function InboxIssueProperties(props
           value={getDate(data?.start_date) ?? null}
           onChange={(date) => handleData("start_date", date ? renderFormattedPayloadDate(date) : "")}
           minDate={minDate ?? undefined}
-          placeholder="Start date"
+          placeholder={t("start_date")}
           icon={<CalendarOutline />}
           weekStartsOn={userProfile?.start_of_the_week}
           clearable
@@ -120,7 +120,7 @@ export const InboxIssueProperties = observer(function InboxIssueProperties(props
         value={getDate(data?.target_date) ?? null}
         onChange={(date) => handleData("target_date", date ? renderFormattedPayloadDate(date) : "")}
         minDate={minDate ?? undefined}
-        placeholder="Due date"
+        placeholder={t("due_date")}
         icon={<CalendarOutline />}
         weekStartsOn={userProfile?.start_of_the_week}
         clearable
@@ -135,7 +135,7 @@ export const InboxIssueProperties = observer(function InboxIssueProperties(props
           value={data?.cycle_id || null}
           onChange={(cycleId) => handleData("cycle_id", cycleId)}
           projectId={projectId}
-          placeholder="Cycle"
+          placeholder={t("cycle.label", { count: 1 })}
           variant="pill-md"
           tabIndex={getIndex("cycle_id")}
         />

@@ -40,21 +40,29 @@ export const ensurePixelString = <TDefault>(
 
 export const IMAGE_ALIGNMENT_OPTIONS: {
   label: string;
+  labelKey: string;
+  ariaLabelKey: string;
   value: TCustomImageAlignment;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
 }[] = [
   {
     label: "Left",
+    labelKey: "editor.image.left",
+    ariaLabelKey: "editor.image.align_left",
     value: "left",
     icon: AlignLeftOutline,
   },
   {
     label: "Center",
+    labelKey: "editor.image.center",
+    ariaLabelKey: "editor.image.align_center",
     value: "center",
     icon: AlignCenterOutline,
   },
   {
     label: "Right",
+    labelKey: "editor.image.right",
+    ariaLabelKey: "editor.image.align_right",
     value: "right",
     icon: AlignRightOutline,
   },

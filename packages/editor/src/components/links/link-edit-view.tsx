@@ -14,18 +14,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LinkViewProps, LinkViews } from "@/components/links";
 // helpers
 import { isValidHttpUrl } from "@/helpers/common";
+import { useEditorTranslation } from "@/helpers/i18n";
 
 type InputViewProps = {
   label: string;
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
-  autoFocus?: boolean;
+  shouldFocus?: boolean;
 };
 
-function InputView({ label, value, placeholder, onChange, autoFocus }: InputViewProps) {
+function InputView({ label, value, placeholder, onChange, shouldFocus }: InputViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (shouldFocus) {
+      containerRef.current?.querySelector("input")?.focus();
+    }
+  }, [shouldFocus]);
+
   return (
-    <div className="w-[280px]">
+    <div ref={containerRef} className="w-[280px]">
       <InputField
         size="md"
         orientation="vertical"
@@ -35,7 +44,6 @@ function InputView({ label, value, placeholder, onChange, autoFocus }: InputView
         onClick={(e) => e.stopPropagation()}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        autoFocus={autoFocus}
       />
     </div>
   );
@@ -48,6 +56,7 @@ type LinkEditViewProps = {
 
 export function LinkEditView({ viewProps }: LinkEditViewProps) {
   const { editor, from, to, url: initialUrl, text: initialText, closeLinkView } = viewProps;
+  const { tEditor } = useEditorTranslation();
 
   // State
   const [positionRef] = useState({ from, to });
@@ -142,6 +151,7 @@ export function LinkEditView({ viewProps }: LinkEditViewProps) {
 
   return (
     <div
+      role="group"
       onKeyDown={handleKeyDown}
       className="shadow-md animate-in fade-in flex translate-y-1 flex-col gap-3 rounded-sm border-2 border-subtle bg-layer-1 p-2"
       style={{
@@ -149,8 +159,19 @@ export function LinkEditView({ viewProps }: LinkEditViewProps) {
       }}
       tabIndex={0}
     >
-      <InputView label="URL" placeholder="Enter or paste URL" value={localUrl} onChange={setLocalUrl} autoFocus />
-      <InputView label="Text" placeholder="Enter Text to display" value={localText} onChange={handleTextChange} />
+      <InputView
+        label={tEditor("editor.link.url", "URL")}
+        placeholder={tEditor("editor.link.url_placeholder", "Enter or paste URL")}
+        value={localUrl}
+        onChange={setLocalUrl}
+        shouldFocus
+      />
+      <InputView
+        label={tEditor("editor.link.text", "Text")}
+        placeholder={tEditor("editor.link.text_placeholder", "Enter Text to display")}
+        value={localText}
+        onChange={handleTextChange}
+      />
       <div className="bg-strong mb-1 h-[1px] w-full gap-2" />
       <Button
         type="button"
@@ -163,7 +184,7 @@ export function LinkEditView({ viewProps }: LinkEditViewProps) {
         }}
       >
         <Icon icon={UnlinkOutline} />
-        Remove Link
+        {tEditor("editor.link.remove_link", "Remove Link")}
       </Button>
     </div>
   );

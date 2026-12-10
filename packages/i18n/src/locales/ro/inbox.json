@@ -30,6 +30,7 @@
       "delete": {
         "title": "Șterge activitatea",
         "content": "Ești sigur că vrei să ștergi activitatea {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Activitatea a fost ștersă cu succes"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Mută {value} în activitățile proiectului"
     },
     "source": {
-      "in-app": "în aplicație"
+      "in-app": "în aplicație",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Creată la",

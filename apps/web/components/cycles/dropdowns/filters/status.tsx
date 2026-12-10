@@ -26,7 +26,7 @@ export const FilterStatus = observer(function FilterStatus(props: Props) {
 
   return (
     <FilterSubmenu
-      label="Status of the cycle"
+      label={t("common.filter_labels.status_of_cycle")}
       options={options}
       appliedFilters={appliedFilters}
       onToggle={handleUpdate}

@@ -30,6 +30,7 @@
       "delete": {
         "title": "Excluir item de trabalho",
         "content": "Tem certeza de que deseja excluir o item de trabalho {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Item de trabalho excluído com sucesso"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Mover {value} para os itens de trabalho do projeto"
     },
     "source": {
-      "in-app": "no aplicativo"
+      "in-app": "no aplicativo",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Criado em",

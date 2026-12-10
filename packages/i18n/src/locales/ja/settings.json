@@ -68,6 +68,15 @@
         "description": "アプリ内のすべてのカレンダー表示に適用されます。",
         "updated": "週の始まりを更新しました",
         "update_failed": "しばらくしてからもう一度お試しください。"
+      },
+      "select_language": "Select a language",
+      "timezone": {
+        "updated": "Timezone updated successfully",
+        "update_failed": "Failed to update timezone"
+      },
+      "language": {
+        "updated": "Language updated successfully",
+        "update_failed": "Failed to update language"
       }
     },
     "notifications": {

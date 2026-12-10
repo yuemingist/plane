@@ -35,7 +35,7 @@ export const DescriptionVersionsDropdown = observer(function DescriptionVersions
     ? getUserDetails(latestVersion?.owned_by)?.display_name
     : entityInformation.createdByDisplayName;
   // translation
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
 
   return (
     <Menu>
@@ -58,7 +58,7 @@ export const DescriptionVersionsDropdown = observer(function DescriptionVersions
           <p className="text-caption-sm-regular">
             {t("description_versions.last_edited_by")}{" "}
             <span className="font-medium">{lastUpdatedByUserDisplayName ?? t("common.deactivated_user")}</span>{" "}
-            {calculateTimeAgo(lastUpdatedAt)}
+            {calculateTimeAgo(lastUpdatedAt, currentLocale)}
           </p>
         </div>
         {!disabled && <ChevronDownOutline className="size-4 flex-shrink-0" />}

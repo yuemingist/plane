@@ -10,6 +10,7 @@ import { AiStar1Outline, CornerRightDownOutline, RefreshOutline, UpgradeOutline 
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 // components
 import { cn } from "@plane/utils";
+import { useTranslation } from "@plane/i18n";
 import { RichTextEditor } from "@/components/editor/rich-text";
 // helpers
 // hooks
@@ -25,6 +26,7 @@ type Props = {
 
 export function AskPiMenu(props: Props) {
   const { handleInsertText, handleRegenerate, isRegenerating, response, workspaceSlug } = props;
+  const { t } = useTranslation();
   // states
   const [query, setQuery] = useState("");
   // store hooks
@@ -94,7 +96,7 @@ export function AskPiMenu(props: Props) {
             </div>
           </div>
         ) : (
-          <p className="text-body-xs-regular text-secondary">AI is answering...</p>
+          <p className="text-body-xs-regular text-secondary">{t("page_ai.answering")}</p>
         )}
       </div>
       <div className="px-4 py-3">
@@ -107,7 +109,7 @@ export function AskPiMenu(props: Props) {
             className="w-full border-none bg-transparent text-body-xs-regular outline-none placeholder:text-placeholder"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tell AI what to do..."
+            placeholder={t("page_ai.prompt_placeholder")}
           />
           <span className="grid size-4 flex-shrink-0 place-items-center">
             <UpgradeOutline className="size-4 text-secondary" />

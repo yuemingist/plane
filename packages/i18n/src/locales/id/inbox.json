@@ -30,6 +30,7 @@
       "delete": {
         "title": "Hapus item kerja",
         "content": "Apakah Anda yakin ingin menghapus item kerja {value}?",
+        "warning": "The work item will only be deleted from the intake and this action cannot be undone.",
         "success": "Item kerja berhasil dihapus"
       }
     },
@@ -50,7 +51,8 @@
       "move": "Pindahkan {value} ke item kerja proyek"
     },
     "source": {
-      "in-app": "dalam aplikasi"
+      "in-app": "dalam aplikasi",
+      "forms_user": "Intake Form user"
     },
     "order_by": {
       "created_at": "Dibuat pada",

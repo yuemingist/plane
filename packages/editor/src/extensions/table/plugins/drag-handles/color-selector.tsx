@@ -14,6 +14,8 @@ import { DeactivatedOutline, PaletteOutline } from "@makeplane/propel/icons";
 // constants
 import { COLORS_LIST } from "@/constants/common";
 import { CORE_EXTENSIONS } from "@/constants/extension";
+// helpers
+import { useEditorTranslation } from "@/helpers/i18n";
 
 // TODO: implement text color selector
 
@@ -44,9 +46,16 @@ const handleBackgroundColorChange = (editor: Editor, color: string | null) => {
 
 export function TableDragHandleDropdownColorSelector(props: Props) {
   const { editor, onSelect } = props;
+  const { tEditor } = useEditorTranslation();
+  const backgroundColorsLabel = tEditor("editor.toolbar.background_colors", "Background colors");
 
   return (
-    <Collapsible defaultOpen hug icon={<Icon icon={PaletteOutline} />} trigger="Color">
+    <Collapsible
+      defaultOpen
+      hug
+      icon={<Icon icon={PaletteOutline} />}
+      trigger={tEditor("editor.toolbar.color", "Color")}
+    >
       <div className="pb-2">
         {/* <div className="space-y-1.5">
           <p className="text-11 text-tertiary font-semibold">Text colors</p>
@@ -71,31 +80,34 @@ export function TableDragHandleDropdownColorSelector(props: Props) {
             </button>
           </div>
         </div> */}
-        <div role="group" aria-label="Background colors">
+        <div role="group" aria-label={backgroundColorsLabel}>
           <MenuLabel>
-            <MenuLabelTitle>Background colors</MenuLabelTitle>
+            <MenuLabelTitle>{backgroundColorsLabel}</MenuLabelTitle>
           </MenuLabel>
           <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
-            {COLORS_LIST.map((color) => (
-              <button
-                key={color.key}
-                type="button"
-                aria-label={`${color.label} background color`}
-                className="size-6 shrink-0 cursor-pointer rounded-sm border-xs border-subtle transition-opacity outline-none hover:opacity-60 focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-1"
-                style={{
-                  backgroundColor: color.backgroundColor,
-                }}
-                onClick={() => {
-                  handleBackgroundColorChange(editor, color.backgroundColor);
-                  onSelect(color.backgroundColor);
-                }}
-              />
-            ))}
+            {COLORS_LIST.map((color) => {
+              const colorLabel = tEditor(color.labelKey, color.label);
+              return (
+                <button
+                  key={color.key}
+                  type="button"
+                  aria-label={`${colorLabel} ${backgroundColorsLabel}`}
+                  className="size-6 shrink-0 cursor-pointer rounded-sm border-xs border-subtle transition-opacity outline-none hover:opacity-60 focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-1"
+                  style={{
+                    backgroundColor: color.backgroundColor,
+                  }}
+                  onClick={() => {
+                    handleBackgroundColorChange(editor, color.backgroundColor);
+                    onSelect(color.backgroundColor);
+                  }}
+                />
+              );
+            })}
             <IconButton
               type="button"
               variant="secondary"
               size="sm"
-              aria-label="Clear background color"
+              aria-label={tEditor("editor.toolbar.clear_background_color", "Clear background color")}
               onClick={() => {
                 handleBackgroundColorChange(editor, null);
                 onSelect(null);

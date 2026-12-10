@@ -17,6 +17,7 @@ export * from "@/constants/common";
 
 // helpers
 export * from "@/helpers/common";
+export { translateEditorWithT } from "@/helpers/i18n";
 export * from "@/helpers/inline-comment-anchor";
 export * from "@/helpers/presence";
 export * from "@/helpers/yjs-utils";

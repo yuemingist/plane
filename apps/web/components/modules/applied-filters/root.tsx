@@ -12,7 +12,7 @@ import { CloseOutline } from "@makeplane/propel/icons";
 import type { TModuleDisplayFilters, TModuleFilters } from "@plane/types";
 // components
 import { Header, EHeaderVariant } from "@plane/blocks/layout";
-import { replaceUnderscoreIfSnakeCase } from "@plane/utils";
+import { getFilterKeyLabel } from "@/helpers/filter-i18n";
 import { AppliedDateFilters, AppliedMembersFilters, AppliedStatusFilters } from "@/components/modules";
 import { APPLIED_FILTER_GROUP_CLASSNAME, RemovableChip } from "@/components/common/removable-chip";
 // helpers
@@ -57,12 +57,12 @@ export function ModuleAppliedFiltersList(props: Props) {
           if (!value) return;
           if (Array.isArray(value) && value.length === 0) return;
 
+          const filterLabel = getFilterKeyLabel(filterKey, t);
+
           return (
             <div key={filterKey} className={APPLIED_FILTER_GROUP_CLASSNAME}>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-caption-sm-regular text-tertiary capitalize">
-                  {replaceUnderscoreIfSnakeCase(filterKey)}
-                </span>
+                <span className="text-caption-sm-regular text-tertiary capitalize">{filterLabel}</span>
                 {filterKey === "status" && (
                   <AppliedStatusFilters
                     editable={isEditingAllowed}
@@ -89,7 +89,7 @@ export function ModuleAppliedFiltersList(props: Props) {
                     type="button"
                     variant="ghost"
                     size="xs"
-                    aria-label={`${t("aria_labels.common.remove")}: ${replaceUnderscoreIfSnakeCase(filterKey)}`}
+                    aria-label={`${t("aria_labels.common.remove")}: ${filterLabel}`}
                     onClick={() => handleRemoveFilter(filterKey, null)}
                     icon={<Icon icon={CloseOutline} />}
                   />
@@ -101,11 +101,11 @@ export function ModuleAppliedFiltersList(props: Props) {
         {!isArchived && isFavoriteFilterApplied && (
           <div key="module_display_filters" className={APPLIED_FILTER_GROUP_CLASSNAME}>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-caption-sm-regular text-tertiary capitalize">Modules</span>
+              <span className="text-caption-sm-regular text-tertiary capitalize">{t("common.modules")}</span>
               <RemovableChip
                 variant="soft"
-                label="Favorite"
-                ariaLabel="Favorite"
+                label={t("common.filter_labels.favorite")}
+                ariaLabel={t("common.filter_labels.favorite")}
                 onRemove={
                   isEditingAllowed
                     ? () =>
