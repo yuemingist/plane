@@ -412,6 +412,28 @@ class _UnsafePMDocumentError(ValueError):
     """Raised when a ProseMirror JSON document contains unknown/invalid nodes or marks."""
 
 
+def _validate_pm_marks(node: dict) -> bool:
+    """Validate optional ProseMirror marks without risking TypeError; return True if marked as link."""
+    marks = node.get("marks")
+    if marks is None:
+        return False
+    if not isinstance(marks, list):
+        raise _UnsafePMDocumentError
+    is_link = False
+    for mark in marks:
+        if not isinstance(mark, dict):
+            raise _UnsafePMDocumentError
+        mark_attrs = mark.get("attrs")
+        if mark_attrs is not None and not isinstance(mark_attrs, dict):
+            raise _UnsafePMDocumentError
+        mark_type = mark.get("type")
+        if not isinstance(mark_type, str) or mark_type not in PM_ALLOWED_MARKS:
+            raise _UnsafePMDocumentError
+        if mark_type == "link":
+            is_link = True
+    return is_link
+
+
 def _collect_pm_chunks(node, chunks: list[str], state: list[int], level: int) -> None:
     if level > PM_MAX_DEPTH or not isinstance(node, dict):
         raise _UnsafePMDocumentError
@@ -431,23 +453,18 @@ def _collect_pm_chunks(node, chunks: list[str], state: list[int], level: int) ->
     if children is not None and not isinstance(children, list):
         raise _UnsafePMDocumentError
 
+    is_link = _validate_pm_marks(node)
+
     if node_type == "text":
         text = node.get("text")
         if not isinstance(text, str) or children:
             raise _UnsafePMDocumentError
-        marks = node.get("marks")
-        is_link = False
-        if marks is not None:
-            if not isinstance(marks, list):
-                raise _UnsafePMDocumentError
-            for mark in marks:
-                if not isinstance(mark, dict) or mark.get("type") not in PM_ALLOWED_MARKS:
-                    raise _UnsafePMDocumentError
-                if mark.get("type") == "link":
-                    is_link = True
         if not is_link:
             chunks.append(text)
         return
+
+    if "text" in node:
+        raise _UnsafePMDocumentError
 
     if node_type in PM_LINE_BREAK_NODES:
         if children:
@@ -456,6 +473,8 @@ def _collect_pm_chunks(node, chunks: list[str], state: list[int], level: int) ->
         return
 
     if node_type in PM_OMITTED_NODES:
+        if children:
+            raise _UnsafePMDocumentError
         return
 
     if node_type not in PM_PROSE_BLOCK_NODES:
@@ -477,7 +496,7 @@ def extract_pm_safe_text(body) -> str | None:
     chunks: list[str] = []
     try:
         _collect_pm_chunks(body, chunks, [0], 0)
-    except _UnsafePMDocumentError:
+    except (_UnsafePMDocumentError, TypeError):
         return None
     raw = "".join(chunks)
     lines = []

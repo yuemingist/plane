@@ -487,6 +487,57 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
         description_html="<p>未知节点</p>",
         content_schema_version=2,
     )
+    spoofed_v2_emoji_child = Page.objects.create(
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Emoji Child",
+        description_json={
+            "type": "doc",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": "表情下挂未知子节点"}]},
+                {"type": "emoji", "attrs": {"name": "smile"}, "content": [{"type": "evilChild"}]},
+            ],
+        },
+        description_html="<p>表情下挂未知子节点</p>",
+        content_schema_version=2,
+    )
+    bad_mark_doc_list = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": "畸形list标记", "marks": [{"type": ["bold"]}]}],
+            }
+        ],
+    }
+    bad_mark_doc_dict = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": "畸形dict标记", "marks": [{"type": {"k": "v"}}]}],
+            }
+        ],
+    }
+    pk_a, pk_b = sorted((uuid4(), uuid4()))
+    spoofed_v2_bad_mark = Page.objects.create(
+        id=pk_a,
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 Bad Mark",
+        description_json=bad_mark_doc_list,
+        description_html="<p>畸形list标记</p>",
+        content_schema_version=2,
+    )
+    spoofed_v2_after_bad_mark = Page.objects.create(
+        id=pk_b,
+        workspace=workspace,
+        owned_by=create_user,
+        name="Spoofed V2 After Bad Mark",
+        description_json=bad_mark_doc_dict,
+        description_html="<p>畸形dict标记</p>",
+        content_schema_version=2,
+    )
     assert is_page_v2_projection_safe(doc, cleaned_html) is True
     assert is_page_v2_projection_safe({}, "<p>看似无害的旧HTML</p>") is False
     assert is_page_v2_projection_safe(spoofed_v2_mention.description_json, spoofed_v2_mention.description_html) is False
@@ -504,6 +555,12 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
         is_page_v2_projection_safe(spoofed_v2_unknown_node.description_json, spoofed_v2_unknown_node.description_html)
         is False
     )
+    assert (
+        is_page_v2_projection_safe(spoofed_v2_emoji_child.description_json, spoofed_v2_emoji_child.description_html)
+        is False
+    )
+    assert is_page_v2_projection_safe(bad_mark_doc_list, "<p>畸形list标记</p>") is False
+    assert is_page_v2_projection_safe(bad_mark_doc_dict, "<p>畸形dict标记</p>") is False
 
     # Default run (no flags): fail-closed by default for ALL historical rows INCLUDING clean v2_page
     call_command(
@@ -558,14 +615,24 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
     assert SearchTextProjection.objects.get(page=spoofed_v2_legacy_tag).safe_text == ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_text_mismatch).safe_text == ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_unknown_node).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_emoji_child).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_bad_mark).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_after_bad_mark).safe_text == ""
 
-    # Pre-existing matching-sha256 non-empty wrongly-trusted Page projections MUST be downgraded (not skipped)
+    # Pre-existing matching-sha256 non-empty wrongly-trusted Page projections MUST be downgraded (not skipped),
+    # and unhashable mark.type (list/dict) must not crash the loop before subsequent pages are cleaned
     sync_search_projection(legacy_page, trusted=True)
     sync_search_projection(spoofed_v2_text_mismatch, trusted=True)
     sync_search_projection(spoofed_v2_unknown_node, trusted=True)
+    sync_search_projection(spoofed_v2_emoji_child, trusted=True)
+    sync_search_projection(spoofed_v2_bad_mark, trusted=True)
+    sync_search_projection(spoofed_v2_after_bad_mark, trusted=True)
     assert SearchTextProjection.objects.get(page=legacy_page).safe_text != ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_text_mismatch).safe_text != ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_unknown_node).safe_text != ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_emoji_child).safe_text != ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_bad_mark).safe_text != ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_after_bad_mark).safe_text != ""
 
     call_command(
         "backfill_search_projections",
@@ -576,6 +643,9 @@ def test_backfill_search_projections_is_bounded_reentrant_and_fail_closed(worksp
     assert SearchTextProjection.objects.get(page=legacy_page).safe_text == ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_text_mismatch).safe_text == ""
     assert SearchTextProjection.objects.get(page=spoofed_v2_unknown_node).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_emoji_child).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_bad_mark).safe_text == ""
+    assert SearchTextProjection.objects.get(page=spoofed_v2_after_bad_mark).safe_text == ""
     # Strictly valid v2 page that already passed verification remains intact
     assert SearchTextProjection.objects.get(page=v2_page).safe_text == "新版文档安全正文"
 
