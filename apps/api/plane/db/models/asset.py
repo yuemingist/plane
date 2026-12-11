@@ -124,7 +124,17 @@ class FileAsset(BaseModel):
         )
         if workspace_role is None:
             return False
-        if self.page_id:
+        draft_asset = self.draft_issue_id is not None or self.entity_type in (
+            self.EntityTypeContext.DRAFT_ISSUE_ATTACHMENT,
+            self.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION,
+        )
+        if self.entity_type == self.EntityTypeContext.PROJECT_COVER and self.project_id is None:
+            return (
+                self.created_by_id == user.id
+                and workspace_role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+                and not any((self.issue_id, self.comment_id, self.page_id, self.draft_issue_id, self.user_id))
+            )
+        if self.page_id and not draft_asset:
             from plane.utils.page_policy import accessible_pages
 
             return (
@@ -160,16 +170,10 @@ class FileAsset(BaseModel):
         if len(entity_projects) > 1 or (self.project_id and entity_projects and self.project_id not in entity_projects):
             return False
         project_id = self.project_id or next(iter(entity_projects), None)
-        private_draft = (
-            self.entity_type
-            in (
-                self.EntityTypeContext.PAGE_DESCRIPTION,
-                self.EntityTypeContext.DRAFT_ISSUE_ATTACHMENT,
-                self.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION,
-            )
-            or self.draft_issue_id is not None
-        )
+        private_draft = draft_asset or self.entity_type == self.EntityTypeContext.PAGE_DESCRIPTION
         if project_id is None:
+            if draft_asset:
+                return False
             if private_draft:
                 return self.created_by_id == user.id and workspace_role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
             return self.entity_type == self.EntityTypeContext.WORKSPACE_LOGO

@@ -504,7 +504,10 @@ WEB_URL = os.environ.get("WEB_URL")
 # Browsers ignore COOP on untrustworthy HTTP origins, including plain IP installs.
 # An explicit policy (or an empty value to disable it) overrides scheme detection.
 _default_coop = "same-origin" if urlparse((WEB_URL or "").strip()).scheme.lower() == "https" else None
-SECURE_CROSS_ORIGIN_OPENER_POLICY = os.environ.get("SECURE_CROSS_ORIGIN_OPENER_POLICY", _default_coop) or None
+_coop_override = os.environ.get("SECURE_CROSS_ORIGIN_OPENER_POLICY")
+SECURE_CROSS_ORIGIN_OPENER_POLICY = (
+    _default_coop if _coop_override is None or _coop_override.strip().lower() == "auto" else _coop_override or None
+)
 if SECURE_CROSS_ORIGIN_OPENER_POLICY not in (None, "same-origin", "same-origin-allow-popups", "unsafe-none"):
     _logger.warning("Invalid SECURE_CROSS_ORIGIN_OPENER_POLICY; falling back to the WEB_URL scheme default")
     SECURE_CROSS_ORIGIN_OPENER_POLICY = _default_coop

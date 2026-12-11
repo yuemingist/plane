@@ -59,6 +59,28 @@ def can_modify_asset(user, asset):
     )
     if workspace_role is None:
         return False
+    if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
+        if asset.project_id is None:
+            return (
+                asset.created_by_id == user.id
+                and workspace_role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+                and not any((asset.issue_id, asset.comment_id, asset.page_id, asset.draft_issue_id, asset.user_id))
+            )
+        return (
+            workspace_role != ROLE.GUEST.value
+            and ProjectMember.objects.filter(
+                member=user,
+                workspace_id=asset.workspace_id,
+                project_id=asset.project_id,
+                is_active=True,
+                role=ROLE.ADMIN.value,
+            ).exists()
+        )
+    if asset.draft_issue_id or asset.entity_type in (
+        FileAsset.EntityTypeContext.DRAFT_ISSUE_ATTACHMENT,
+        FileAsset.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION,
+    ):
+        return asset.is_project_accessible_to(user)
     if asset.page_id:
         return (
             asset.workspace_id is not None
@@ -72,8 +94,6 @@ def can_modify_asset(user, asset):
             .filter(pk=asset.page_id, archived_at__isnull=True, is_locked=False)
             .exists()
         )
-    if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER and not asset.project_id:
-        return False
     role = workspace_role
     if asset.project_id:
         role = (
@@ -89,8 +109,6 @@ def can_modify_asset(user, asset):
                 role = ROLE.GUEST.value
             elif workspace_role == ROLE.ADMIN.value:
                 role = ROLE.ADMIN.value
-        if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
-            return role == ROLE.ADMIN.value
 
     if role is None:
         return False
@@ -135,7 +153,21 @@ def can_bind_asset(user, workspace_id, entity_id_field, project_id=None):
     if field == "user_id":
         return str(entity_id) == str(user.id)
     if field == "draft_issue_id":
-        return DraftIssue.objects.filter(pk=entity_id, workspace_id=workspace_id, created_by=user).exists()
+        draft = DraftIssue.objects.filter(pk=entity_id, workspace_id=workspace_id, created_by=user).first()
+        if draft is None or draft.project_id is None:
+            return False
+        if project_id and str(draft.project_id) != str(project_id):
+            return False
+        role = (
+            ProjectMember.objects.filter(
+                member=user, workspace_id=workspace_id, project_id=draft.project_id, is_active=True
+            )
+            .values_list("role", flat=True)
+            .first()
+        )
+        if workspace_role == ROLE.GUEST.value:
+            role = ROLE.GUEST.value if role is not None else None
+        return role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
     if field == "page_id":
         return (
             workspace_id is not None
@@ -180,13 +212,13 @@ def get_entity_project_id(user, entity_id_field):
     field, entity_id = next(iter(entity_id_field.items()), (None, None))
     if not entity_id:
         return None
-    model = {"issue_id": Issue, "comment_id": IssueComment, "page_id": Page}.get(field)
+    model = {"issue_id": Issue, "comment_id": IssueComment, "page_id": Page, "draft_issue_id": DraftIssue}.get(field)
     if model is None:
         return None
     workspace_id = model.objects.filter(pk=entity_id).values_list("workspace_id", flat=True).first()
     if not can_bind_asset(user, workspace_id, entity_id_field):
         return None
-    if field in ("issue_id", "comment_id"):
+    if field in ("issue_id", "comment_id", "draft_issue_id"):
         return model.objects.filter(pk=entity_id).values_list("project_id", flat=True).first()
     if field == "page_id":
         return (
@@ -573,7 +605,7 @@ class WorkspaceFileAssetEndpoint(BaseAPIView):
             )
         # Record the owning project of a bound issue, comment or page (after the cover check above)
         asset.project_id = asset.project_id or get_entity_project_id(request.user, entity_id_field)
-        asset.save()
+        asset.save(created_by_id=request.user.id)
 
         # Get the presigned URL
         storage = S3Storage(request=request)
@@ -689,6 +721,13 @@ class StaticFileAssetEndpoint(BaseAPIView):
 
         # Check if the asset is uploaded
         if not asset.is_uploaded:
+            return Response(
+                {"error": "The requested asset could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Unbound covers are private staging uploads, never public static assets.
+        if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER and asset.project_id is None:
             return Response(
                 {"error": "The requested asset could not be found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -941,6 +980,7 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
         assets = assets.filter(
             Q(issue__isnull=True) | Q(issue__project_id=project_id),
             Q(comment__isnull=True) | Q(comment__project_id=project_id),
+            Q(draft_issue__isnull=True) | Q(draft_issue__project_id=project_id),
             Q(page__isnull=True) | ~Exists(page_links) | Exists(page_links.filter(project_id=project_id)),
         )
 

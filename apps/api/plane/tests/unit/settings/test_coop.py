@@ -49,6 +49,17 @@ def test_policy_follows_web_url(load_coop, url, expected):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("override", ["auto", " AUTO ", "Auto", "\taUtO\n"])
+@pytest.mark.parametrize("url, expected", [("https://plane.example.com", "same-origin"), ("http://localhost", None)])
+def test_auto_policy_follows_scheme_without_warning(load_coop, caplog, url, expected, override):
+    policy = load_coop(url, override)
+    assert policy == expected
+    assert "Invalid SECURE_CROSS_ORIGIN_OPENER_POLICY" not in caplog.text
+    with override_settings(SECURE_CROSS_ORIGIN_OPENER_POLICY=policy):
+        call_command("check")
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("override", ["same-origin", "same-origin-allow-popups", "unsafe-none", ""])
 @pytest.mark.parametrize("url", ["http://119.29.166.66", "https://plane.example.com"])
 def test_explicit_policy_overrides_scheme(load_coop, url, override):

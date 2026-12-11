@@ -126,11 +126,14 @@ class TestGenericAssetCrossWorkspaceIDOR:
     def test_member_can_patch_own_workspace_asset(self, api_key_client, workspace, create_user):
         """Positive control: an active member of the workspace can still update
         their own asset, so the fix does not over-block legitimate callers."""
+        project = ProjectFactory(workspace=workspace)
+        ProjectMember.objects.create(workspace=workspace, project=project, member=create_user, role=20)
         asset = FileAsset(
             attributes={"name": "mine.pdf", "type": "application/pdf", "size": 10},
             asset=f"{workspace.id}/mine.pdf",
             size=10,
             workspace=workspace,
+            project=project,
             created_by=create_user,
             entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
             is_uploaded=False,

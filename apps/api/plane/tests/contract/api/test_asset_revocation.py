@@ -88,13 +88,43 @@ def test_workspace_guest_cannot_use_stale_project_role(api_key_client, workspace
 
 @pytest.mark.contract
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "entity_type", [TYPES.ISSUE_ATTACHMENT, TYPES.ISSUE_DESCRIPTION, TYPES.COMMENT_DESCRIPTION, TYPES.PROJECT_COVER]
-)
+@pytest.mark.parametrize("entity_type", [TYPES.ISSUE_ATTACHMENT, TYPES.ISSUE_DESCRIPTION, TYPES.COMMENT_DESCRIPTION])
 def test_legacy_orphans_are_not_readable(workspace, create_user, entity_type):
     asset = make_asset(workspace, None, create_user, entity_type)
     assert not asset.is_project_accessible_to(create_user)
     assert not asset.is_project_accessible_to(UserFactory())
+
+
+@pytest.mark.contract
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", [5, 15, 20])
+@pytest.mark.parametrize("membership", ["active", "inactive", "removed"])
+def test_orphan_attachment_cannot_be_confirmed_by_any_uploader_role(
+    api_key_client, workspace, create_user, role, membership
+):
+    asset = make_asset(workspace, None, create_user, TYPES.ISSUE_ATTACHMENT)
+    members = WorkspaceMember.objects.filter(workspace=workspace, member=create_user)
+    members.update(role=role, is_active=membership != "inactive")
+    if membership == "removed":
+        members.delete()
+    assert not asset.is_project_accessible_to(create_user)
+    assert api_key_client.patch(asset_detail_url(workspace.slug, asset.id), {}, format="json").status_code == 403
+    assert api_key_client.get(asset_detail_url(workspace.slug, asset.id)).status_code == 403
+    asset.refresh_from_db()
+    assert not asset.is_uploaded
+
+
+@pytest.mark.contract
+@pytest.mark.django_db
+@pytest.mark.parametrize("stale_role", [5, 15, 20])
+def test_guest_unbound_attachment_needs_real_issue_scope(api_key_client, workspace, project, create_user, stale_role):
+    WorkspaceMember.objects.filter(workspace=workspace, member=create_user).update(role=5)
+    ProjectMember.objects.filter(project=project, member=create_user).update(role=stale_role)
+    asset = make_asset(workspace, project, create_user, TYPES.ISSUE_ATTACHMENT)
+    assert not asset.is_project_accessible_to(create_user)
+    assert api_key_client.patch(asset_detail_url(workspace.slug, asset.id), {}, format="json").status_code == 403
+    asset.refresh_from_db()
+    assert not asset.is_uploaded
 
 
 @pytest.mark.contract
