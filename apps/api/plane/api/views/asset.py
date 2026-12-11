@@ -655,8 +655,10 @@ class GenericAssetEndpoint(BaseAPIView):
             # A guest may confirm their own unbound upload without gaining read access
             # to orphaned assets. Bound assets still enforce the owning entity policy;
             # can_modify_asset below also requires active project membership.
-            own_unbound_upload = asset.created_by_id == request.user.id and not any(
-                (asset.issue_id, asset.comment_id, asset.page_id, asset.draft_issue_id)
+            own_unbound_upload = (
+                asset.entity_type == FileAsset.EntityTypeContext.ISSUE_ATTACHMENT
+                and asset.created_by_id == request.user.id
+                and not any((asset.issue_id, asset.comment_id, asset.page_id, asset.draft_issue_id, asset.user_id))
             )
             if not own_unbound_upload and not asset.is_project_accessible_to(request.user):
                 return Response(

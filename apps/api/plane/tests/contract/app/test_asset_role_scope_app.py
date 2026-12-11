@@ -250,12 +250,14 @@ class TestBrandingAssetRoleScope:
         project.refresh_from_db()
         assert project.cover_image_asset_id == unassigned.id
 
-    def test_member_can_confirm_unassigned_cover_upload(self, workspace):
-        """A cover uploaded before its project exists is confirmed by its uploader."""
+    def test_member_cannot_confirm_orphan_cover_upload(self, workspace):
+        """An orphan cover needs a valid project context before it can be confirmed."""
         user = _user(workspace, workspace_role=MEMBER)
         cover = _asset(workspace, user, FileAsset.EntityTypeContext.PROJECT_COVER, is_uploaded=False)
         response = _client(user).patch(_workspace_url(workspace, cover))
-        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        cover.refresh_from_db()
+        assert cover.is_uploaded is False
 
 
 @pytest.mark.contract

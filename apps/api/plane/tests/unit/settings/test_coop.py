@@ -8,6 +8,9 @@ import importlib
 
 import pytest
 
+from django.core.management import call_command
+from django.test import override_settings
+
 from plane.settings import common
 
 
@@ -49,4 +52,18 @@ def test_policy_follows_web_url(load_coop, url, expected):
 @pytest.mark.parametrize("override", ["same-origin", "same-origin-allow-popups", "unsafe-none", ""])
 @pytest.mark.parametrize("url", ["http://119.29.166.66", "https://plane.example.com"])
 def test_explicit_policy_overrides_scheme(load_coop, url, override):
-    assert load_coop(url, override) == (override or None)
+    policy = load_coop(url, override)
+    assert policy == (override or None)
+    with override_settings(SECURE_CROSS_ORIGIN_OPENER_POLICY=policy):
+        call_command("check")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("invalid", ["invalid", "Same-Origin", " same-origin ", "null"])
+@pytest.mark.parametrize("url, expected", [("https://plane.example.com", "same-origin"), ("http://localhost", None)])
+def test_invalid_policy_falls_back_and_passes_check(load_coop, caplog, url, expected, invalid):
+    policy = load_coop(url, invalid)
+    assert policy == expected
+    assert "Invalid SECURE_CROSS_ORIGIN_OPENER_POLICY" in caplog.text
+    with override_settings(SECURE_CROSS_ORIGIN_OPENER_POLICY=policy):
+        call_command("check")

@@ -26,6 +26,7 @@ from plane.db.models import (
     IssueComment,
     Project,
     ProjectMember,
+    Page,
     ProjectPage,
     User,
     Workspace,
@@ -36,7 +37,7 @@ from plane.app.permissions import allow_permission, ROLE
 from plane.utils.cache import invalidate_cache_directly
 from plane.utils.page_access_fence import PageFenceError, workspace_fence
 from plane.utils.page_asset_access import PAGE_ASSET_TYPES, confirm_page_asset, fenced_page_asset, proxy_page_asset
-from plane.utils.page_policy import accessible_pages
+from plane.utils.page_policy import accessible_page_links, accessible_pages
 from plane.utils.path_validator import sanitize_filename
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from plane.throttles.asset import AssetRateThrottle
@@ -51,24 +52,28 @@ def can_modify_asset(user, asset):
     any other asset a member, an admin or its uploader. The uploader must still be an
     active member of the asset's project, if it has one.
     """
-    if asset.page_id:
-        return (
-            asset.workspace_id is not None
-            and accessible_pages(user, workspace_id=asset.workspace_id, project_id=asset.project_id, intent="edit")
-            .filter(pk=asset.page_id, archived_at__isnull=True, is_locked=False)
-            .exists()
-        )
-    if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
-        return asset.created_by_id == user.id
-
     workspace_role = (
         WorkspaceMember.objects.filter(member=user, workspace_id=asset.workspace_id, is_active=True)
         .values_list("role", flat=True)
         .first()
     )
-    if asset.entity_type == FileAsset.EntityTypeContext.WORKSPACE_LOGO:
-        return workspace_role == ROLE.ADMIN.value
-
+    if workspace_role is None:
+        return False
+    if asset.page_id:
+        return (
+            asset.workspace_id is not None
+            and accessible_pages(
+                user,
+                workspace_id=asset.workspace_id,
+                project_id=asset.project_id,
+                intent="edit",
+                effective_guest=workspace_role == ROLE.GUEST.value,
+            )
+            .filter(pk=asset.page_id, archived_at__isnull=True, is_locked=False)
+            .exists()
+        )
+    if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER and not asset.project_id:
+        return False
     role = workspace_role
     if asset.project_id:
         role = (
@@ -79,11 +84,23 @@ def can_modify_asset(user, asset):
             .first()
         )
         # Workspace admins act as admins in the projects they belong to, as in allow_permission
-        if role is not None and workspace_role == ROLE.ADMIN.value:
-            role = ROLE.ADMIN.value
+        if role is not None:
+            if workspace_role == ROLE.GUEST.value:
+                role = ROLE.GUEST.value
+            elif workspace_role == ROLE.ADMIN.value:
+                role = ROLE.ADMIN.value
         if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
             return role == ROLE.ADMIN.value
 
+    if role is None:
+        return False
+    if asset.entity_type == FileAsset.EntityTypeContext.WORKSPACE_LOGO:
+        return workspace_role == ROLE.ADMIN.value
+    if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
+        return asset.created_by_id == user.id and role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+    if asset.issue_id or asset.comment_id:
+        if not asset.is_project_accessible_to(user):
+            return False
     if asset.created_by_id == user.id and role is not None:
         return True
     if asset.entity_type == FileAsset.EntityTypeContext.ISSUE_ATTACHMENT:
@@ -98,6 +115,20 @@ def can_bind_asset(user, workspace_id, entity_id_field, project_id=None):
     one, to a project the user is an active member of. A draft must be the user's own and
     a user asset can only be bound to the user. An empty identifier leaves the asset unbound.
     """
+    workspace_role = (
+        WorkspaceMember.objects.filter(member=user, workspace_id=workspace_id, is_active=True)
+        .values_list("role", flat=True)
+        .first()
+    )
+    if workspace_role is None:
+        return False
+    if (
+        project_id
+        and not ProjectMember.objects.filter(
+            member=user, workspace_id=workspace_id, project_id=project_id, is_active=True
+        ).exists()
+    ):
+        return False
     field, entity_id = next(iter(entity_id_field.items()), (None, None))
     if not entity_id:
         return True
@@ -108,23 +139,36 @@ def can_bind_asset(user, workspace_id, entity_id_field, project_id=None):
     if field == "page_id":
         return (
             workspace_id is not None
-            and accessible_pages(user, workspace_id=workspace_id, project_id=project_id, intent="edit")
+            and accessible_pages(
+                user,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                intent="edit",
+                effective_guest=workspace_role == ROLE.GUEST.value,
+            )
             .filter(pk=entity_id, archived_at__isnull=True, is_locked=False)
             .exists()
         )
     if field not in ("issue_id", "comment_id"):
         return True
 
-    model, project = {
-        "issue_id": (Issue, "project"),
-        "comment_id": (IssueComment, "project"),
-    }[field]
-    scope = (
-        {f"{project}_id": project_id}
-        if project_id
-        else {f"{project}__project_projectmember__member": user, f"{project}__project_projectmember__is_active": True}
+    model = {"issue_id": Issue, "comment_id": IssueComment}[field]
+    entity = model.objects.filter(pk=entity_id, workspace_id=workspace_id).first()
+    if entity is None or (project_id and str(entity.project_id) != str(project_id)):
+        return False
+    membership = (
+        ProjectMember.objects.filter(
+            member=user, workspace_id=workspace_id, project_id=entity.project_id, is_active=True
+        )
+        .values("role", "project__guest_view_all_features")
+        .first()
     )
-    return model.objects.filter(pk=entity_id, workspace_id=workspace_id, **scope).exists()
+    if membership is None:
+        return False
+    role = ROLE.GUEST.value if workspace_role == ROLE.GUEST.value else membership["role"]
+    if role == ROLE.GUEST.value and not membership["project__guest_view_all_features"]:
+        return (entity.created_by_id if field == "issue_id" else entity.issue.created_by_id) == user.id
+    return True
 
 
 def get_entity_project_id(user, entity_id_field):
@@ -136,17 +180,25 @@ def get_entity_project_id(user, entity_id_field):
     field, entity_id = next(iter(entity_id_field.items()), (None, None))
     if not entity_id:
         return None
-    if field == "issue_id":
-        return Issue.objects.filter(pk=entity_id).values_list("project_id", flat=True).first()
-    if field == "comment_id":
-        return IssueComment.objects.filter(pk=entity_id).values_list("project_id", flat=True).first()
+    model = {"issue_id": Issue, "comment_id": IssueComment, "page_id": Page}.get(field)
+    if model is None:
+        return None
+    workspace_id = model.objects.filter(pk=entity_id).values_list("workspace_id", flat=True).first()
+    if not can_bind_asset(user, workspace_id, entity_id_field):
+        return None
+    if field in ("issue_id", "comment_id"):
+        return model.objects.filter(pk=entity_id).values_list("project_id", flat=True).first()
     if field == "page_id":
         return (
-            ProjectPage.objects.filter(
-                page_id=entity_id,
-                project__project_projectmember__member=user,
-                project__project_projectmember__is_active=True,
+            accessible_page_links(
+                user,
+                workspace_id=workspace_id,
+                intent="edit",
+                effective_guest=WorkspaceMember.objects.filter(
+                    member=user, workspace_id=workspace_id, is_active=True, role=ROLE.GUEST.value
+                ).exists(),
             )
+            .filter(page_id=entity_id, page__archived_at__isnull=True, page__is_locked=False)
             .values_list("project_id", flat=True)
             .first()
         )

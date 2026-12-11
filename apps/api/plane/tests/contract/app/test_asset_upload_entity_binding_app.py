@@ -152,6 +152,8 @@ class TestAssetUploadEntityBinding:
         self, session_client, workspace, project, create_user, issue, other_project_issue
     ):
         source = _own_asset(workspace, create_user, ENTITY.ISSUE_DESCRIPTION, is_uploaded=True)
+        # The source must itself have a valid owning entity; orphan reads/copies are denied.
+        FileAsset.objects.filter(pk=source.pk).update(project=project, issue=issue)
         url = f"/api/assets/v2/workspaces/{workspace.slug}/duplicate-assets/{source.id}/"
 
         def duplicate(entity_id):
