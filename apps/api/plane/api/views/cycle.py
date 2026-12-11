@@ -232,7 +232,7 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
             ).data
             return Response(data, status=status.HTTP_200_OK)
 
@@ -247,7 +247,7 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
                 ).data,
             )
 
@@ -262,7 +262,7 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
                 ).data,
             )
 
@@ -277,7 +277,7 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
                 ).data,
             )
 
@@ -292,7 +292,7 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
                 ).data,
             )
         return self.paginate(
@@ -303,7 +303,7 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
             ).data,
         )
 
@@ -554,7 +554,7 @@ class CycleDetailAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
             queryset,
             fields=self.fields,
             expand=self.expand,
-            context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader},
+            context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
         ).data
         return Response(data, status=status.HTTP_200_OK)
 
@@ -835,7 +835,7 @@ class CycleArchiveUnarchiveAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"restricted_cycle_reader": self.restricted_cycle_reader},
+                context={"restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
             ).data,
         )
 
@@ -991,7 +991,9 @@ class CycleIssueListCreateAPIEndpoint(BaseAPIView):
         return self.paginate(
             request=request,
             queryset=(issues),
-            on_results=lambda issues: IssueSerializer(issues, many=True, fields=self.fields, expand=self.expand).data,
+            on_results=lambda issues: IssueSerializer(
+                issues, many=True, fields=self.fields, expand=self.expand, context={"request": self.request}
+            ).data,
         )
 
     @cycle_docs(
@@ -1187,7 +1189,9 @@ class CycleIssueDetailAPIEndpoint(BaseAPIView):
             cycle_id=cycle_id,
             issue_id=issue_id,
         )
-        serializer = CycleIssueSerializer(cycle_issue, fields=self.fields, expand=self.expand)
+        serializer = CycleIssueSerializer(
+            cycle_issue, fields=self.fields, expand=self.expand, context={"request": self.request}
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @cycle_docs(
