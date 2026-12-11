@@ -984,7 +984,15 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             Q(page__isnull=True) | ~Exists(page_links) | Exists(page_links.filter(project_id=project_id)),
         )
 
-        # Get the first asset
+        # A single authorization/association branch must never update other asset types.
+        entity_types = list(assets.order_by().values_list("entity_type", flat=True).distinct()[:2])
+        if len(entity_types) > 1:
+            return Response(
+                {"error": "Mixed asset types are not allowed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Get the first asset only after verifying the batch is homogeneous.
         asset = assets.first()
 
         if not asset:
@@ -1002,8 +1010,13 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
                     {"error": "You don't have the required permissions."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            assets.update(project_id=project_id)
-            [self.save_project_cover(asset, project_id) for asset in assets]
+            # Every selected cover has this same workspace and destination project;
+            # the effective target Admin check above authorizes the entire cover batch.
+            covers = assets.filter(entity_type=asset.entity_type)
+            covers.update(project_id=project_id)
+            for cover in covers:
+                self.save_project_cover(cover, project_id)
+            return Response(status=status.HTTP_204_NO_CONTENT)
 
         # Only bind to an entity of this workspace and project. Anything else leaves the
         # assets unbound, like an entity that no longer exists.
@@ -1020,7 +1033,7 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             # For some cases, the bulk api is called after the issue is deleted creating
             # an integrity error
             try:
-                assets.update(issue_id=entity_id, project_id=project_id)
+                assets.filter(entity_type=asset.entity_type).update(issue_id=entity_id, project_id=project_id)
             except IntegrityError:
                 pass
 
@@ -1028,20 +1041,20 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             # For some cases, the bulk api is called after the comment is deleted
             # creating an integrity error
             try:
-                assets.update(comment_id=entity_id, project_id=project_id)
+                assets.filter(entity_type=asset.entity_type).update(comment_id=entity_id, project_id=project_id)
             except IntegrityError:
                 pass
 
         if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
-            assets.filter(entity_type=FileAsset.EntityTypeContext.PAGE_DESCRIPTION).filter(
-                Q(page_id__isnull=True) | Q(page_id=entity_id)
-            ).update(page_id=entity_id, project_id=project_id)
+            assets.filter(entity_type=asset.entity_type).filter(Q(page_id__isnull=True) | Q(page_id=entity_id)).update(
+                page_id=entity_id, project_id=project_id
+            )
 
         if asset.entity_type == FileAsset.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION:
             # For some cases, the bulk api is called after the draft issue is deleted
             # creating an integrity error
             try:
-                assets.update(draft_issue_id=entity_id, project_id=project_id)
+                assets.filter(entity_type=asset.entity_type).update(draft_issue_id=entity_id, project_id=project_id)
             except IntegrityError:
                 pass
 
@@ -1106,8 +1119,17 @@ class DuplicateAssetEndpoint(BaseAPIView):
             )
 
         workspace = Workspace.objects.get(slug=slug)
+        workspace_role = (
+            WorkspaceMember.objects.filter(workspace=workspace, member=request.user, is_active=True)
+            .values_list("role", flat=True)
+            .first()
+        )
+        if workspace_role not in (ROLE.ADMIN.value, ROLE.MEMBER.value, ROLE.GUEST.value):
+            return Response(
+                {"error": "You don't have access to this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
-        storage = S3Storage(request=request)
         # Restrict the source asset to the same destination workspace to prevent cross-workspace asset copying
         original_asset = FileAsset.objects.filter(
             id=asset_id,
@@ -1129,6 +1151,16 @@ class DuplicateAssetEndpoint(BaseAPIView):
         # (see get_entity_id_field), so that is the destination to validate.
         if entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
             project_id = entity_id
+            destination = FileAsset(
+                workspace=workspace,
+                project_id=project_id or None,
+                entity_type=FileAsset.EntityTypeContext.PROJECT_COVER,
+            )
+            if not project_id or workspace_role == ROLE.GUEST.value or not can_modify_asset(request.user, destination):
+                return Response(
+                    {"error": "You don't have the required permissions."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         # The destination project must be in this workspace and the caller an active
         # member of it. Without a project_id the copy stays in the source's project.
@@ -1159,6 +1191,7 @@ class DuplicateAssetEndpoint(BaseAPIView):
                 {"error": "Invalid entity type or entity id"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        storage = S3Storage(request=request)
         duplicated_asset = FileAsset.objects.create(
             attributes={
                 "name": original_asset.attributes.get("name"),

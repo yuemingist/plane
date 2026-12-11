@@ -162,6 +162,10 @@ class FileAsset(BaseModel):
             )
             .first()
         ) or {}
+        if self.draft_issue_id:
+            draft_project_id = owner.get("draft_issue__project_id")
+            if draft_project_id is None or (self.project_id and self.project_id != draft_project_id):
+                return False
         entity_projects = {
             owner[key]
             for key in ("issue__project_id", "comment__project_id", "draft_issue__project_id")
