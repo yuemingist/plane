@@ -232,7 +232,11 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+                context={
+                    "project": project,
+                    "restricted_cycle_reader": self.restricted_cycle_reader,
+                    "request": self.request,
+                },
             ).data
             return Response(data, status=status.HTTP_200_OK)
 
@@ -247,7 +251,11 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+                    context={
+                        "project": project,
+                        "restricted_cycle_reader": self.restricted_cycle_reader,
+                        "request": self.request,
+                    },
                 ).data,
             )
 
@@ -262,7 +270,11 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+                    context={
+                        "project": project,
+                        "restricted_cycle_reader": self.restricted_cycle_reader,
+                        "request": self.request,
+                    },
                 ).data,
             )
 
@@ -277,7 +289,11 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+                    context={
+                        "project": project,
+                        "restricted_cycle_reader": self.restricted_cycle_reader,
+                        "request": self.request,
+                    },
                 ).data,
             )
 
@@ -292,7 +308,11 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                     many=True,
                     fields=self.fields,
                     expand=self.expand,
-                    context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+                    context={
+                        "project": project,
+                        "restricted_cycle_reader": self.restricted_cycle_reader,
+                        "request": self.request,
+                    },
                 ).data,
             )
         return self.paginate(
@@ -303,7 +323,11 @@ class CycleListCreateAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
                 many=True,
                 fields=self.fields,
                 expand=self.expand,
-                context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+                context={
+                    "project": project,
+                    "restricted_cycle_reader": self.restricted_cycle_reader,
+                    "request": self.request,
+                },
             ).data,
         )
 
@@ -554,7 +578,11 @@ class CycleDetailAPIEndpoint(CycleGuestReadMixin, BaseAPIView):
             queryset,
             fields=self.fields,
             expand=self.expand,
-            context={"project": project, "restricted_cycle_reader": self.restricted_cycle_reader, "request": self.request},
+            context={
+                "project": project,
+                "restricted_cycle_reader": self.restricted_cycle_reader,
+                "request": self.request,
+            },
         ).data
         return Response(data, status=status.HTTP_200_OK)
 

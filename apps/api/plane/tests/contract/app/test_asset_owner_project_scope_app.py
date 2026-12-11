@@ -91,10 +91,12 @@ class TestNullProjectAssets:
         for asset in null_project_assets:
             assert _read(session_client, workspace, project, asset) == OK, asset.entity_type
 
-    def test_workspace_level_page_asset_stays_readable(self, outsider_client, workspace, project, create_user):
+    def test_unlinked_page_asset_is_not_workspace_public(self, outsider_client, workspace, project, create_user):
+        # HaveShu uses project-linked page policy even when the asset project_id is NULL.
+        # An orphaned page must not bypass private-page/collection access controls.
         page = Page.objects.create(name="Wiki", workspace=workspace, owned_by=create_user)
         asset = _asset(workspace, TYPES.PAGE_DESCRIPTION, page_id=page.id)
-        assert _read(outsider_client, workspace, project, asset) == OK
+        assert _read(outsider_client, workspace, project, asset) == DENIED
 
     def test_restricted_guest(self, guest_client, workspace, project, own_issue, page):
         own = _asset(workspace, TYPES.ISSUE_DESCRIPTION, issue_id=own_issue.id)

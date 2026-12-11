@@ -14,13 +14,19 @@ import { registerController } from "@plane/decorators";
 const SECRET = "test-live-secret";
 const PAGE_ID = "11111111-1111-4111-8111-111111111111";
 
-const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), isWorkspaceMember: vi.fn(), exportToPdf: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  currentUser: vi.fn(),
+  isWorkspaceMember: vi.fn(),
+  getPageAccess: vi.fn(),
+  exportToPdf: vi.fn(),
+}));
 
 vi.mock("@/env", () => ({ env: { LIVE_SERVER_SECRET_KEY: "test-live-secret", API_BASE_URL: "http://api.test" } }));
 vi.mock("@/services/user.service", () => ({
   UserService: class {
     currentUser = mocks.currentUser;
     isWorkspaceMember = mocks.isWorkspaceMember;
+    getPageAccess = mocks.getPageAccess;
   },
 }));
 vi.mock("@/services/pdf-export", () => ({
@@ -83,6 +89,7 @@ describe("POST /pdf-export/", () => {
   beforeEach(() => {
     mocks.currentUser.mockResolvedValue({ id: "user-1" });
     mocks.isWorkspaceMember.mockResolvedValue(true);
+    mocks.getPageAccess.mockResolvedValue({});
     mocks.exportToPdf.mockReturnValue(
       Effect.succeed({ pdfBuffer: Buffer.from("%PDF-1.4"), outputFileName: "page.pdf", pageId: PAGE_ID })
     );
@@ -103,6 +110,11 @@ describe("POST /pdf-export/", () => {
     expect(mocks.currentUser.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.isWorkspaceMember.mock.invocationCallOrder[0]
     );
+    expect(mocks.getPageAccess).toHaveBeenCalledWith("session-id=abc", "ws", PAGE_ID, "view");
+    expect(mocks.isWorkspaceMember.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.getPageAccess.mock.invocationCallOrder[0]
+    );
+    expect(mocks.getPageAccess.mock.invocationCallOrder[0]).toBeLessThan(mocks.exportToPdf.mock.invocationCallOrder[0]);
     expect(mocks.exportToPdf).toHaveBeenCalledOnce();
   });
 
@@ -130,6 +142,12 @@ describe("POST /pdf-export/", () => {
   it("refuses a user who is not a member of the workspace", async () => {
     mocks.isWorkspaceMember.mockResolvedValue(false);
     expect((await post("/pdf-export/", body, asUser)).status).toBe(403);
+    expect(mocks.exportToPdf).not.toHaveBeenCalled();
+  });
+
+  it("does not export a protocol-2 or inaccessible page through the legacy renderer", async () => {
+    mocks.getPageAccess.mockRejectedValue(new AppError("not found", { statusCode: 404 }));
+    expect((await post("/pdf-export/", body, asUser)).status).toBe(404);
     expect(mocks.exportToPdf).not.toHaveBeenCalled();
   });
 

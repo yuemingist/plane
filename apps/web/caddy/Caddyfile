@@ -3,17 +3,21 @@
 		trusted_proxies static private_ranges
 	}
 
-	order rate_limit before file_server
+	order rate_limit before rewrite
 }
 
 :3000 {
 	root * /usr/share/caddy/html
 
-	# Per-client-IP rate limiting for static asset requests
+	# Chunk bursts must not consume the navigation rate limit.
+	# Match the original path before the SPA fallback rewrites it.
 	rate_limit {
-		zone static {
+		zone navigation {
+			match {
+				not path /assets/* /god-mode/assets/*
+			}
 			key {client_ip}
-			events 300
+			events 600
 			window 1m
 		}
 	}

@@ -501,6 +501,13 @@ LIVE_SERVER_SECRET_KEY = os.environ.get("LIVE_SERVER_SECRET_KEY")
 # WEB URL
 WEB_URL = os.environ.get("WEB_URL")
 
+# Browsers ignore COOP on untrustworthy HTTP origins, including plain IP installs.
+# An explicit policy (or an empty value to disable it) overrides scheme detection.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = os.environ.get(
+    "SECURE_CROSS_ORIGIN_OPENER_POLICY",
+    "same-origin" if urlparse((WEB_URL or "").strip()).scheme.lower() == "https" else "",
+) or None
+
 HARD_DELETE_AFTER_DAYS = int(os.environ.get("HARD_DELETE_AFTER_DAYS", 60))
 
 

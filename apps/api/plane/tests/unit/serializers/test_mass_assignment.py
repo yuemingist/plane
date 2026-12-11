@@ -9,7 +9,7 @@ value in the request payload is ignored.
 """
 
 import pytest
-from crum import set_current_user
+from crum import impersonate
 
 from plane.app.serializers.cycle import CycleWriteSerializer
 from plane.app.serializers.project import ProjectSerializer
@@ -20,9 +20,8 @@ from plane.db.models import Cycle, IssueView, Project, User
 @pytest.fixture
 def current_user(create_user):
     """Set crum's current user, which BaseModel.save() reads for the audit fields."""
-    set_current_user(create_user)
-    yield create_user
-    set_current_user(None)
+    with impersonate(create_user):
+        yield create_user
 
 
 @pytest.fixture

@@ -23,7 +23,7 @@ from plane.api.serializers.user import is_workspace_guest
 from django.db import transaction
 from plane.db.models import User, Workspace, WorkspaceMember, Project, ProjectMember
 from plane.utils.page_access_fence import PageFenceError, begin_access_change, lock_transition, response_for_change
-from plane.utils.permissions import ProjectMemberPermission, WorkSpaceAdminPermission, ProjectAdminPermission, ROLE
+from plane.utils.permissions import ProjectMemberPermission, WorkSpaceAdminPermission, ProjectAdminPermission
 from plane.utils.openapi import (
     WORKSPACE_SLUG_PARAMETER,
     PROJECT_ID_PARAMETER,

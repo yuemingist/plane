@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from rest_framework import status
 
-from plane.db.models import FileAsset, Project, ProjectMember, WorkspaceMember
+from plane.db.models import FileAsset, Issue, Project, ProjectMember, WorkspaceMember
 from plane.tests.factories import UserFactory
 
 
@@ -81,6 +81,28 @@ class TestGenericAssetPatchScope:
         assert response.status_code == status.HTTP_204_NO_CONTENT, getattr(response, "data", None)
         asset.refresh_from_db()
         assert asset.is_uploaded is True
+
+    @pytest.mark.django_db
+    def test_uploader_outside_project_cannot_confirm(self, api_key_client, workspace, guest_project, create_user):
+        asset = _attachment(workspace, guest_project, create_user, is_uploaded=False)
+        ProjectMember.objects.filter(project=guest_project, member=create_user).update(is_active=False)
+        response = api_key_client.patch(asset_detail_url(workspace.slug, asset.id), {}, format="json")
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        asset.refresh_from_db()
+        assert asset.is_uploaded is False
+
+    @pytest.mark.django_db
+    def test_uploader_cannot_confirm_asset_bound_to_hidden_issue(
+        self, api_key_client, workspace, guest_project, create_user
+    ):
+        foreign_issue = Issue.objects.create(name="Hidden issue", workspace=workspace, project=guest_project)
+        Issue.objects.filter(pk=foreign_issue.pk).update(created_by=UserFactory())
+        asset = _attachment(workspace, guest_project, create_user, is_uploaded=False)
+        FileAsset.objects.filter(pk=asset.pk).update(issue=foreign_issue)
+        response = api_key_client.patch(asset_detail_url(workspace.slug, asset.id), {}, format="json")
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        asset.refresh_from_db()
+        assert asset.is_uploaded is False
 
     @pytest.mark.django_db
     def test_patch_does_not_unset_is_uploaded(self, api_key_client, workspace, guest_project, create_user):
