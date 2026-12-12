@@ -12,7 +12,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from plane.app.views.asset.v2 import can_modify_asset
-from plane.db.models import DraftIssue, FileAsset, Issue, Project, ProjectMember
+from plane.db.models import DraftIssue, FileAsset, Issue, IssueComment, Page, Project, ProjectMember, User
 from plane.tests.contract.app.test_asset_role_scope_app import (
     ADMIN,
     GUEST,
@@ -152,6 +152,121 @@ def test_clean_cover_confirm_delete_and_static_control(workspace, bound, route):
     asset.refresh_from_db()
     assert asset.is_deleted
     assert asset.deleted_at is not None
+
+
+def _user_mutation_url(endpoint, asset):
+    if endpoint == "app":
+        return f"/api/assets/v2/user-assets/{asset.id}/"
+    suffix = "server/" if endpoint == "server" else ""
+    return f"/api/v1/assets/user-assets/{asset.id}/{suffix}"
+
+
+def _profile_state(user):
+    return (
+        User.objects.filter(pk=user.pk).values("avatar", "cover_image", "avatar_asset_id", "cover_image_asset_id").get()
+    )
+
+
+@pytest.mark.parametrize("endpoint", ["app", "api", "server"])
+@pytest.mark.parametrize("entity_type", [TYPES.USER_AVATAR, TYPES.USER_COVER])
+@pytest.mark.parametrize("field", ["draft_issue", "issue", "comment", "page"])
+@pytest.mark.parametrize("uploaded", [False, True])
+def test_user_asset_mutations_reject_content_binding_without_writes(
+    workspace, create_user, api_key_client, endpoint, entity_type, field, uploaded
+):
+    project = Project.objects.create(workspace=workspace, name="User asset", identifier="USER")
+    if field == "draft_issue":
+        entity = DraftIssue.objects.create(name="Draft", workspace=workspace, project=project)
+    elif field == "page":
+        entity = Page.objects.create(name="Page", workspace=workspace, owned_by=create_user)
+    else:
+        entity = Issue.objects.create(name="Issue", workspace=workspace, project=project)
+        if field == "comment":
+            entity = IssueComment.objects.create(
+                workspace=workspace, project=project, issue=entity, comment_html="<p>Comment</p>"
+            )
+    asset = _asset(workspace, create_user, entity_type, is_uploaded=uploaded)
+    FileAsset.objects.filter(pk=asset.pk).update(user=create_user, storage_metadata={}, **{field: entity})
+    User.objects.filter(pk=create_user.pk).update(
+        avatar="https://profile.invalid/avatar",
+        cover_image="https://profile.invalid/cover",
+        avatar_asset=asset,
+        cover_image_asset=asset,
+    )
+    before = _profile_state(create_user)
+    client = _client(create_user) if endpoint == "app" else api_key_client
+    module = "plane.app.views.asset.v2" if endpoint == "app" else "plane.api.views.asset"
+    for method in (client.patch, client.delete):
+        with patch(f"{module}.get_asset_object_metadata") as metadata, patch.object(FileAsset, "save") as save:
+            response = method(
+                _user_mutation_url(endpoint, asset), {"attributes": {"name": "changed.png"}}, format="json"
+            )
+        assert response.status_code == 403, response.data
+        assert response.data == {"error": "You don't have the required permissions."}
+        metadata.delay.assert_not_called()
+        save.assert_not_called()
+        asset.refresh_from_db()
+        assert asset.is_uploaded == uploaded
+        assert not asset.is_deleted
+        assert asset.deleted_at is None
+        assert asset.attributes == {"name": "file.png", "type": "image/png", "size": 256}
+        assert _profile_state(create_user) == before
+
+
+@pytest.mark.parametrize("endpoint", ["app", "api", "server"])
+def test_clean_user_avatar_mutations_remain_allowed(workspace, create_user, api_key_client, endpoint):
+    asset = _asset(workspace, create_user, TYPES.USER_AVATAR, is_uploaded=False)
+    FileAsset.objects.filter(pk=asset.pk).update(user=create_user)
+    client = _client(create_user) if endpoint == "app" else api_key_client
+    url = _user_mutation_url(endpoint, asset)
+    response = client.patch(url, {"attributes": {"name": "clean.png"}}, format="json")
+    assert response.status_code == 204, response.data
+    asset.refresh_from_db()
+    assert asset.is_uploaded
+    assert asset.attributes == {"name": "clean.png"}
+    # API confirmation does not link profiles; deleting an existing link must still work.
+    User.objects.filter(pk=create_user.pk).update(avatar_asset=asset)
+    response = client.delete(url)
+    assert response.status_code == 204, response.data
+    asset.refresh_from_db()
+    assert asset.is_deleted
+    assert asset.deleted_at is not None
+    create_user.refresh_from_db()
+    assert create_user.avatar_asset_id is None
+
+
+@pytest.mark.parametrize("field", ["draft_issue", "issue"])
+@pytest.mark.parametrize("clean_first", [False, True])
+def test_homogeneous_cover_bulk_rejects_any_polluted_row(workspace, field, clean_first):
+    project = Project.objects.create(workspace=workspace, name="Bulk covers", identifier="COVERS")
+    user = _user(workspace, project, workspace_role=ADMIN, project_role=ADMIN)
+    previous = _asset(workspace, user, TYPES.PROJECT_COVER, project)
+    Project.objects.filter(pk=project.pk).update(cover_image_asset=previous)
+    entity = (DraftIssue if field == "draft_issue" else Issue).objects.create(
+        name="Content", workspace=workspace, project=project
+    )
+    # Default newest-first ordering must really put the clean cover first in that case.
+    second = _asset(workspace, user, TYPES.PROJECT_COVER)
+    first = _asset(workspace, user, TYPES.PROJECT_COVER)
+    clean, polluted = (first, second) if clean_first else (second, first)
+    FileAsset.objects.filter(pk=polluted.pk).update(**{field: entity})
+    assert list(FileAsset.objects.filter(pk__in=[first.pk, second.pk])) == [first, second]
+    url = f"/api/assets/v2/workspaces/{workspace.slug}/projects/{project.id}/{project.id}/bulk/"
+    with patch("plane.app.views.asset.v2.ProjectBulkAssetEndpoint.save_project_cover") as save_cover:
+        response = _client(user).post(url, {"asset_ids": [str(first.id), str(second.id)]}, format="json")
+    assert response.status_code == 403, response.data
+    save_cover.assert_not_called()
+    for cover in (clean, polluted):
+        cover.refresh_from_db()
+        assert cover.project_id is None
+        assert cover.is_uploaded
+        assert not cover.is_deleted
+    project.refresh_from_db()
+    assert project.cover_image_asset_id == previous.id
+    with patch("plane.app.views.asset.v2.S3Storage") as storage:
+        response = APIClient().get(f"/api/assets/v2/static/{polluted.id}/")
+    assert response.status_code == 404
+    storage.assert_not_called()
 
 
 @pytest.mark.parametrize("first_type", [TYPES.ISSUE_DESCRIPTION, TYPES.PROJECT_COVER])

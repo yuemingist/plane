@@ -384,6 +384,11 @@ class UserAssetsV2Endpoint(BaseAPIView):
     def patch(self, request, asset_id):
         # get the asset id
         asset = FileAsset.objects.get(id=asset_id, user_id=request.user.id)
+        if asset.has_invalid_brand_binding:
+            return Response(
+                {"error": "You don't have the required permissions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         # get the storage metadata
         asset.is_uploaded = True
         # get the storage metadata
@@ -404,6 +409,11 @@ class UserAssetsV2Endpoint(BaseAPIView):
 
     def delete(self, request, asset_id):
         asset = FileAsset.objects.get(id=asset_id, user_id=request.user.id)
+        if asset.has_invalid_brand_binding:
+            return Response(
+                {"error": "You don't have the required permissions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         asset.is_deleted = True
         asset.deleted_at = timezone.now()
         # get the entity and save the asset id for the request field
@@ -988,6 +998,13 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             workspace__slug=slug,
             created_by=request.user,
         ).filter(Q(project_id=project_id) | Q(project_id__isnull=True))
+        # Reject the whole cover batch before entity scoping can hide a polluted row.
+        clean_cover_binding = Q(draft_issue__isnull=True, issue__isnull=True, comment__isnull=True, page__isnull=True)
+        if assets.filter(entity_type=FileAsset.EntityTypeContext.PROJECT_COVER).exclude(clean_cover_binding).exists():
+            return Response(
+                {"error": "You don't have the required permissions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         # A legacy asset (empty project_id) already owned through its issue, comment or page
         # cannot be moved into another project.
         page_links = ProjectPage.objects.filter(page_id=OuterRef("page_id"))
@@ -1026,7 +1043,7 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
                 )
             # Every selected cover has this same workspace and destination project;
             # the effective target Admin check above authorizes the entire cover batch.
-            covers = assets.filter(entity_type=asset.entity_type)
+            covers = assets.filter(clean_cover_binding, entity_type=asset.entity_type)
             covers.update(project_id=project_id)
             for cover in covers:
                 self.save_project_cover(cover, project_id)
