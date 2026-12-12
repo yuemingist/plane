@@ -20,7 +20,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from plane.app.views.asset.v2 import WorkspaceFileAssetEndpoint
-from plane.db.models import FileAsset, ProjectMember, Workspace
+from plane.db.models import FileAsset, Issue, ProjectMember, Workspace
 from plane.tests.factories import ProjectFactory, ProjectMemberFactory, UserFactory, WorkspaceMemberFactory
 
 ADMIN, MEMBER, GUEST = 20, 15, 5
@@ -135,7 +135,10 @@ class TestProjectAssetRoleScope:
     @pytest.mark.parametrize("entity_type", ["ISSUE_ATTACHMENT", "ISSUE_DESCRIPTION"])
     def test_guest_uploader_can_confirm_and_delete_own_asset(self, workspace, project, entity_type):
         guest = _user(workspace, project, workspace_role=GUEST)
+        issue = Issue(name="Guest-owned issue", workspace=workspace, project=project)
+        issue.save(created_by_id=guest.id)
         asset = _asset(workspace, guest, entity_type, project, is_uploaded=False)
+        FileAsset.objects.filter(pk=asset.pk).update(issue=issue)
         client = _client(guest)
         url = _project_url(workspace, project, asset)
         response = client.patch(url, {"attributes": {"name": "own.png"}}, format="json")

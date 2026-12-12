@@ -52,6 +52,8 @@ def can_modify_asset(user, asset):
     any other asset a member, an admin or its uploader. The uploader must still be an
     active member of the asset's project, if it has one.
     """
+    if asset.has_invalid_brand_binding:
+        return False
     workspace_role = (
         WorkspaceMember.objects.filter(member=user, workspace_id=asset.workspace_id, is_active=True)
         .values_list("role", flat=True)
@@ -726,8 +728,10 @@ class StaticFileAssetEndpoint(BaseAPIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Unbound covers are private staging uploads, never public static assets.
-        if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER and asset.project_id is None:
+        # Polluted legacy branding rows and staging covers must never be public.
+        if asset.has_invalid_brand_binding or (
+            asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER and asset.project_id is None
+        ):
             return Response(
                 {"error": "The requested asset could not be found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -879,6 +883,11 @@ class ProjectAssetEndpoint(BaseAPIView):
     def patch(self, request, slug, project_id, pk):
         # get the asset id
         asset = FileAsset.objects.get(id=pk, workspace__slug=slug, project_id=project_id)
+        if not asset.is_project_accessible_to(request.user):
+            return Response(
+                {"error": "You don't have access to this asset."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not can_modify_asset(request.user, asset):
             return Response(
                 {"error": "You don't have the required permissions."},
@@ -903,6 +912,11 @@ class ProjectAssetEndpoint(BaseAPIView):
     def delete(self, request, slug, project_id, pk):
         # Get the asset
         asset = FileAsset.objects.get(id=pk, workspace__slug=slug, project_id=project_id)
+        if not asset.is_project_accessible_to(request.user):
+            return Response(
+                {"error": "You don't have access to this asset."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not can_modify_asset(request.user, asset):
             return Response(
                 {"error": "You don't have the required permissions."},

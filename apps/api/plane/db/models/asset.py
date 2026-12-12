@@ -104,6 +104,16 @@ class FileAsset(BaseModel):
 
         return None
 
+    @property
+    def has_invalid_brand_binding(self):
+        """Legacy branding rows must never expose or mutate content-bound assets."""
+        return self.entity_type in (
+            self.EntityTypeContext.USER_AVATAR,
+            self.EntityTypeContext.USER_COVER,
+            self.EntityTypeContext.WORKSPACE_LOGO,
+            self.EntityTypeContext.PROJECT_COVER,
+        ) and any(value is not None for value in (self.draft_issue_id, self.issue_id, self.comment_id, self.page_id))
+
     def is_project_accessible_to(self, user):
         """Authorize reads using active workspace and owning-project memberships.
 
@@ -112,6 +122,8 @@ class FileAsset(BaseModel):
         Unbound page/draft uploads are private to active member uploaders, while
         legacy project-level orphans never become workspace-public assets.
         """
+        if self.has_invalid_brand_binding:
+            return False
         if self.entity_type in (self.EntityTypeContext.USER_AVATAR, self.EntityTypeContext.USER_COVER):
             return self.user_id == user.id and (
                 self.workspace_id is None

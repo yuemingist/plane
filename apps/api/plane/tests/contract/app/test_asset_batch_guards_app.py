@@ -5,8 +5,10 @@
 """Draft project stamps, heterogeneous bulk writes and cover copies cannot grant access."""
 
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from plane.app.views.asset.v2 import can_modify_asset
@@ -24,6 +26,13 @@ from plane.tests.contract.app.test_asset_role_scope_app import (
 
 pytestmark = [pytest.mark.contract, pytest.mark.django_db]
 TYPES = FileAsset.EntityTypeContext
+
+
+@pytest.fixture(autouse=True)
+def isolate_asset_throttle_cache():
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.mark.parametrize("entity_type", [TYPES.DRAFT_ISSUE_ATTACHMENT, TYPES.DRAFT_ISSUE_DESCRIPTION])
@@ -58,6 +67,91 @@ def test_null_draft_project_cannot_use_asset_project_stamp(
     assert asset.is_uploaded == uploaded
     assert asset.project_id == project.id
     assert asset.draft_issue_id == draft.id
+
+
+@pytest.mark.parametrize(
+    "entity_type", [TYPES.USER_AVATAR, TYPES.USER_COVER, TYPES.WORKSPACE_LOGO, TYPES.PROJECT_COVER]
+)
+@pytest.mark.parametrize("field", ["draft_issue_id", "issue_id", "comment_id", "page_id"])
+def test_brand_content_binding_is_denied_before_role_or_entity_checks(create_user, entity_type, field):
+    asset = FileAsset(entity_type=entity_type, user=create_user, **{field: uuid4()})
+    with patch("plane.db.models.asset.WorkspaceMember.objects.filter") as membership:
+        assert not asset.is_project_accessible_to(create_user)
+        assert not can_modify_asset(create_user, asset)
+    membership.assert_not_called()
+
+
+@pytest.mark.parametrize("entity_type", [TYPES.ISSUE_ATTACHMENT, TYPES.ISSUE_DESCRIPTION])
+def test_project_mutations_do_not_bypass_read_guard_for_guest_orphans(workspace, entity_type):
+    project = Project.objects.create(workspace=workspace, name="Orphans", identifier="ORPHAN")
+    guest = _user(workspace, project, workspace_role=GUEST, project_role=GUEST)
+    asset = _asset(workspace, guest, entity_type, project, is_uploaded=False)
+    assert not asset.is_project_accessible_to(guest)
+    client = _client(guest)
+    url = _project_url(workspace, project, asset)
+    assert client.patch(url, {}, format="json").status_code == 403
+    assert client.delete(url).status_code == 403
+    asset.refresh_from_db()
+    assert not asset.is_uploaded
+    assert not asset.is_deleted
+
+
+@pytest.mark.parametrize("draft_has_project", [False, True])
+@pytest.mark.parametrize("uploaded", [False, True])
+def test_legacy_project_cover_with_draft_is_quarantined(workspace, draft_has_project, uploaded):
+    project = Project.objects.create(workspace=workspace, name="Legacy", identifier="LEGACY")
+    user = _user(workspace, project, workspace_role=ADMIN, project_role=ADMIN)
+    draft = DraftIssue(name="Mixed cover draft", workspace=workspace, project=project if draft_has_project else None)
+    draft.save(created_by_id=user.id)
+    asset = _asset(workspace, user, TYPES.PROJECT_COVER, project, is_uploaded=uploaded)
+    FileAsset.objects.filter(pk=asset.pk).update(draft_issue=draft)
+    asset.refresh_from_db()
+    assert not asset.is_project_accessible_to(user)
+    assert not can_modify_asset(user, asset)
+    client = _client(user)
+    for url in (_project_url(workspace, project, asset), _workspace_url(workspace, asset)):
+        for method in (client.patch, client.delete):
+            with patch("plane.app.views.asset.v2.get_asset_object_metadata") as metadata:
+                response = method(url, {"attributes": {"name": "changed.png"}}, format="json")
+            assert response.status_code == 403, response.data
+            metadata.delay.assert_not_called()
+            asset.refresh_from_db()
+            assert asset.is_uploaded == uploaded
+            assert not asset.is_deleted
+            assert asset.deleted_at is None
+            assert asset.attributes["name"] == "file.png"
+    with patch("plane.app.views.asset.v2.S3Storage") as storage:
+        response = APIClient().get(f"/api/assets/v2/static/{asset.id}/")
+    assert response.status_code == 404
+    assert response.data == {"error": "The requested asset could not be found."}
+    storage.assert_not_called()
+
+
+@pytest.mark.parametrize("bound, route", [(False, "workspace"), (True, "workspace"), (True, "project")])
+def test_clean_cover_confirm_delete_and_static_control(workspace, bound, route):
+    project = Project.objects.create(workspace=workspace, name="Clean cover", identifier="CLEAN")
+    user = _user(workspace, project, workspace_role=ADMIN, project_role=ADMIN)
+    asset = _asset(workspace, user, TYPES.PROJECT_COVER, project if bound else None, is_uploaded=False)
+    assert not asset.has_invalid_brand_binding
+    assert asset.is_project_accessible_to(user)
+    assert can_modify_asset(user, asset)
+    url = _project_url(workspace, project, asset) if route == "project" else _workspace_url(workspace, asset)
+    client = _client(user)
+    assert client.patch(url, {}, format="json").status_code == 204
+    asset.refresh_from_db()
+    assert asset.is_uploaded
+    with patch("plane.app.views.asset.v2.S3Storage") as storage:
+        storage.return_value.generate_presigned_url.return_value = "https://storage.invalid/cover"
+        response = APIClient().get(f"/api/assets/v2/static/{asset.id}/")
+    assert response.status_code == (302 if bound else 404)
+    if bound:
+        storage.assert_called_once()
+    else:
+        storage.assert_not_called()
+    assert client.delete(url).status_code == 204
+    asset.refresh_from_db()
+    assert asset.is_deleted
+    assert asset.deleted_at is not None
 
 
 @pytest.mark.parametrize("first_type", [TYPES.ISSUE_DESCRIPTION, TYPES.PROJECT_COVER])
