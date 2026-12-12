@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from rest_framework import status
 
-from plane.db.models import FileAsset, Project, ProjectMember, WorkspaceMember
+from plane.db.models import FileAsset, Issue, Project, ProjectMember, WorkspaceMember
 from plane.tests.factories import UserFactory
 
 
@@ -63,8 +63,8 @@ class TestGenericAssetPatchScope:
         assert asset.is_uploaded is True
 
     @pytest.mark.django_db
-    def test_uploader_can_confirm_own_upload(self, api_key_client, workspace, guest_project):
-        """The upload-then-confirm flow keeps working for a caller who is only a guest."""
+    def test_uploader_can_confirm_own_upload(self, api_key_client, workspace, guest_project, create_user):
+        """A restricted Guest confirms uploads only after binding to their own issue."""
         payload = {"name": "upload.png", "type": "image/png", "size": 16, "project_id": str(guest_project.id)}
         with mock.patch("plane.api.views.asset.S3Storage", autospec=True) as mock_storage:
             mock_storage.return_value.generate_presigned_post.return_value = {"url": "https://x"}
@@ -72,6 +72,9 @@ class TestGenericAssetPatchScope:
         assert created.status_code == status.HTTP_200_OK, getattr(created, "data", None)
         asset = FileAsset.objects.get(id=created.data["asset_id"])
         assert asset.is_uploaded is False
+        issue = Issue(name="Guest-owned issue", workspace=workspace, project=guest_project)
+        issue.save(created_by_id=create_user.id)
+        FileAsset.objects.filter(pk=asset.pk).update(issue=issue)
 
         with mock.patch("plane.api.views.asset.get_asset_object_metadata"):
             response = api_key_client.patch(
@@ -83,8 +86,33 @@ class TestGenericAssetPatchScope:
         assert asset.is_uploaded is True
 
     @pytest.mark.django_db
+    def test_uploader_outside_project_cannot_confirm(self, api_key_client, workspace, guest_project, create_user):
+        asset = _attachment(workspace, guest_project, create_user, is_uploaded=False)
+        ProjectMember.objects.filter(project=guest_project, member=create_user).update(is_active=False)
+        response = api_key_client.patch(asset_detail_url(workspace.slug, asset.id), {}, format="json")
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        asset.refresh_from_db()
+        assert asset.is_uploaded is False
+
+    @pytest.mark.django_db
+    def test_uploader_cannot_confirm_asset_bound_to_hidden_issue(
+        self, api_key_client, workspace, guest_project, create_user
+    ):
+        foreign_issue = Issue.objects.create(name="Hidden issue", workspace=workspace, project=guest_project)
+        Issue.objects.filter(pk=foreign_issue.pk).update(created_by=UserFactory())
+        asset = _attachment(workspace, guest_project, create_user, is_uploaded=False)
+        FileAsset.objects.filter(pk=asset.pk).update(issue=foreign_issue)
+        response = api_key_client.patch(asset_detail_url(workspace.slug, asset.id), {}, format="json")
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        asset.refresh_from_db()
+        assert asset.is_uploaded is False
+
+    @pytest.mark.django_db
     def test_patch_does_not_unset_is_uploaded(self, api_key_client, workspace, guest_project, create_user):
         asset = _attachment(workspace, guest_project, create_user, is_uploaded=True)
+        issue = Issue(name="Guest-owned issue", workspace=workspace, project=guest_project)
+        issue.save(created_by_id=create_user.id)
+        FileAsset.objects.filter(pk=asset.pk).update(issue=issue)
 
         response = api_key_client.patch(
             asset_detail_url(workspace.slug, asset.id), {"is_uploaded": False}, format="json"

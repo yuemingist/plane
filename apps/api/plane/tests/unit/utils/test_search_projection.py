@@ -232,11 +232,11 @@ def test_extract_safe_text_css_cascade_and_bare_url_stripping():
         assert forbidden not in extracted
 
 
-def test_serializer_preserves_css_override_and_fails_closed_when_markers_stripped(workspace, create_user):
+def test_serializer_strips_unsafe_css_and_fails_closed_when_markers_stripped(workspace, create_user):
     project = Project.objects.create(name="SerializerProj", identifier="SER", workspace=workspace)
     state = State.objects.create(project=project, workspace=workspace, name="Todo", group=StateGroup.UNSTARTED.value)
 
-    # 1. CSS cascade override (display:none; display:block) is NOT modified on write and indexes visible text
+    # 1. Upstream CSS allowlisting drops display declarations; visible prose still indexes safely.
     override_html = '<p style="display:none; display:block">保留可见正文</p>'
     issue_ser = IssueCreateSerializer(
         data={"name": "Override Issue", "state_id": str(state.id), "description_html": override_html},
@@ -244,7 +244,7 @@ def test_serializer_preserves_css_override_and_fails_closed_when_markers_strippe
     )
     assert issue_ser.is_valid(), issue_ser.errors
     saved_issue = issue_ser.save()
-    assert "display:none; display:block" in saved_issue.description_html
+    assert "display" not in saved_issue.description_html
     assert "保留可见正文" in saved_issue.description_html
     trusted_flag = is_persisted_html_projection_safe(override_html, saved_issue.description_html)
     assert trusted_flag is True

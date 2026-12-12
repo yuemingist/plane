@@ -11,7 +11,7 @@ from unittest import mock
 import pytest
 from rest_framework.test import APIClient
 
-from plane.db.models import DeployBoard, FileAsset, Project
+from plane.db.models import DeployBoard, FileAsset, Issue, Project, State
 
 
 @pytest.mark.contract
@@ -76,6 +76,12 @@ def test_spaces_asset_disposition_follows_allow_list(
         size=10,
         workspace=workspace,
         project=project,
+        issue=Issue.objects.create(
+            name="Public issue",
+            workspace=workspace,
+            project=project,
+            state=State.objects.create(name="Todo", workspace=workspace, project=project, group="backlog"),
+        ),
         created_by=create_user,
         entity_type=FileAsset.EntityTypeContext.ISSUE_DESCRIPTION,
         is_uploaded=True,

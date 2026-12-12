@@ -148,8 +148,10 @@ REST_FRAMEWORK = {
 }
 
 # Number of reverse proxies in front of the API. DRF throttles use it to pick the
-# client IP from X-Forwarded-For. Unset keeps DRF's default (None).
+# client IP from X-Forwarded-For. It defaults to 1 (the bundled proxy): DRF's own
+# default (None) keys on the whole header, which the client controls.
 _num_proxies_raw = os.environ.get("NUM_PROXIES", "").strip()
+REST_FRAMEWORK["NUM_PROXIES"] = 1
 if _num_proxies_raw.isdecimal() and len(_num_proxies_raw) <= 3:
     REST_FRAMEWORK["NUM_PROXIES"] = int(_num_proxies_raw)
 elif _num_proxies_raw:
@@ -493,9 +495,22 @@ PAGE_LIVE_INTERNAL_SECRET = os.environ.get("PAGE_LIVE_INTERNAL_SECRET", "")
 PAGE_LIVE_INTERNAL_URL = os.environ.get("PAGE_LIVE_INTERNAL_URL", "")
 
 LIVE_URL = urljoin(LIVE_BASE_URL, LIVE_BASE_PATH) if LIVE_BASE_URL else None
+# Shared secret for server-to-server calls to the live server
+LIVE_SERVER_SECRET_KEY = os.environ.get("LIVE_SERVER_SECRET_KEY")
 
 # WEB URL
 WEB_URL = os.environ.get("WEB_URL")
+
+# Browsers ignore COOP on untrustworthy HTTP origins, including plain IP installs.
+# An explicit policy (or an empty value to disable it) overrides scheme detection.
+_default_coop = "same-origin" if urlparse((WEB_URL or "").strip()).scheme.lower() == "https" else None
+_coop_override = os.environ.get("SECURE_CROSS_ORIGIN_OPENER_POLICY")
+SECURE_CROSS_ORIGIN_OPENER_POLICY = (
+    _default_coop if _coop_override is None or _coop_override.strip().lower() == "auto" else _coop_override or None
+)
+if SECURE_CROSS_ORIGIN_OPENER_POLICY not in (None, "same-origin", "same-origin-allow-popups", "unsafe-none"):
+    _logger.warning("Invalid SECURE_CROSS_ORIGIN_OPENER_POLICY; falling back to the WEB_URL scheme default")
+    SECURE_CROSS_ORIGIN_OPENER_POLICY = _default_coop
 
 HARD_DELETE_AFTER_DAYS = int(os.environ.get("HARD_DELETE_AFTER_DAYS", 60))
 

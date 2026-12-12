@@ -17,7 +17,8 @@ from uuid import uuid4
 import pytest
 from rest_framework import status
 
-from plane.db.models import FileAsset, User, Workspace, WorkspaceMember
+from plane.db.models import FileAsset, ProjectMember, User, Workspace, WorkspaceMember
+from plane.tests.factories import ProjectFactory
 from plane.settings.storage import S3Storage
 
 
@@ -125,16 +126,20 @@ class TestGenericAssetCrossWorkspaceIDOR:
     def test_member_can_patch_own_workspace_asset(self, api_key_client, workspace, create_user):
         """Positive control: an active member of the workspace can still update
         their own asset, so the fix does not over-block legitimate callers."""
-        asset = FileAsset.objects.create(
+        project = ProjectFactory(workspace=workspace)
+        ProjectMember.objects.create(workspace=workspace, project=project, member=create_user, role=20)
+        asset = FileAsset(
             attributes={"name": "mine.pdf", "type": "application/pdf", "size": 10},
             asset=f"{workspace.id}/mine.pdf",
             size=10,
             workspace=workspace,
+            project=project,
             created_by=create_user,
             entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
             is_uploaded=False,
             storage_metadata={"size": 10},
         )
+        asset.save(created_by_id=create_user.id)
         url = self.detail_url(workspace.slug, asset.id)
 
         response = api_key_client.patch(url, {"is_uploaded": True}, format="json")
@@ -157,11 +162,14 @@ def test_get_asset_disposition_follows_allow_list(
     api_key_client, workspace, create_user, claimed_type, expected_disposition, expected_type
 ):
     """GET serves inline only for an allow-listed image type and pins that type."""
+    project = ProjectFactory(workspace=workspace)
+    ProjectMember.objects.create(workspace=workspace, project=project, member=create_user, role=20)
     asset = FileAsset.objects.create(
         attributes={"name": "a.png", "type": claimed_type, "size": 10},
         asset=f"{workspace.id}/a.png",
         size=10,
         workspace=workspace,
+        project=project,
         created_by=create_user,
         entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
         is_uploaded=True,

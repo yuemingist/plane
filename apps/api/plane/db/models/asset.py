@@ -15,6 +15,7 @@ from plane.utils.path_validator import sanitize_filename
 
 from .base import BaseModel
 from .project import ROLE, ProjectMember
+from .workspace import WorkspaceMember
 
 
 def get_upload_path(instance, filename):
@@ -103,41 +104,101 @@ class FileAsset(BaseModel):
 
         return None
 
+    @property
+    def has_invalid_brand_binding(self):
+        """Legacy branding rows must never expose or mutate content-bound assets."""
+        return self.entity_type in (
+            self.EntityTypeContext.USER_AVATAR,
+            self.EntityTypeContext.USER_COVER,
+            self.EntityTypeContext.WORKSPACE_LOGO,
+            self.EntityTypeContext.PROJECT_COVER,
+        ) and any(value is not None for value in (self.draft_issue_id, self.issue_id, self.comment_id, self.page_id))
+
     def is_project_accessible_to(self, user):
-        """Return whether ``user`` may read this asset within its project.
+        """Authorize reads using active workspace and owning-project memberships.
 
-        The user must be an active member of the asset's project. A restricted guest
-        (a GUEST of a project with ``guest_view_all_features`` off) also only reaches
-        the assets of issues they created, together with those issues' comments: the
-        rule ``issue_hidden_from_guest`` applies to the issue sub-resource endpoints.
-
-        Callers still check workspace access (the endpoint's permission class or
-        ``allow_permission(..., level="WORKSPACE")``). Lives on the model so the app and
-        external-API asset views share one rule.
-
-        Assets with no project (workspace logos, user avatars and covers) are
-        workspace-level, so this returns True for them.
+        Workspace Guest caps stale project roles. Restricted guests only read their
+        own issues' assets/comments and project covers; page assets use page ACLs.
+        Unbound page/draft uploads are private to active member uploaders, while
+        legacy project-level orphans never become workspace-public assets.
         """
-        if self.page_id:
+        if self.has_invalid_brand_binding:
+            return False
+        if self.entity_type in (self.EntityTypeContext.USER_AVATAR, self.EntityTypeContext.USER_COVER):
+            return self.user_id == user.id and (
+                self.workspace_id is None
+                or WorkspaceMember.objects.filter(member=user, workspace_id=self.workspace_id, is_active=True).exists()
+            )
+        workspace_role = (
+            WorkspaceMember.objects.filter(member=user, workspace_id=self.workspace_id, is_active=True)
+            .values_list("role", flat=True)
+            .first()
+        )
+        if workspace_role is None:
+            return False
+        draft_asset = self.draft_issue_id is not None or self.entity_type in (
+            self.EntityTypeContext.DRAFT_ISSUE_ATTACHMENT,
+            self.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION,
+        )
+        if self.entity_type == self.EntityTypeContext.PROJECT_COVER and self.project_id is None:
+            return (
+                self.created_by_id == user.id
+                and workspace_role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+                and not any((self.issue_id, self.comment_id, self.page_id, self.draft_issue_id, self.user_id))
+            )
+        if self.page_id and not draft_asset:
             from plane.utils.page_policy import accessible_pages
 
             return (
                 self.workspace_id is not None
-                and accessible_pages(user, workspace_id=self.workspace_id, project_id=self.project_id)
+                and accessible_pages(
+                    user,
+                    workspace_id=self.workspace_id,
+                    project_id=self.project_id,
+                    effective_guest=workspace_role == ROLE.GUEST.value,
+                )
                 .filter(pk=self.page_id)
                 .exists()
             )
-        if self.entity_type == self.EntityTypeContext.PAGE_DESCRIPTION:
-            # Before an editor attaches it to a page, the upload is an uploader-only draft.
-            return self.created_by_id == user.id
-        if self.project_id is None:
-            return True
+        # One query: the owning entity's project and, for a guest, the issue's creator.
+        # Joins rather than Issue.objects, so archived and draft issues still resolve.
+        owner = (
+            FileAsset.all_objects.filter(pk=self.pk)
+            .values(
+                "issue__project_id",
+                "issue__created_by_id",
+                "comment__project_id",
+                "comment__issue_id",
+                "comment__issue__created_by_id",
+                "draft_issue__project_id",
+            )
+            .first()
+        ) or {}
+        if self.draft_issue_id:
+            draft_project_id = owner.get("draft_issue__project_id")
+            if draft_project_id is None or (self.project_id and self.project_id != draft_project_id):
+                return False
+        entity_projects = {
+            owner[key]
+            for key in ("issue__project_id", "comment__project_id", "draft_issue__project_id")
+            if owner.get(key) is not None
+        }
+        if len(entity_projects) > 1 or (self.project_id and entity_projects and self.project_id not in entity_projects):
+            return False
+        project_id = self.project_id or next(iter(entity_projects), None)
+        private_draft = draft_asset or self.entity_type == self.EntityTypeContext.PAGE_DESCRIPTION
+        if project_id is None:
+            if draft_asset:
+                return False
+            if private_draft:
+                return self.created_by_id == user.id and workspace_role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+            return self.entity_type == self.EntityTypeContext.WORKSPACE_LOGO
         # Scope the membership to the asset's workspace as well as its project.
         membership = (
             ProjectMember.objects.filter(
                 member=user,
                 workspace_id=self.workspace_id,
-                project_id=self.project_id,
+                project_id=project_id,
                 is_active=True,
             )
             .values("role", "project__guest_view_all_features")
@@ -145,14 +206,15 @@ class FileAsset(BaseModel):
         )
         if membership is None:
             return False
-        if membership["role"] != ROLE.GUEST.value or membership["project__guest_view_all_features"]:
+        role = ROLE.GUEST.value if workspace_role == ROLE.GUEST.value else membership["role"]
+        if private_draft:
+            return self.created_by_id == user.id and role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+        if role != ROLE.GUEST.value or membership["project__guest_view_all_features"]:
             return True
 
-        issue_id = self.issue_id or (self.comment.issue_id if self.comment_id else None)
-        if issue_id is None:
-            return True
-
-        from .issue import Issue
-
-        # Issue.objects, as issue detail uses, so the guest's own archived and draft issues stay visible.
-        return Issue.objects.filter(pk=issue_id, project_id=self.project_id, created_by=user).exists()
+        if self.issue_id:
+            return owner.get("issue__created_by_id") == user.id
+        if self.comment_id:
+            return owner.get("comment__issue__created_by_id") == user.id
+        # No issue bound: only the project cover is project-level, pages and the rest are not for restricted guests.
+        return self.entity_type == self.EntityTypeContext.PROJECT_COVER

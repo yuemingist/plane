@@ -10,7 +10,7 @@ from django.conf import settings
 from django.http import HttpResponseRedirect
 from django.utils import timezone
 from django.db import IntegrityError
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 
 # Third party imports
 from rest_framework import status
@@ -26,6 +26,8 @@ from plane.db.models import (
     IssueComment,
     Project,
     ProjectMember,
+    Page,
+    ProjectPage,
     User,
     Workspace,
     WorkspaceMember,
@@ -35,7 +37,7 @@ from plane.app.permissions import allow_permission, ROLE
 from plane.utils.cache import invalidate_cache_directly
 from plane.utils.page_access_fence import PageFenceError, workspace_fence
 from plane.utils.page_asset_access import PAGE_ASSET_TYPES, confirm_page_asset, fenced_page_asset, proxy_page_asset
-from plane.utils.page_policy import accessible_pages
+from plane.utils.page_policy import accessible_page_links, accessible_pages
 from plane.utils.path_validator import sanitize_filename
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from plane.throttles.asset import AssetRateThrottle
@@ -50,24 +52,50 @@ def can_modify_asset(user, asset):
     any other asset a member, an admin or its uploader. The uploader must still be an
     active member of the asset's project, if it has one.
     """
-    if asset.page_id:
-        return (
-            asset.workspace_id is not None
-            and accessible_pages(user, workspace_id=asset.workspace_id, project_id=asset.project_id, intent="edit")
-            .filter(pk=asset.page_id, archived_at__isnull=True, is_locked=False)
-            .exists()
-        )
-    if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
-        return asset.created_by_id == user.id
-
+    if asset.has_invalid_brand_binding:
+        return False
     workspace_role = (
         WorkspaceMember.objects.filter(member=user, workspace_id=asset.workspace_id, is_active=True)
         .values_list("role", flat=True)
         .first()
     )
-    if asset.entity_type == FileAsset.EntityTypeContext.WORKSPACE_LOGO:
-        return workspace_role == ROLE.ADMIN.value
-
+    if workspace_role is None:
+        return False
+    if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
+        if asset.project_id is None:
+            return (
+                asset.created_by_id == user.id
+                and workspace_role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+                and not any((asset.issue_id, asset.comment_id, asset.page_id, asset.draft_issue_id, asset.user_id))
+            )
+        return (
+            workspace_role != ROLE.GUEST.value
+            and ProjectMember.objects.filter(
+                member=user,
+                workspace_id=asset.workspace_id,
+                project_id=asset.project_id,
+                is_active=True,
+                role=ROLE.ADMIN.value,
+            ).exists()
+        )
+    if asset.draft_issue_id or asset.entity_type in (
+        FileAsset.EntityTypeContext.DRAFT_ISSUE_ATTACHMENT,
+        FileAsset.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION,
+    ):
+        return asset.is_project_accessible_to(user)
+    if asset.page_id:
+        return (
+            asset.workspace_id is not None
+            and accessible_pages(
+                user,
+                workspace_id=asset.workspace_id,
+                project_id=asset.project_id,
+                intent="edit",
+                effective_guest=workspace_role == ROLE.GUEST.value,
+            )
+            .filter(pk=asset.page_id, archived_at__isnull=True, is_locked=False)
+            .exists()
+        )
     role = workspace_role
     if asset.project_id:
         role = (
@@ -78,11 +106,21 @@ def can_modify_asset(user, asset):
             .first()
         )
         # Workspace admins act as admins in the projects they belong to, as in allow_permission
-        if role is not None and workspace_role == ROLE.ADMIN.value:
-            role = ROLE.ADMIN.value
-        if asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
-            return role == ROLE.ADMIN.value
+        if role is not None:
+            if workspace_role == ROLE.GUEST.value:
+                role = ROLE.GUEST.value
+            elif workspace_role == ROLE.ADMIN.value:
+                role = ROLE.ADMIN.value
 
+    if role is None:
+        return False
+    if asset.entity_type == FileAsset.EntityTypeContext.WORKSPACE_LOGO:
+        return workspace_role == ROLE.ADMIN.value
+    if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
+        return asset.created_by_id == user.id and role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
+    if asset.issue_id or asset.comment_id:
+        if not asset.is_project_accessible_to(user):
+            return False
     if asset.created_by_id == user.id and role is not None:
         return True
     if asset.entity_type == FileAsset.EntityTypeContext.ISSUE_ATTACHMENT:
@@ -97,33 +135,108 @@ def can_bind_asset(user, workspace_id, entity_id_field, project_id=None):
     one, to a project the user is an active member of. A draft must be the user's own and
     a user asset can only be bound to the user. An empty identifier leaves the asset unbound.
     """
+    workspace_role = (
+        WorkspaceMember.objects.filter(member=user, workspace_id=workspace_id, is_active=True)
+        .values_list("role", flat=True)
+        .first()
+    )
+    if workspace_role is None:
+        return False
+    if (
+        project_id
+        and not ProjectMember.objects.filter(
+            member=user, workspace_id=workspace_id, project_id=project_id, is_active=True
+        ).exists()
+    ):
+        return False
     field, entity_id = next(iter(entity_id_field.items()), (None, None))
     if not entity_id:
         return True
     if field == "user_id":
         return str(entity_id) == str(user.id)
     if field == "draft_issue_id":
-        return DraftIssue.objects.filter(pk=entity_id, workspace_id=workspace_id, created_by=user).exists()
+        draft = DraftIssue.objects.filter(pk=entity_id, workspace_id=workspace_id, created_by=user).first()
+        if draft is None or draft.project_id is None:
+            return False
+        if project_id and str(draft.project_id) != str(project_id):
+            return False
+        role = (
+            ProjectMember.objects.filter(
+                member=user, workspace_id=workspace_id, project_id=draft.project_id, is_active=True
+            )
+            .values_list("role", flat=True)
+            .first()
+        )
+        if workspace_role == ROLE.GUEST.value:
+            role = ROLE.GUEST.value if role is not None else None
+        return role in (ROLE.ADMIN.value, ROLE.MEMBER.value)
     if field == "page_id":
         return (
             workspace_id is not None
-            and accessible_pages(user, workspace_id=workspace_id, project_id=project_id, intent="edit")
+            and accessible_pages(
+                user,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                intent="edit",
+                effective_guest=workspace_role == ROLE.GUEST.value,
+            )
             .filter(pk=entity_id, archived_at__isnull=True, is_locked=False)
             .exists()
         )
     if field not in ("issue_id", "comment_id"):
         return True
 
-    model, project = {
-        "issue_id": (Issue, "project"),
-        "comment_id": (IssueComment, "project"),
-    }[field]
-    scope = (
-        {f"{project}_id": project_id}
-        if project_id
-        else {f"{project}__project_projectmember__member": user, f"{project}__project_projectmember__is_active": True}
+    model = {"issue_id": Issue, "comment_id": IssueComment}[field]
+    entity = model.objects.filter(pk=entity_id, workspace_id=workspace_id).first()
+    if entity is None or (project_id and str(entity.project_id) != str(project_id)):
+        return False
+    membership = (
+        ProjectMember.objects.filter(
+            member=user, workspace_id=workspace_id, project_id=entity.project_id, is_active=True
+        )
+        .values("role", "project__guest_view_all_features")
+        .first()
     )
-    return model.objects.filter(pk=entity_id, workspace_id=workspace_id, **scope).exists()
+    if membership is None:
+        return False
+    role = ROLE.GUEST.value if workspace_role == ROLE.GUEST.value else membership["role"]
+    if role == ROLE.GUEST.value and not membership["project__guest_view_all_features"]:
+        return (entity.created_by_id if field == "issue_id" else entity.issue.created_by_id) == user.id
+    return True
+
+
+def get_entity_project_id(user, entity_id_field):
+    """The project that owns the issue, comment or page in entity_id_field, or None.
+
+    A page linked to several projects resolves to one the user is an active member of,
+    the link can_bind_asset authorized.
+    """
+    field, entity_id = next(iter(entity_id_field.items()), (None, None))
+    if not entity_id:
+        return None
+    model = {"issue_id": Issue, "comment_id": IssueComment, "page_id": Page, "draft_issue_id": DraftIssue}.get(field)
+    if model is None:
+        return None
+    workspace_id = model.objects.filter(pk=entity_id).values_list("workspace_id", flat=True).first()
+    if not can_bind_asset(user, workspace_id, entity_id_field):
+        return None
+    if field in ("issue_id", "comment_id", "draft_issue_id"):
+        return model.objects.filter(pk=entity_id).values_list("project_id", flat=True).first()
+    if field == "page_id":
+        return (
+            accessible_page_links(
+                user,
+                workspace_id=workspace_id,
+                intent="edit",
+                effective_guest=WorkspaceMember.objects.filter(
+                    member=user, workspace_id=workspace_id, is_active=True, role=ROLE.GUEST.value
+                ).exists(),
+            )
+            .filter(page_id=entity_id, page__archived_at__isnull=True, page__is_locked=False)
+            .values_list("project_id", flat=True)
+            .first()
+        )
+    return None
 
 
 class UserAssetsV2Endpoint(BaseAPIView):
@@ -271,6 +384,11 @@ class UserAssetsV2Endpoint(BaseAPIView):
     def patch(self, request, asset_id):
         # get the asset id
         asset = FileAsset.objects.get(id=asset_id, user_id=request.user.id)
+        if asset.has_invalid_brand_binding:
+            return Response(
+                {"error": "You don't have the required permissions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         # get the storage metadata
         asset.is_uploaded = True
         # get the storage metadata
@@ -291,6 +409,11 @@ class UserAssetsV2Endpoint(BaseAPIView):
 
     def delete(self, request, asset_id):
         asset = FileAsset.objects.get(id=asset_id, user_id=request.user.id)
+        if asset.has_invalid_brand_binding:
+            return Response(
+                {"error": "You don't have the required permissions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         asset.is_deleted = True
         asset.deleted_at = timezone.now()
         # get the entity and save the asset id for the request field
@@ -492,7 +615,9 @@ class WorkspaceFileAssetEndpoint(BaseAPIView):
                 {"error": "You don't have the required permissions."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        asset.save()
+        # Record the owning project of a bound issue, comment or page (after the cover check above)
+        asset.project_id = asset.project_id or get_entity_project_id(request.user, entity_id_field)
+        asset.save(created_by_id=request.user.id)
 
         # Get the presigned URL
         storage = S3Storage(request=request)
@@ -608,6 +733,15 @@ class StaticFileAssetEndpoint(BaseAPIView):
 
         # Check if the asset is uploaded
         if not asset.is_uploaded:
+            return Response(
+                {"error": "The requested asset could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Polluted legacy branding rows and staging covers must never be public.
+        if asset.has_invalid_brand_binding or (
+            asset.entity_type == FileAsset.EntityTypeContext.PROJECT_COVER and asset.project_id is None
+        ):
             return Response(
                 {"error": "The requested asset could not be found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -759,6 +893,11 @@ class ProjectAssetEndpoint(BaseAPIView):
     def patch(self, request, slug, project_id, pk):
         # get the asset id
         asset = FileAsset.objects.get(id=pk, workspace__slug=slug, project_id=project_id)
+        if not asset.is_project_accessible_to(request.user):
+            return Response(
+                {"error": "You don't have access to this asset."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not can_modify_asset(request.user, asset):
             return Response(
                 {"error": "You don't have the required permissions."},
@@ -783,6 +922,11 @@ class ProjectAssetEndpoint(BaseAPIView):
     def delete(self, request, slug, project_id, pk):
         # Get the asset
         asset = FileAsset.objects.get(id=pk, workspace__slug=slug, project_id=project_id)
+        if not asset.is_project_accessible_to(request.user):
+            return Response(
+                {"error": "You don't have access to this asset."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not can_modify_asset(request.user, asset):
             return Response(
                 {"error": "You don't have the required permissions."},
@@ -854,8 +998,32 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             workspace__slug=slug,
             created_by=request.user,
         ).filter(Q(project_id=project_id) | Q(project_id__isnull=True))
+        # Reject the whole cover batch before entity scoping can hide a polluted row.
+        clean_cover_binding = Q(draft_issue__isnull=True, issue__isnull=True, comment__isnull=True, page__isnull=True)
+        if assets.filter(entity_type=FileAsset.EntityTypeContext.PROJECT_COVER).exclude(clean_cover_binding).exists():
+            return Response(
+                {"error": "You don't have the required permissions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        # A legacy asset (empty project_id) already owned through its issue, comment or page
+        # cannot be moved into another project.
+        page_links = ProjectPage.objects.filter(page_id=OuterRef("page_id"))
+        assets = assets.filter(
+            Q(issue__isnull=True) | Q(issue__project_id=project_id),
+            Q(comment__isnull=True) | Q(comment__project_id=project_id),
+            Q(draft_issue__isnull=True) | Q(draft_issue__project_id=project_id),
+            Q(page__isnull=True) | ~Exists(page_links) | Exists(page_links.filter(project_id=project_id)),
+        )
 
-        # Get the first asset
+        # A single authorization/association branch must never update other asset types.
+        entity_types = list(assets.order_by().values_list("entity_type", flat=True).distinct()[:2])
+        if len(entity_types) > 1:
+            return Response(
+                {"error": "Mixed asset types are not allowed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Get the first asset only after verifying the batch is homogeneous.
         asset = assets.first()
 
         if not asset:
@@ -873,8 +1041,13 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
                     {"error": "You don't have the required permissions."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            assets.update(project_id=project_id)
-            [self.save_project_cover(asset, project_id) for asset in assets]
+            # Every selected cover has this same workspace and destination project;
+            # the effective target Admin check above authorizes the entire cover batch.
+            covers = assets.filter(clean_cover_binding, entity_type=asset.entity_type)
+            covers.update(project_id=project_id)
+            for cover in covers:
+                self.save_project_cover(cover, project_id)
+            return Response(status=status.HTTP_204_NO_CONTENT)
 
         # Only bind to an entity of this workspace and project. Anything else leaves the
         # assets unbound, like an entity that no longer exists.
@@ -891,7 +1064,7 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             # For some cases, the bulk api is called after the issue is deleted creating
             # an integrity error
             try:
-                assets.update(issue_id=entity_id, project_id=project_id)
+                assets.filter(entity_type=asset.entity_type).update(issue_id=entity_id, project_id=project_id)
             except IntegrityError:
                 pass
 
@@ -899,20 +1072,20 @@ class ProjectBulkAssetEndpoint(BaseAPIView):
             # For some cases, the bulk api is called after the comment is deleted
             # creating an integrity error
             try:
-                assets.update(comment_id=entity_id)
+                assets.filter(entity_type=asset.entity_type).update(comment_id=entity_id, project_id=project_id)
             except IntegrityError:
                 pass
 
         if asset.entity_type == FileAsset.EntityTypeContext.PAGE_DESCRIPTION:
-            assets.filter(entity_type=FileAsset.EntityTypeContext.PAGE_DESCRIPTION).filter(
-                Q(page_id__isnull=True) | Q(page_id=entity_id)
-            ).update(page_id=entity_id, project_id=project_id)
+            assets.filter(entity_type=asset.entity_type).filter(Q(page_id__isnull=True) | Q(page_id=entity_id)).update(
+                page_id=entity_id, project_id=project_id
+            )
 
         if asset.entity_type == FileAsset.EntityTypeContext.DRAFT_ISSUE_DESCRIPTION:
             # For some cases, the bulk api is called after the draft issue is deleted
             # creating an integrity error
             try:
-                assets.update(draft_issue_id=entity_id)
+                assets.filter(entity_type=asset.entity_type).update(draft_issue_id=entity_id, project_id=project_id)
             except IntegrityError:
                 pass
 
@@ -977,8 +1150,17 @@ class DuplicateAssetEndpoint(BaseAPIView):
             )
 
         workspace = Workspace.objects.get(slug=slug)
+        workspace_role = (
+            WorkspaceMember.objects.filter(workspace=workspace, member=request.user, is_active=True)
+            .values_list("role", flat=True)
+            .first()
+        )
+        if workspace_role not in (ROLE.ADMIN.value, ROLE.MEMBER.value, ROLE.GUEST.value):
+            return Response(
+                {"error": "You don't have access to this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
-        storage = S3Storage(request=request)
         # Restrict the source asset to the same destination workspace to prevent cross-workspace asset copying
         original_asset = FileAsset.objects.filter(
             id=asset_id,
@@ -1000,6 +1182,16 @@ class DuplicateAssetEndpoint(BaseAPIView):
         # (see get_entity_id_field), so that is the destination to validate.
         if entity_type == FileAsset.EntityTypeContext.PROJECT_COVER:
             project_id = entity_id
+            destination = FileAsset(
+                workspace=workspace,
+                project_id=project_id or None,
+                entity_type=FileAsset.EntityTypeContext.PROJECT_COVER,
+            )
+            if not project_id or workspace_role == ROLE.GUEST.value or not can_modify_asset(request.user, destination):
+                return Response(
+                    {"error": "You don't have the required permissions."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         # The destination project must be in this workspace and the caller an active
         # member of it. Without a project_id the copy stays in the source's project.
@@ -1030,6 +1222,7 @@ class DuplicateAssetEndpoint(BaseAPIView):
                 {"error": "Invalid entity type or entity id"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        storage = S3Storage(request=request)
         duplicated_asset = FileAsset.objects.create(
             attributes={
                 "name": original_asset.attributes.get("name"),

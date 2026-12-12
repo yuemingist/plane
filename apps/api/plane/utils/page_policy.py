@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-from django.db.models import Exists, F, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q, Value
 
 from plane.db.models import (
     Page,
@@ -99,14 +99,17 @@ def page_links(*, slug=None, workspace_id=None, project_id=None):
     )
 
 
-def accessible_page_links(user, *, intent="view", **scope):
+def accessible_page_links(user, *, intent="view", effective_guest=False, **scope):
     """One SQL policy for page lists, individual reads, collaboration and assets."""
     links = page_links(**scope)
     user_id = getattr(user, "id", user)
     members = active_page_project_members(user).filter(
         project_id=OuterRef("project_id"), workspace_id=OuterRef("workspace_id")
     )
-    admin = Exists(members.filter(role=ROLE.ADMIN.value))
+    # Asset callers already resolved the active workspace membership. Cap stale
+    # project roles without changing page ACLs or granting Guest an admin bypass.
+    members = members.alias(effective_role=Value(ROLE.GUEST.value) if effective_guest else F("role"))
+    admin = Exists(members.filter(effective_role=ROLE.ADMIN.value))
     owner = Q(page__owned_by_id=user_id)
     links = links.filter(owner | Q(page__access=Page.PUBLIC_ACCESS))
     grant_common = {
@@ -129,7 +132,7 @@ def accessible_page_links(user, *, intent="view", **scope):
         Q(page__sharing_mode="inherit") | owner | admin | Exists(share_grant.filter(role__in=("editor", "viewer")))
     )
     if intent == "view":
-        can_view_others = members.filter(Q(role__in=ROLE_EDITOR) | Q(project__guest_view_all_features=True))
+        can_view_others = members.filter(Q(effective_role__in=ROLE_EDITOR) | Q(project__guest_view_all_features=True))
         return links.filter((owner & Exists(members)) | Exists(can_view_others))
     if intent in ("edit", "delete"):
         other_roles = ROLE_EDITOR if intent == "edit" else (ROLE.ADMIN.value,)
@@ -140,8 +143,8 @@ def accessible_page_links(user, *, intent="view", **scope):
             | Exists(collection_grant.filter(role="editor"))
         ).filter(Q(page__sharing_mode="inherit") | owner | admin | Exists(share_grant.filter(role="editor")))
         return links.filter(
-            Exists(members.filter(role__in=other_roles))
-            | (owner & Exists(members.filter(role__in=ROLE_EDITOR)))
+            Exists(members.filter(effective_role__in=other_roles))
+            | (owner & Exists(members.filter(effective_role__in=ROLE_EDITOR)))
             | (owner & Q(page__collection_id__isnull=True, page__sharing_mode="inherit") & Exists(members))
         )
     raise ValueError("Unknown page access intent")
