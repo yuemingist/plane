@@ -68,7 +68,12 @@ from plane.app.permissions import (
     ProjectMemberPermission,
 )
 from plane.app.views.workflow import validate_state_allowed_for_type, validate_state_transition
-from plane.utils.issue_property_write import validate_required_properties
+from plane.utils.filters.issue_relations import IssueRelationFilterSet, RELATION_KEYS
+from plane.utils.issue_property_write import (
+    normalize_property_values,
+    validate_required_properties,
+    write_issue_property_values,
+)
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models import (
     Issue,
@@ -77,8 +82,10 @@ from plane.db.models import (
     IssueComment,
     IssueLink,
     IssueRelation,
+    IssueType,
     Label,
     Project,
+    ProjectIssueType,
     ProjectMember,
     CycleIssue,
     Workspace,
@@ -444,6 +451,12 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             issue_queryset = issue_queryset.filter(created_by=request.user)
             total_issue_queryset = total_issue_queryset.filter(created_by=request.user)
 
+        if any(param.partition("__")[0] in RELATION_KEYS for param in request.GET):
+            relation_filter = IssueRelationFilterSet(request.GET, queryset=issue_queryset, request=request)
+            if not relation_filter.is_valid():
+                return Response(relation_filter.errors, status=status.HTTP_400_BAD_REQUEST)
+            issue_queryset = relation_filter.qs
+
         # Priority Ordering
         if order_by_param == "priority" or order_by_param == "-priority":
             priority_order = priority_order if order_by_param == "priority" else priority_order[::-1]
@@ -563,16 +576,27 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             if issue_type is not None:
                 eff_type_id = issue_type.id
             else:
-                from plane.db.models import IssueType
-
                 eff_type_id = (
-                    IssueType.objects.filter(project_issue_types__project_id=project_id, is_default=True)
-                    .values_list("id", flat=True)
+                    ProjectIssueType.objects.filter(
+                        project_id=project_id,
+                        is_default=True,
+                        deleted_at__isnull=True,
+                    )
+                    .values_list("issue_type_id", flat=True)
                     .first()
                 )
-            validate_required_properties(project, eff_type_id, {})
+            raw_prop_values = request.data.get("issue_property_values")
+            normalized_prop_values = (
+                normalize_property_values(project, eff_type_id, raw_prop_values)
+                if raw_prop_values is not None
+                else {}
+            )
+            validate_required_properties(project, eff_type_id, normalized_prop_values)
 
-            save_issue_from_create(serializer)
+            with transaction.atomic():
+                issue_obj = save_issue_from_create(serializer)
+                if normalized_prop_values:
+                    write_issue_property_values(issue_obj, normalized_prop_values, request.user.id)
 
             # Track the issue
             issue_activity.delay(
@@ -899,11 +923,21 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                         status=status.HTTP_409_CONFLICT,
                     )
 
-                if type_changed:
-                    target_type = serializer.validated_data.get("type")
-                    validate_required_properties(project, target_type.id if target_type else None, {}, issue=issue)
+                raw_prop_values = request.data.get("issue_property_values")
+                target_type = serializer.validated_data.get("type") if type_changed else issue.type
+                eff_type_id = target_type.id if target_type else None
+                normalized_prop_values = (
+                    normalize_property_values(project, eff_type_id, raw_prop_values)
+                    if raw_prop_values is not None
+                    else {}
+                )
+                if type_changed or raw_prop_values is not None:
+                    validate_required_properties(project, eff_type_id, normalized_prop_values, issue=issue)
 
-                save_issue_from_patch(serializer)
+                with transaction.atomic():
+                    updated_issue = save_issue_from_patch(serializer)
+                    if normalized_prop_values:
+                        write_issue_property_values(updated_issue, normalized_prop_values, request.user.id)
                 # Read-only fields are ignored on save, so they are not reported as changes either.
                 accepted_data = writable_data(serializer, request.data)
                 issue_activity.delay(
