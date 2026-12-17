@@ -71,5 +71,11 @@ from .asset import UserAssetEndpoint, UserServerAssetEndpoint, GenericAssetEndpo
 from .user import UserEndpoint
 
 from .invite import WorkspaceInvitationsViewset
+from .milestone import (
+    MilestoneListCreateAPIEndpoint,
+    MilestoneDetailAPIEndpoint,
+    MilestoneWorkItemListAPIEndpoint,
+    WorkItemMilestoneAPIEndpoint,
+)
 
 from .sticky import StickyViewSet
