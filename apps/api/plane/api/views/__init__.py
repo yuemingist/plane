@@ -79,3 +79,24 @@ from .milestone import (
 )
 
 from .sticky import StickyViewSet
+
+from .s4 import (
+    V1BulkArchiveIssuesEndpoint,
+    V1BulkCopyIssuesEndpoint,
+    V1BulkDeleteIssuesEndpoint,
+    V1BulkEditIssuesEndpoint,
+    V1BulkTransferIssuesEndpoint,
+    V1EpicSubIssuesEndpoint,
+    V1EpicViewSet,
+    V1IssuePropertyValueViewSet,
+    V1IssuePropertyViewSet,
+    V1IssueSLAEndpoint,
+    V1IssueTypePropertyViewSet,
+    V1IssueVoteEndpoint,
+    V1ProjectIssueTypeViewSet,
+    V1ProjectOverviewEndpoint,
+    V1ProjectSLAPolicyEndpoint,
+    V1WorkItemTypeViewSet,
+    V1WorkflowViewSet,
+    WorkItemBranchNameAPIEndpoint,
+)

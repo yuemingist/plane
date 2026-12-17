@@ -160,6 +160,21 @@ class BaseAPIView(ProjectIssueWriteScopeMixin, TimezoneMixin, GenericAPIView, Re
         return expand if expand else None
 
 
+class APIKeyBridgeMixin:
+    """Expose app/ views safely over /api/v1/ with APIKeyAuthentication and throttling."""
+
+    authentication_classes = [APIKeyAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        return [ApiKeyRateThrottle()]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if request.method in ("POST", "PUT", "PATCH") and request.body and not isinstance(request.data, (dict, list)):
+            raise ParseError(_NON_CONTAINER_BODY_ERROR)
+
+
 class BaseViewSet(ProjectIssueWriteScopeMixin, TimezoneMixin, ReadReplicaControlMixin, ModelViewSet, BasePaginator):
     model = None
 
@@ -278,3 +293,18 @@ class BaseViewSet(ProjectIssueWriteScopeMixin, TimezoneMixin, ReadReplicaControl
     def expand(self):
         expand = [expand for expand in self.request.GET.get("expand", "").split(",") if expand]
         return expand if expand else None
+
+
+class APIKeyBridgeMixin:
+    """Expose app/ views safely over /api/v1/ with APIKeyAuthentication and throttling."""
+
+    authentication_classes = [APIKeyAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        return [ApiKeyRateThrottle()]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if request.method in ("POST", "PUT", "PATCH") and request.body and not isinstance(request.data, (dict, list)):
+            raise ParseError(_NON_CONTAINER_BODY_ERROR)
