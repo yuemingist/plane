@@ -160,21 +160,6 @@ class BaseAPIView(ProjectIssueWriteScopeMixin, TimezoneMixin, GenericAPIView, Re
         return expand if expand else None
 
 
-class APIKeyBridgeMixin:
-    """Expose app/ views safely over /api/v1/ with APIKeyAuthentication and throttling."""
-
-    authentication_classes = [APIKeyAuthentication]
-    permission_classes = [IsAuthenticated]
-
-    def get_throttles(self):
-        return [ApiKeyRateThrottle()]
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-        if request.method in ("POST", "PUT", "PATCH") and request.body and not isinstance(request.data, (dict, list)):
-            raise ParseError(_NON_CONTAINER_BODY_ERROR)
-
-
 class BaseViewSet(ProjectIssueWriteScopeMixin, TimezoneMixin, ReadReplicaControlMixin, ModelViewSet, BasePaginator):
     model = None
 
@@ -299,7 +284,17 @@ class APIKeyBridgeMixin:
     """Expose app/ views safely over /api/v1/ with APIKeyAuthentication and throttling."""
 
     authentication_classes = [APIKeyAuthentication]
-    permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        permissions = super().get_permissions()
+        return [IsAuthenticated(), *(p for p in permissions if type(p) is not IsAuthenticated)]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        for header in ("X-RateLimit-Remaining", "X-RateLimit-Reset"):
+            if request.META.get(header) is not None:
+                response.setdefault(header, request.META[header])
+        return response
 
     def get_throttles(self):
         return [ApiKeyRateThrottle()]

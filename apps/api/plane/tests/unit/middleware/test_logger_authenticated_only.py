@@ -5,8 +5,8 @@
 """
 Unit tests for which requests APITokenLogMiddleware logs.
 
-Only a request that authenticated with an API key is logged, and the stored
-request and response bodies are capped.
+Only authenticated API key requests are logged. v1 omits payloads;
+legacy routes still cap the stored request and response bodies.
 """
 
 from unittest.mock import patch
@@ -31,11 +31,11 @@ class EchoView(APIView):
         return Response({"echo": request.data["text"]})
 
 
-def _post(api_key, text):
+def _post(api_key, text, path="/api/v1/echo/"):
     """Send a request through the middleware and return the enqueued log data, if any."""
     middleware = APITokenLogMiddleware(lambda request: EchoView.as_view()(request).render())
     request = RequestFactory().post(
-        "/api/v1/echo/", {"text": text}, content_type="application/json", HTTP_X_API_KEY=api_key
+        path, {"text": text}, content_type="application/json", HTTP_X_API_KEY=api_key
     )
     with patch("plane.middleware.logger.process_logs") as process_logs:
         response = middleware(request)
@@ -61,12 +61,13 @@ class TestAPITokenLogAuthenticatedOnly:
         response, log_data = _post(api_key, "hello")
 
         assert response.status_code == 200
-        assert log_data["body"] == '{"text": "hello"}'
-        assert log_data["response_body"] == '{"echo":"hello"}'
+        assert "body" not in log_data
+        assert "response_body" not in log_data
+        assert "hello" not in str(log_data)
         assert log_data["response_code"] == 200
 
     def test_logged_bodies_are_truncated(self, api_key):
-        response, log_data = _post(api_key, "x" * (MAX_LOGGED_BODY_LENGTH * 2))
+        response, log_data = _post(api_key, "x" * (MAX_LOGGED_BODY_LENGTH * 2), path="/api/echo/")
 
         assert response.status_code == 200
         for field in ("body", "response_body"):

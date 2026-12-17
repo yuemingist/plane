@@ -35,6 +35,7 @@ from plane.db.models import (
     Module,
     ModuleIssue,
     ModuleLink,
+    ModuleMember,
     Project,
     ProjectMember,
     UserFavorite,
@@ -76,6 +77,11 @@ from plane.utils.openapi import (
 )
 
 
+def _member_links(lookup="modulemember_set"):
+    # Prefetch only the live through rows and IDs used by the read serializers.
+    return Prefetch(lookup, queryset=ModuleMember.objects.only("module_id", "member_id"))
+
+
 class ModuleListCreateAPIEndpoint(BaseAPIView):
     """Module List and Create Endpoint"""
 
@@ -92,7 +98,7 @@ class ModuleListCreateAPIEndpoint(BaseAPIView):
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .prefetch_related(
                 Prefetch(
                     "link_module",
@@ -311,7 +317,7 @@ class ModuleListLiteAPIEndpoint(BaseAPIView):
             Module.objects.filter(project_id=project_id, workspace__slug=slug)
             .filter(archived_at__isnull=True)
             .select_related("project", "workspace", "lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .order_by(
                 sanitize_order_by(
                     request.GET.get("order_by", "-created_at"),
@@ -343,7 +349,7 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .prefetch_related(
                 Prefetch(
                     "link_module",
@@ -484,12 +490,12 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
-            serializer.save()
+            saved = serializer.save()
 
             # Send the model activity
             model_activity.delay(
                 model_name="module",
-                model_id=str(serializer.instance.id),
+                model_id=str(saved.id),
                 requested_data=request.data,
                 current_instance=current_instance,
                 actor_id=request.user.id,
@@ -497,7 +503,8 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
                 origin=base_host(request=request, is_app=True),
             )
 
-            return Response(serializer.data, status=status.HTTP_200_OK)
+            result = ModuleSerializer(saved, context={"request": request})
+            return Response(result.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @module_docs(
@@ -616,7 +623,7 @@ class ModuleIssueListCreateAPIEndpoint(BaseAPIView):
             .select_related("module")
             .select_related("issue", "issue__state", "issue__project")
             .prefetch_related("issue__assignees", "issue__labels")
-            .prefetch_related("module__members")
+            .prefetch_related(_member_links("module__modulemember_set"))
             .order_by(self.kwargs.get("order_by", "-created_at"))
             .distinct()
         )
@@ -830,7 +837,7 @@ class ModuleIssueDetailAPIEndpoint(BaseAPIView):
             .select_related("module")
             .select_related("issue", "issue__state", "issue__project")
             .prefetch_related("issue__assignees", "issue__labels")
-            .prefetch_related("module__members")
+            .prefetch_related(_member_links("module__modulemember_set"))
             .order_by(self.kwargs.get("order_by", "-created_at"))
             .distinct()
         )
@@ -967,7 +974,7 @@ class ModuleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .prefetch_related(
                 Prefetch(
                     "link_module",

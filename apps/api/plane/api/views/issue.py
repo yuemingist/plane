@@ -6,6 +6,7 @@
 import json
 import uuid
 import re
+from functools import cached_property
 
 # Django imports
 from django.core.serializers.json import DjangoJSONEncoder
@@ -30,6 +31,7 @@ from django.conf import settings
 
 # Third party imports
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
@@ -38,6 +40,7 @@ from drf_spectacular.utils import (
     extend_schema,
     OpenApiResponse,
     OpenApiExample,
+    OpenApiParameter,
     OpenApiRequest,
 )
 
@@ -82,10 +85,8 @@ from plane.db.models import (
     IssueComment,
     IssueLink,
     IssueRelation,
-    IssueType,
     Label,
     Project,
-    ProjectIssueType,
     ProjectMember,
     CycleIssue,
     Workspace,
@@ -340,7 +341,32 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             .prefetch_related("assignees")
             .prefetch_related("labels")
             .order_by(self.kwargs.get("order_by", "-created_at"))
+            .filter(**self._list_filters)
         ).distinct()
+
+    @cached_property
+    def _list_filters(self):
+        params = self.request.query_params
+        filters = {}
+        if "priority" in params:
+            if params["priority"] not in dict(Issue.PRIORITY_CHOICES):
+                raise ValidationError({"priority": "Invalid priority."})
+            filters["priority"] = params["priority"]
+        for key in ("state", "assignee", "label"):
+            if key not in params:
+                continue
+            raw = params[key].split(",") if key == "state" else [params[key]]
+            try:
+                ids = [uuid.UUID(value.strip()) for value in raw]
+            except ValueError as exc:
+                raise ValidationError({key: "Expected a valid UUID."}) from exc
+            if key == "state":
+                filters.update(state_id__in=ids, state__project_id=self.kwargs["project_id"], state__deleted_at=None)
+            elif key == "assignee":
+                filters.update(issue_assignee__assignee_id=ids[0], issue_assignee__deleted_at=None)
+            else:
+                filters.update(label_issue__label_id=ids[0], label_issue__deleted_at=None)
+        return filters
 
     @work_item_docs(
         operation_id="list_work_items",
@@ -354,6 +380,10 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             ORDER_BY_PARAMETER,
             FIELDS_PARAMETER,
             EXPAND_PARAMETER,
+            OpenApiParameter("state", description="One project state UUID or a comma-separated list of UUIDs."),
+            OpenApiParameter("priority", enum=list(dict(Issue.PRIORITY_CHOICES))),
+            OpenApiParameter("assignee", type=uuid.UUID),
+            OpenApiParameter("label", type=uuid.UUID),
         ],
         responses={
             200: create_paginated_response(
@@ -451,11 +481,17 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             issue_queryset = issue_queryset.filter(created_by=request.user)
             total_issue_queryset = total_issue_queryset.filter(created_by=request.user)
 
-        if any(param.partition("__")[0] in RELATION_KEYS for param in request.GET):
+        has_relations = any(param.partition("__")[0] in RELATION_KEYS for param in request.GET)
+        if has_relations:
             relation_filter = IssueRelationFilterSet(request.GET, queryset=issue_queryset, request=request)
             if not relation_filter.is_valid():
                 return Response(relation_filter.errors, status=status.HTTP_400_BAD_REQUEST)
             issue_queryset = relation_filter.qs
+
+        # Only unfiltered pages can use the cheaper project-wide count. Otherwise
+        # let the paginator count the same distinct, guest-scoped queryset it slices.
+        if self._list_filters or has_relations:
+            total_issue_queryset = None
 
         # Priority Ordering
         if order_by_param == "priority" or order_by_param == "-priority":
@@ -532,11 +568,6 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         project = Project.objects.get(pk=project_id)
 
         create_state_id = request.data.get("state_id") or request.data.get("state")
-        create_type_id = request.data.get("type_id") or request.data.get("type")
-        if create_state_id and create_type_id:
-            type_error = validate_state_allowed_for_type(project_id, create_type_id, create_state_id)
-            if type_error is not None:
-                return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = IssueSerializer(
             data=request.data,
@@ -572,19 +603,13 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            issue_type = serializer.validated_data.get("type")
-            if issue_type is not None:
-                eff_type_id = issue_type.id
-            else:
-                eff_type_id = (
-                    ProjectIssueType.objects.filter(
-                        project_id=project_id,
-                        is_default=True,
-                        deleted_at__isnull=True,
-                    )
-                    .values_list("issue_type_id", flat=True)
-                    .first()
-                )
+            issue_type = serializer.validated_data["type"]
+            eff_type_id = issue_type.id if issue_type else None
+            # A6: only an explicitly supplied type and state trigger the create check.
+            if create_state_id and eff_type_id and ("type" in request.data or "type_id" in request.data):
+                type_error = validate_state_allowed_for_type(project_id, eff_type_id, create_state_id)
+                if type_error is not None:
+                    return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
             raw_prop_values = request.data.get("issue_property_values")
             normalized_prop_values = (
                 normalize_property_values(project, eff_type_id, raw_prop_values)
@@ -875,27 +900,6 @@ class IssueDetailAPIEndpoint(BaseAPIView):
             )
             project = Project.objects.get(pk=project_id)
             requested_state_id = request.data.get("state_id") or request.data.get("state")
-            requested_type_id = request.data.get("type_id") or request.data.get("type")
-            type_changed = bool(requested_type_id and str(requested_type_id) != str(issue.type_id))
-
-            if type_changed:
-                target_state_id = (
-                    requested_state_id
-                    if (requested_state_id and str(requested_state_id) != str(issue.state_id))
-                    else issue.state_id
-                )
-                type_error = validate_state_allowed_for_type(project_id, requested_type_id, target_state_id)
-                if type_error is not None:
-                    return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
-
-            if requested_state_id and str(requested_state_id) != str(issue.state_id):
-                if not type_changed:
-                    type_error = validate_state_allowed_for_type(project_id, issue.type_id, requested_state_id)
-                    if type_error is not None:
-                        return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
-                transition_error = validate_state_transition(project_id, issue.state_id, requested_state_id)
-                if transition_error is not None:
-                    return Response(transition_error, status=status.HTTP_400_BAD_REQUEST)
 
             current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
             serializer = IssueSerializer(
@@ -924,8 +928,23 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     )
 
                 raw_prop_values = request.data.get("issue_property_values")
-                target_type = serializer.validated_data.get("type") if type_changed else issue.type
-                eff_type_id = target_type.id if target_type else None
+                eff_type_id = issue.type_id
+                if "type" in serializer.validated_data:
+                    target_type = serializer.validated_data["type"]
+                    eff_type_id = target_type.id if target_type else None
+                type_changed = eff_type_id != issue.type_id
+                state_changed = requested_state_id and str(requested_state_id) != str(issue.state_id)
+                if type_changed or state_changed:
+                    type_error = validate_state_allowed_for_type(
+                        project_id, eff_type_id, requested_state_id or issue.state_id
+                    )
+                    if type_error is not None:
+                        return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
+                if state_changed:
+                    transition_error = validate_state_transition(project_id, issue.state_id, requested_state_id)
+                    if transition_error is not None:
+                        return Response(transition_error, status=status.HTTP_400_BAD_REQUEST)
+
                 normalized_prop_values = (
                     normalize_property_values(project, eff_type_id, raw_prop_values)
                     if raw_prop_values is not None

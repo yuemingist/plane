@@ -14,6 +14,7 @@ from rest_framework import serializers
 from plane.db.models import (
     Issue,
     IssueType,
+    ProjectIssueType,
     IssueActivity,
     IssueAssignee,
     FileAsset,
@@ -91,6 +92,49 @@ class IssueSerializer(BaseSerializer):
         if self.instance is not None:
             fields["is_draft"].read_only = True
         return fields
+
+    def to_internal_value(self, data):
+        # Both aliases write the same FK. Resolve through the project binding once,
+        # rather than letting two unscoped related fields overwrite one another.
+        if not isinstance(data, dict):
+            return super().to_internal_value(data)
+        payload = data.copy()
+        field = serializers.UUIDField(allow_null=True)
+        aliases = {}
+        for key in ("type", "type_id"):
+            if key in data:
+                try:
+                    aliases[key] = field.run_validation(data[key])
+                except serializers.ValidationError as exc:
+                    raise serializers.ValidationError({key: exc.detail}) from exc
+                payload.pop(key)
+        if len(set(aliases.values())) > 1:
+            raise serializers.ValidationError({"type_id": "type and type_id must match."})
+
+        values = super().to_internal_value(payload)
+        if not aliases and self.instance is not None:
+            return values
+        requested = next(iter(aliases.values()), None)
+        if aliases and requested is None:
+            values["type"] = None
+            return values
+
+        bindings = ProjectIssueType.objects.select_related("issue_type").filter(
+            project_id=self.context["project_id"],
+            workspace_id=self.context["workspace_id"],
+            deleted_at__isnull=True,
+            issue_type__workspace_id=self.context["workspace_id"],
+            issue_type__deleted_at__isnull=True,
+            issue_type__is_active=True,
+        )
+        if requested is None:
+            binding = bindings.filter(is_default=True).first()
+        else:
+            binding = bindings.filter(issue_type_id=requested).first()
+            if binding is None:
+                raise serializers.ValidationError({"type_id": "Invalid work item type for this project."})
+        values["type"] = binding.issue_type if binding else None
+        return values
 
     def validate(self, data):
         if (
@@ -192,14 +236,7 @@ class IssueSerializer(BaseSerializer):
         workspace_id = self.context["workspace_id"]
         default_assignee_id = self.context["default_assignee_id"]
 
-        issue_type = validated_data.pop("type", None)
-
-        if not issue_type:
-            # Get default issue type
-            issue_type = IssueType.objects.filter(project_issue_types__project_id=project_id, is_default=True).first()
-            issue_type = issue_type
-
-        issue = Issue.objects.create(**validated_data, project_id=project_id, type=issue_type)
+        issue = Issue.objects.create(**validated_data, project_id=project_id)
 
         # Issue Audit Users
         created_by_id = issue.created_by_id
