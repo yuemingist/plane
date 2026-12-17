@@ -48,6 +48,7 @@ from plane.api.serializers import (
     IssueCommentSerializer,
     IssueLinkSerializer,
     IssueRelationCreateSerializer,
+    IssueRelationRemoveSerializer,
     IssueRelationResponseSerializer,
     IssueRelationSerializer,
     IssueSerializer,
@@ -66,6 +67,8 @@ from plane.app.permissions import (
     ProjectLitePermission,
     ProjectMemberPermission,
 )
+from plane.app.views.workflow import validate_state_allowed_for_type, validate_state_transition
+from plane.utils.issue_property_write import validate_required_properties
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models import (
     Issue,
@@ -515,6 +518,13 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         """
         project = Project.objects.get(pk=project_id)
 
+        create_state_id = request.data.get("state_id") or request.data.get("state")
+        create_type_id = request.data.get("type_id") or request.data.get("type")
+        if create_state_id and create_type_id:
+            type_error = validate_state_allowed_for_type(project_id, create_type_id, create_state_id)
+            if type_error is not None:
+                return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
+
         serializer = IssueSerializer(
             data=request.data,
             context={
@@ -548,6 +558,19 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            issue_type = serializer.validated_data.get("type")
+            if issue_type is not None:
+                eff_type_id = issue_type.id
+            else:
+                from plane.db.models import IssueType
+
+                eff_type_id = (
+                    IssueType.objects.filter(project_issue_types__project_id=project_id, is_default=True)
+                    .values_list("id", flat=True)
+                    .first()
+                )
+            validate_required_properties(project, eff_type_id, {})
 
             save_issue_from_create(serializer)
 
@@ -822,60 +845,90 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         Partially update an existing work item with the provided fields.
         Supports external ID validation to prevent conflicts.
         """
-        issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=pk)
-        project = Project.objects.get(pk=project_id)
-        current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
-        serializer = IssueSerializer(
-            issue,
-            data=request.data,
-            context={"project_id": project_id, "workspace_id": project.workspace_id},
-            partial=True,
-        )
-        if serializer.is_valid():
-            if (
-                request.data.get("external_id")
-                and (issue.external_id != str(request.data.get("external_id")))
-                and Issue.objects.filter(
-                    project_id=project_id,
-                    workspace__slug=slug,
-                    external_source=request.data.get("external_source", issue.external_source),
-                    external_id=request.data.get("external_id"),
-                ).exists()
-            ):
-                return Response(
-                    {
-                        "error": "Issue with the same external id and external source already exists",
-                        "id": str(issue.id),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
+        with transaction.atomic():
+            issue = Issue.objects.select_for_update(of=("self",)).get(
+                workspace__slug=slug, project_id=project_id, pk=pk
+            )
+            project = Project.objects.get(pk=project_id)
+            requested_state_id = request.data.get("state_id") or request.data.get("state")
+            requested_type_id = request.data.get("type_id") or request.data.get("type")
+            type_changed = bool(requested_type_id and str(requested_type_id) != str(issue.type_id))
 
-            save_issue_from_patch(serializer)
-            # Read-only fields are ignored on save, so they are not reported as changes either.
-            accepted_data = writable_data(serializer, request.data)
-            issue_activity.delay(
-                type="issue.activity.updated",
-                requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
-                actor_id=str(request.user.id),
-                issue_id=str(pk),
-                project_id=str(project_id),
-                current_instance=current_instance,
-                epoch=int(timezone.now().timestamp()),
-                notification=True,
-                origin=base_host(request=request, is_app=True),
+            if type_changed:
+                target_state_id = (
+                    requested_state_id
+                    if (requested_state_id and str(requested_state_id) != str(issue.state_id))
+                    else issue.state_id
+                )
+                type_error = validate_state_allowed_for_type(project_id, requested_type_id, target_state_id)
+                if type_error is not None:
+                    return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
+
+            if requested_state_id and str(requested_state_id) != str(issue.state_id):
+                if not type_changed:
+                    type_error = validate_state_allowed_for_type(project_id, issue.type_id, requested_state_id)
+                    if type_error is not None:
+                        return Response(type_error, status=status.HTTP_400_BAD_REQUEST)
+                transition_error = validate_state_transition(project_id, issue.state_id, requested_state_id)
+                if transition_error is not None:
+                    return Response(transition_error, status=status.HTTP_400_BAD_REQUEST)
+
+            current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
+            serializer = IssueSerializer(
+                issue,
+                data=request.data,
+                context={"project_id": project_id, "workspace_id": project.workspace_id},
+                partial=True,
             )
-            # Send the model activity for webhook dispatch
-            model_activity.delay(
-                model_name="issue",
-                model_id=str(pk),
-                requested_data=accepted_data,
-                current_instance=current_instance,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
-            )
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            if serializer.is_valid():
+                if (
+                    request.data.get("external_id")
+                    and (issue.external_id != str(request.data.get("external_id")))
+                    and Issue.objects.filter(
+                        project_id=project_id,
+                        workspace__slug=slug,
+                        external_source=request.data.get("external_source", issue.external_source),
+                        external_id=request.data.get("external_id"),
+                    ).exists()
+                ):
+                    return Response(
+                        {
+                            "error": "Issue with the same external id and external source already exists",
+                            "id": str(issue.id),
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+                if type_changed:
+                    target_type = serializer.validated_data.get("type")
+                    validate_required_properties(project, target_type.id if target_type else None, {}, issue=issue)
+
+                save_issue_from_patch(serializer)
+                # Read-only fields are ignored on save, so they are not reported as changes either.
+                accepted_data = writable_data(serializer, request.data)
+                issue_activity.delay(
+                    type="issue.activity.updated",
+                    requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
+                    actor_id=str(request.user.id),
+                    issue_id=str(pk),
+                    project_id=str(project_id),
+                    current_instance=current_instance,
+                    epoch=int(timezone.now().timestamp()),
+                    notification=True,
+                    origin=base_host(request=request, is_app=True),
+                )
+                # Send the model activity for webhook dispatch
+                model_activity.delay(
+                    model_name="issue",
+                    model_id=str(pk),
+                    requested_data=accepted_data,
+                    current_instance=current_instance,
+                    actor_id=request.user.id,
+                    slug=slug,
+                    origin=base_host(request=request, is_app=True),
+                )
+                return Response(serializer.data, status=status.HTTP_200_OK)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @work_item_docs(
         operation_id="delete_work_item",
@@ -2789,3 +2842,56 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
             serializer_class(refetched_relations, many=True).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class IssueRelationRemoveAPIEndpoint(BaseAPIView):
+    """Remove a relationship between work items."""
+
+    model = IssueRelation
+    permission_classes = [ProjectEntityPermission]
+
+    @work_item_relation_docs(
+        operation_id="remove_work_item_relation",
+        summary="Remove work item relation",
+        description="Remove an existing relationship between the specified work item and related_issue.",
+        parameters=[ISSUE_ID_PARAMETER],
+        request=OpenApiRequest(request=IssueRelationRemoveSerializer),
+        responses={
+            204: DELETED_RESPONSE,
+            400: INVALID_REQUEST_RESPONSE,
+            404: ISSUE_NOT_FOUND_RESPONSE,
+        },
+    )
+    def post(self, request, slug, project_id, issue_id):
+        serializer = IssueRelationRemoveSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        # Bind the URL issue strictly to the URL workspace and project before selecting any relation.
+        Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        related_issue = serializer.validated_data["related_issue"]
+        issue_relation = (
+            IssueRelation.objects.filter(workspace__slug=slug)
+            .filter(
+                Q(issue_id=related_issue, related_issue_id=issue_id)
+                | Q(issue_id=issue_id, related_issue_id=related_issue)
+            )
+            .first()
+        )
+        if issue_relation is None:
+            return Response({"error": "Issue relation not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        current_instance = json.dumps(IssueRelationSerializer(issue_relation).data, cls=DjangoJSONEncoder)
+        issue_relation.delete()
+        issue_activity.delay(
+            type="issue_relation.activity.deleted",
+            requested_data=json.dumps(request.data, cls=DjangoJSONEncoder),
+            actor_id=str(request.user.id),
+            issue_id=str(issue_id),
+            project_id=str(project_id),
+            current_instance=current_instance,
+            epoch=int(timezone.now().timestamp()),
+            notification=True,
+            origin=base_host(request=request, is_app=True),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
