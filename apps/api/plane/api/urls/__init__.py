@@ -18,6 +18,7 @@ from .estimate import urlpatterns as estimate_patterns
 from .milestone import urlpatterns as milestone_patterns
 from .s4 import urlpatterns as s4_patterns
 from .s5 import urlpatterns as s5_patterns
+from .s6 import urlpatterns as s6_patterns
 
 urlpatterns = [
     *asset_patterns,
@@ -36,4 +37,5 @@ urlpatterns = [
     *milestone_patterns,
     *s4_patterns,
     *s5_patterns,
+    *s6_patterns,
 ]
