@@ -17,6 +17,7 @@ from .sticky import urlpatterns as sticky_patterns
 from .estimate import urlpatterns as estimate_patterns
 from .milestone import urlpatterns as milestone_patterns
 from .s4 import urlpatterns as s4_patterns
+from .s5 import urlpatterns as s5_patterns
 
 urlpatterns = [
     *asset_patterns,
@@ -34,4 +35,5 @@ urlpatterns = [
     *estimate_patterns,
     *milestone_patterns,
     *s4_patterns,
+    *s5_patterns,
 ]
