@@ -202,7 +202,10 @@ class ModuleSerializer(BaseSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["members"] = [str(member.id) for member in instance.members.all()]
+        member_ids = self.context.get("member_ids")
+        if member_ids is None:
+            member_ids = (member.id for member in instance.members.all())
+        data["members"] = [str(member_id) for member_id in member_ids]
         return data
 
 

@@ -70,7 +70,10 @@ class TestAPITokenLogMiddleware:
         assert self.API_KEY not in log_data["headers"]
         assert self.AUTHORIZATION not in log_data["headers"]
         assert self.COOKIE not in log_data["headers"]
-        assert "[REDACTED]" in log_data["headers"]
+        # v1 drops even header names instead of copying redacted values.
+        assert "X-Api-Key" not in log_data["headers"]
+        assert "Authorization" not in log_data["headers"]
+        assert "Cookie" not in log_data["headers"]
 
     def test_no_log_without_api_key(self, middleware, request_factory):
         request = request_factory.get("/api/v1/workspaces/")

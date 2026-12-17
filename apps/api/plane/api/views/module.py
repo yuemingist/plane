@@ -35,6 +35,7 @@ from plane.db.models import (
     Module,
     ModuleIssue,
     ModuleLink,
+    ModuleMember,
     Project,
     ProjectMember,
     UserFavorite,
@@ -484,12 +485,12 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
-            serializer.save()
+            saved = serializer.save()
 
             # Send the model activity
             model_activity.delay(
                 model_name="module",
-                model_id=str(serializer.instance.id),
+                model_id=str(saved.id),
                 requested_data=request.data,
                 current_instance=current_instance,
                 actor_id=request.user.id,
@@ -497,7 +498,10 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
                 origin=base_host(request=request, is_app=True),
             )
 
-            return Response(serializer.data, status=status.HTTP_200_OK)
+            # The M2M manager also joins soft-deleted through rows after a replacement.
+            member_ids = ModuleMember.objects.filter(module=saved, deleted_at=None).values_list("member_id", flat=True)
+            result = ModuleSerializer(saved, context={"request": request, "member_ids": member_ids})
+            return Response(result.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @module_docs(

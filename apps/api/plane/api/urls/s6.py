@@ -202,8 +202,16 @@ urlpatterns = [
         V1IssueRecurrenceGenerated.as_view(),
         name="v1-issue-recurrence-generated",
     ),
-    path("workspaces/<str:slug>/webhooks/", V1WebhookEndpoint.as_view(), name="v1-webhooks"),
-    path("workspaces/<str:slug>/webhooks/<uuid:pk>/", V1WebhookEndpoint.as_view(), name="v1-webhook"),
+    path(
+        "workspaces/<str:slug>/webhooks/",
+        V1WebhookEndpoint.as_view(http_method_names=["get", "post", "head", "options"]),
+        name="v1-webhooks",
+    ),
+    path(
+        "workspaces/<str:slug>/webhooks/<uuid:pk>/",
+        V1WebhookEndpoint.as_view(http_method_names=["get", "patch", "delete", "head", "options"]),
+        name="v1-webhook",
+    ),
     path(
         "workspaces/<str:slug>/webhooks/<uuid:pk>/regenerate/",
         V1WebhookSecretRegenerateEndpoint.as_view(),

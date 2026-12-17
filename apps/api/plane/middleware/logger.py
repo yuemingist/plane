@@ -5,6 +5,7 @@
 # Python imports
 import hashlib
 import hmac
+import json
 import logging
 import time
 
@@ -25,6 +26,11 @@ api_logger = logging.getLogger("plane.api.request")
 # Longest request or response body, in characters, kept in an API activity log
 MAX_LOGGED_BODY_LENGTH = 10 * 1024
 TRUNCATION_MARKER = "... [truncated]"
+
+
+def _v1_route(request):
+    # Never fall back to a raw path: even route parameters may contain secrets.
+    return (getattr(request.resolver_match, "route", None) or "/api/v1/<unknown>")[:255]
 
 
 class RequestLoggerMiddleware:
@@ -55,6 +61,22 @@ class RequestLoggerMiddleware:
 
         # If logging is not required, return the response
         if not log_true:
+            return response
+
+        if request.path_info.startswith("/api/v1/"):
+            route = _v1_route(request)
+            api_logger.info(
+                "%s %s %s",
+                request.method,
+                route,
+                response.status_code,
+                extra={
+                    "path": route,
+                    "method": request.method,
+                    "status_code": response.status_code,
+                    "duration_ms": int(duration * 1000),
+                },
+            )
             return response
 
         user_id = (
@@ -90,9 +112,10 @@ class APITokenLogMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        request_body = request.body
+        start = time.monotonic()
+        request_body = None if request.path_info.startswith("/api/v1/") else request.body
         response = self.get_response(request)
-        self.process_request(request, response, request_body)
+        self.process_request(request, response, request_body, int((time.monotonic() - start) * 1000))
         return response
 
     def _safe_decode_body(self, content):
@@ -135,7 +158,7 @@ class APITokenLogMiddleware:
         }
         return str(redacted)
 
-    def process_request(self, request, response, request_body):
+    def process_request(self, request, response, request_body, duration_ms=0):
         api_key_header = "X-Api-Key"
         api_key = request.headers.get(api_key_header)
 
@@ -152,16 +175,30 @@ class APITokenLogMiddleware:
                 "token_identifier": hmac.new(
                     settings.SECRET_KEY.encode(), api_key.encode(), hashlib.sha256
                 ).hexdigest(),
-                "path": request.path,
                 "method": request.method,
-                "query_params": request.META.get("QUERY_STRING", ""),
-                "headers": self._redacted_headers(request),
-                "body": self._safe_decode_body(request_body) if request_body else None,
-                "response_body": self._safe_decode_body(response.content) if response.content else None,
                 "response_code": response.status_code,
-                "ip_address": get_client_ip(request=request),
-                "user_agent": request.META.get("HTTP_USER_AGENT", None),
             }
+            if request.path_info.startswith("/api/v1/"):
+                log_data["path"] = _v1_route(request)
+                # Reuse the existing metadata column without storing any raw headers.
+                length = request.META.get("CONTENT_LENGTH") or ""
+                log_data["headers"] = json.dumps(
+                    {
+                        "duration_ms": duration_ms,
+                        "request_bytes": int(length) if len(length) <= 19 and length.isdecimal() else None,
+                        "response_bytes": None if response.streaming else len(response.content),
+                    }
+                )
+            else:
+                log_data.update(
+                    path=request.path,
+                    query_params=request.META.get("QUERY_STRING", ""),
+                    headers=self._redacted_headers(request),
+                    body=self._safe_decode_body(request_body) if request_body else None,
+                    response_body=self._safe_decode_body(response.content) if response.content else None,
+                    ip_address=get_client_ip(request=request),
+                    user_agent=request.META.get("HTTP_USER_AGENT", None),
+                )
 
             process_logs.delay(log_data=log_data)
 
