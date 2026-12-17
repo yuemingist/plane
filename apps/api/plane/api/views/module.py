@@ -77,6 +77,11 @@ from plane.utils.openapi import (
 )
 
 
+def _member_links(lookup="modulemember_set"):
+    # Prefetch only the live through rows and IDs used by the read serializers.
+    return Prefetch(lookup, queryset=ModuleMember.objects.only("module_id", "member_id"))
+
+
 class ModuleListCreateAPIEndpoint(BaseAPIView):
     """Module List and Create Endpoint"""
 
@@ -93,7 +98,7 @@ class ModuleListCreateAPIEndpoint(BaseAPIView):
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .prefetch_related(
                 Prefetch(
                     "link_module",
@@ -312,7 +317,7 @@ class ModuleListLiteAPIEndpoint(BaseAPIView):
             Module.objects.filter(project_id=project_id, workspace__slug=slug)
             .filter(archived_at__isnull=True)
             .select_related("project", "workspace", "lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .order_by(
                 sanitize_order_by(
                     request.GET.get("order_by", "-created_at"),
@@ -344,7 +349,7 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .prefetch_related(
                 Prefetch(
                     "link_module",
@@ -498,9 +503,7 @@ class ModuleDetailAPIEndpoint(BaseAPIView):
                 origin=base_host(request=request, is_app=True),
             )
 
-            # The M2M manager also joins soft-deleted through rows after a replacement.
-            member_ids = ModuleMember.objects.filter(module=saved, deleted_at=None).values_list("member_id", flat=True)
-            result = ModuleSerializer(saved, context={"request": request, "member_ids": member_ids})
+            result = ModuleSerializer(saved, context={"request": request})
             return Response(result.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -620,7 +623,7 @@ class ModuleIssueListCreateAPIEndpoint(BaseAPIView):
             .select_related("module")
             .select_related("issue", "issue__state", "issue__project")
             .prefetch_related("issue__assignees", "issue__labels")
-            .prefetch_related("module__members")
+            .prefetch_related(_member_links("module__modulemember_set"))
             .order_by(self.kwargs.get("order_by", "-created_at"))
             .distinct()
         )
@@ -834,7 +837,7 @@ class ModuleIssueDetailAPIEndpoint(BaseAPIView):
             .select_related("module")
             .select_related("issue", "issue__state", "issue__project")
             .prefetch_related("issue__assignees", "issue__labels")
-            .prefetch_related("module__members")
+            .prefetch_related(_member_links("module__modulemember_set"))
             .order_by(self.kwargs.get("order_by", "-created_at"))
             .distinct()
         )
@@ -971,7 +974,7 @@ class ModuleArchiveUnarchiveAPIEndpoint(BaseAPIView):
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
-            .prefetch_related("members")
+            .prefetch_related(_member_links())
             .prefetch_related(
                 Prefetch(
                     "link_module",

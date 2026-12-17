@@ -6,6 +6,7 @@
 import json
 import uuid
 import re
+from functools import cached_property
 
 # Django imports
 from django.core.serializers.json import DjangoJSONEncoder
@@ -340,9 +341,10 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             .prefetch_related("assignees")
             .prefetch_related("labels")
             .order_by(self.kwargs.get("order_by", "-created_at"))
-            .filter(**self._list_filters())
+            .filter(**self._list_filters)
         ).distinct()
 
+    @cached_property
     def _list_filters(self):
         params = self.request.query_params
         filters = {}
@@ -479,11 +481,17 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             issue_queryset = issue_queryset.filter(created_by=request.user)
             total_issue_queryset = total_issue_queryset.filter(created_by=request.user)
 
-        if any(param.partition("__")[0] in RELATION_KEYS for param in request.GET):
+        has_relations = any(param.partition("__")[0] in RELATION_KEYS for param in request.GET)
+        if has_relations:
             relation_filter = IssueRelationFilterSet(request.GET, queryset=issue_queryset, request=request)
             if not relation_filter.is_valid():
                 return Response(relation_filter.errors, status=status.HTTP_400_BAD_REQUEST)
             issue_queryset = relation_filter.qs
+
+        # Only unfiltered pages can use the cheaper project-wide count. Otherwise
+        # let the paginator count the same distinct, guest-scoped queryset it slices.
+        if self._list_filters or has_relations:
+            total_issue_queryset = None
 
         # Priority Ordering
         if order_by_param == "priority" or order_by_param == "-priority":

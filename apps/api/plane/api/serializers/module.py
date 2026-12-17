@@ -202,10 +202,8 @@ class ModuleSerializer(BaseSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        member_ids = self.context.get("member_ids")
-        if member_ids is None:
-            member_ids = (member.id for member in instance.members.all())
-        data["members"] = [str(member_id) for member_id in member_ids]
+        # The reverse FK uses ModuleMember's soft-delete manager, unlike the M2M join.
+        data["members"] = [str(link.member_id) for link in instance.modulemember_set.all()]
         return data
 
 
@@ -268,6 +266,8 @@ class ModuleLiteSerializer(BaseSerializer):
     Provides essential module information without computed metrics,
     optimized for list views and reference lookups.
     """
+
+    members = serializers.SlugRelatedField(source="modulemember_set", slug_field="member_id", many=True, read_only=True)
 
     class Meta:
         model = Module

@@ -17,6 +17,8 @@ from plane.bgtasks.logger_task import log_to_postgres
 from plane.db.models import (
     APIToken,
     Issue,
+    IssueAssignee,
+    IssueLabel,
     IssueProperty,
     IssueType,
     IssueTypeIssueProperty,
@@ -161,6 +163,31 @@ def test_type_aliases_scope_switch_and_null(api_key_client, workspace, project, 
         assert Issue.objects.get(pk=created.data["id"]).type_id == expected
 
 
+def test_state_is_the_writable_key_not_state_id(api_key_client, project, workspace, base):
+    url = f"{base}/work-items/"
+    todo = State.objects.get(project=project, default=True)
+    doing = State.objects.create(project=project, workspace=workspace, name="Doing", group="started")
+    # state_id can participate in rule checks but is not a writable serializer field.
+    for key, expected in (("state", doing.id), ("state_id", todo.id)):
+        created = api_key_client.post(url, {"name": key, key: str(doing.id)}, format="json")
+        assert created.status_code == 201
+        detail = f"{url}{created.data['id']}/"
+        assert str(api_key_client.get(detail).data["state"]) == str(expected)
+        target = todo.id if expected == doing.id else doing.id
+        updated = api_key_client.patch(detail, {key: str(target)}, format="json")
+        assert updated.status_code == 200
+        assert str(api_key_client.get(detail).data["state"]) == str(todo.id)
+
+
+def _assert_page(response, *, count, total, pages, more=False):
+    assert response.status_code == 200
+    data = response.data
+    assert data["count"] == len(data["results"]) == count
+    assert data["total_count"] == data["total_results"] == total
+    assert data["total_pages"] == pages
+    assert data["next_page_results"] is more
+
+
 def test_list_filters(api_key_client, project, workspace, create_user, base):
     url = f"{base}/work-items/"
     label = Label.objects.create(project=project, workspace=workspace, name="Label")
@@ -186,19 +213,79 @@ def test_list_filters(api_key_client, project, workspace, create_user, base):
     }
     for key, value in filters.items():
         result = api_key_client.get(url, {key: value})
+        _assert_page(result, count=1, total=1, pages=1)
         assert [row["id"] for row in result.data["results"]] == [hit.data["id"]]
         error = api_key_client.get(url, {key: "invalid"})
         assert error.status_code == 400 and key in error.data
-    assert len(api_key_client.get(url, filters).data["results"]) == 1
-    assert len(api_key_client.get(url, {**filters, "parent_id": parent.data["id"]}).data["results"]) == 1
-    assert api_key_client.get(url, {**filters, "parent_id": str(uuid4())}).data["results"] == []
-    assert api_key_client.get(url, {"state": str(uuid4())}).data["results"] == []
+    relation = {"parent_id": parent.data["id"]}
+    for query in (filters, relation, {**filters, **relation}):
+        _assert_page(api_key_client.get(url, query), count=1, total=1, pages=1)
+    for query in ({**filters, "parent_id": str(uuid4())}, {"state": str(uuid4())}, {"parent_id": str(uuid4())}):
+        _assert_page(api_key_client.get(url, query), count=0, total=0, pages=0)
     assert api_key_client.get(url, {"state": f"{state.id},bad"}).status_code == 400
 
 
-def test_module_patch_projection_and_members(api_key_client, project, create_user, base):
-    module = Module.objects.create(project=project, name="Module")
-    ModuleMember.objects.create(project=project, module=module, member=create_user)
+@pytest.fixture
+def teammate(project, workspace):
+    member = User.objects.create(username="teammate", email="teammate@example.com")
+    WorkspaceMember.objects.create(workspace=workspace, member=member, role=15)
+    ProjectMember.objects.create(workspace=workspace, project=project, member=member, role=15)
+    return member
+
+
+def test_filtered_guest_count_stays_within_authored_items(project, workspace, create_user, teammate, base):
+    WorkspaceMember.objects.filter(workspace=workspace, member=teammate).update(role=5)
+    ProjectMember.objects.filter(project=project, member=teammate).update(role=5)
+    client = APIClient()
+    client.credentials(HTTP_X_API_KEY=APIToken.objects.create(user=teammate, label="Guest").token)
+    for author, priority in ((teammate, "high"), (teammate, "low"), (create_user, "high")):
+        issue = Issue(project=project, name="Scoped", priority=priority)
+        issue.save(created_by_id=author.id)
+    url = f"{base}/work-items/"
+    _assert_page(client.get(url), count=2, total=2, pages=1)
+    _assert_page(client.get(url, {"priority": "high"}), count=1, total=1, pages=1)
+
+
+def test_filtered_pages_count_unique_live_matches(api_key_client, project, workspace, create_user, teammate, base):
+    url = f"{base}/work-items/"
+    labels = [Label.objects.create(project=project, name=name) for name in ("A", "B")]
+    hits = []
+    for name in ("First", "Second", "Removed assignee", "Removed label"):
+        issue = Issue.objects.create(project=project, name=name, priority="high")
+        for member in (create_user, teammate):
+            IssueAssignee.objects.create(project=project, issue=issue, assignee=member)
+        for label in labels:
+            IssueLabel.objects.create(project=project, issue=issue, label=label)
+        if name == "Removed assignee":
+            IssueAssignee.objects.filter(issue=issue, assignee=create_user).delete()
+        elif name == "Removed label":
+            IssueLabel.objects.filter(issue=issue, label=labels[0]).delete()
+        else:
+            hits.append(issue.id)
+
+    other = Project.objects.create(workspace=workspace, name="Other", identifier="OTH")
+    ProjectMember.objects.create(project=other, member=create_user, role=20)
+    State.objects.create(project=other, name="Other todo", group="unstarted", default=True)
+    foreign = Issue.objects.create(project=other, name="Other hit", priority="high")
+    IssueAssignee.objects.create(project=other, issue=foreign, assignee=create_user)
+    _assert_page(api_key_client.get(url, {"priority": "high"}), count=4, total=4, pages=1)
+    _assert_page(api_key_client.get(url, {"assignee": create_user.id}), count=3, total=3, pages=1)
+    _assert_page(api_key_client.get(url, {"label": labels[0].id}), count=3, total=3, pages=1)
+
+    query = {"assignee": create_user.id, "label": labels[0].id, "per_page": 1, "order_by": "created_at"}
+    first = api_key_client.get(url, query)
+    _assert_page(first, count=1, total=2, pages=2, more=True)
+    second = api_key_client.get(url, {**query, "cursor": first.data["next_cursor"]})
+    _assert_page(second, count=1, total=2, pages=2)
+    assert [str(page.data["results"][0]["id"]) for page in (first, second)] == list(map(str, hits))
+
+
+def test_module_patch_projection_and_members(api_key_client, project, create_user, teammate, base):
+    created = api_key_client.post(
+        f"{base}/modules/", {"name": "Module", "members": [str(create_user.id)]}, format="json"
+    )
+    assert created.status_code == 201
+    module = Module.objects.get(pk=created.data["id"])
     url = f"{base}/modules/{module.id}/"
     renamed = api_key_client.patch(url, {"name": "Renamed"}, format="json")
     assert renamed.status_code == 200
@@ -206,9 +293,15 @@ def test_module_patch_projection_and_members(api_key_client, project, create_use
     assert renamed.data["updated_at"] and renamed.data["name"] == "Renamed"
     assert renamed.data["members"] == [str(create_user.id)]
     assert ModuleMember.objects.filter(module=module, member=create_user).exists()
-    cleared = api_key_client.patch(url, {"members": []}, format="json")
-    assert cleared.status_code == 200 and cleared.data["members"] == []
-    assert not ModuleMember.objects.filter(module=module).exists()
+    for members in ([], [teammate], [create_user, teammate], [create_user], [create_user]):
+        expected = sorted(str(user.id) for user in members)
+        updated = api_key_client.patch(url, {"members": expected}, format="json")
+        assert updated.status_code == 200 and sorted(updated.data["members"]) == expected
+        assert ModuleMember.objects.filter(module=module).count() == len(expected)
+        assert sorted(api_key_client.get(url).json()["members"]) == expected
+        for path in ("modules", "modules-lite"):
+            rows = api_key_client.get(f"{base}/{path}/").json()["results"]
+            assert len(rows) == 1 and sorted(rows[0]["members"]) == expected
 
 
 def test_webhook_methods_and_minimal_audit(api_key_client, workspace, api_token, monkeypatch):
